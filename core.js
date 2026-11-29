@@ -18,6 +18,7 @@ const THEMES=[['royal','Royal Blue','#1F5BFF','#0B3BD6'],['dark','Dark','#22C55E
 const THEME_IDS=THEMES.map(t=>t[0]);
 (()=>{const t=document.documentElement.dataset.theme;if(!THEME_IDS.includes(t)){document.documentElement.dataset.theme='royal';try{localStorage.removeItem('mx_theme')}catch(e){}}})();
 const MENU=[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['products','box','Products & Categories'],['stock','store','Inventory & Purchase'],['returns','undo','Returns'],['customers','users','Customers'],['suppliers','truck','Suppliers'],['reports','chart','Reports'],['labels','tag','Label Designer'],['plans','crown','Plans & Pricing'],['account','user','Account'],['settings','sliders','Billing Details & Printer']];
+function menuLinks(){return MENU.map(m=>`<a onclick="go('${m[0]}')">${I(m[1],21)} ${m[2]}</a>`).join('')}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
 function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()" aria-label="Close">${I('x',18)}</button>`+h;$('#sheet').scrollTop=0;$('#sheet').classList.add('open');$('#ov').classList.add('on')}
 function closeAll(){$$('video').forEach(v=>{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop());v.remove()});$('#sheet').classList.remove('open');$('#drawer').classList.remove('open');$('#ov').classList.remove('on')}
@@ -26,7 +27,7 @@ function openDrawer(){const c=curTheme();
  $('#drawer').innerHTML=`<div class="dh"><div class="logo"><i class="wm"><span class="wmx">mexi</span><span class="wmg">go</span></i></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
  <a class="dme" onclick="newBillGo()">${I('plus',22)}<div>New Bill<small>Start touch billing</small></div></a>
  <h5>Theme • ${THEMES.length} available</h5><div class="dth">${THEMES.map(t=>`<button class="${t[0]===c?'on':''}" onclick="setTheme('${t[0]}')"><i style="--c:${t[2]};--bgc:${t[3]}">${t[0]===c?I('check',16):''}</i><span>${t[1]}</span></button>`).join('')}</div>
- <h5>Menu</h5>${MENU.map(m=>`<a onclick="go('${m[0]}')">${I(m[1],21)} ${m[2]}</a>`).join('')}`;
+ <h5>Menu</h5>${menuLinks()}`;
  $('#drawer').classList.add('open');$('#ov').classList.add('on')}
 function setTheme(n){if(!THEME_IDS.includes(n))n='royal';document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);openDrawer()}
 function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n}

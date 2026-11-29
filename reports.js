@@ -12,7 +12,7 @@ V.home=()=>{const D=DB.d,t0=sod(Date.now()),s=summary([t0,1e15]),low=D.prods.fil
  return `<div class="pagehead"><div><h1>${esc(D.set.name)}</h1><p>Today's business at a glance</p></div></div>
  <div class="hero2"><small>Today's sales</small><strong>${inr(s.net)}</strong><div class="hrow"><span>${s.n} bills</span><span>Profit ${inr(s.profit)}</span><span>${low.length} low stock</span></div></div>
  <div class="quick"><button onclick="newBillGo()"><span class="qi">${I('plus',22)}</span>New Bill</button><button onclick="go('products')"><span class="qi">${I('box',22)}</span>Items</button><button onclick="go('stock')"><span class="qi">${I('store',22)}</span>Stock</button><button onclick="go('reports')"><span class="qi">${I('chart',22)}</span>Reports</button></div>
- <div class="panel card"><h3>Recent bills</h3>${D.bills.slice(0,5).map(b=>{const d=new Date(b.t);return `<div class="rb" onclick="billView('${b.id}')"><div class="rbd"><b>${d.toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}</b><small>${d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'})}</small></div><div class="rbn"><b>#${b.no} ${esc(b.cust||b.note||'Walk-in')}</b><small>${b.pay}${b.cancelled?' • Cancelled':''}</small></div><b class="rbt ${b.cancelled?'danger':''}">${inr(b.total)}</b></div>`}).join('')||'<p class="muted">No bills yet</p>'}</div>
+ <div class="panel card"><h3>Menu</h3><div class="hmenu">${menuLinks()}</div></div>
  ${low.length?`<div class="panel card"><h3>Low stock</h3>${low.slice(0,8).map(p=>`<div class="ln"><span>${esc(p.name)}</span><b>${p.stock}</b></div>`).join('')}</div>`:''}`};
 let BR='today',BF='',BT='',BS='all';
 const retAmt=b=>DB.d.rets.filter(x=>x.billId===b.id).reduce((s,x)=>s+x.amt,0);
