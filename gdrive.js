@@ -8,14 +8,14 @@ const GApi={tok:null,exp:0,
   Bills:[['Bill','Date','Customer','Mobile','Payment','Subtotal','Discount','GST','Total','Status']].concat(D.bills.map(b=>[b.no,d(b.t),b.cust||'',b.phone||'',b.pay,b.sub,b.disc,b.tax,b.total,b.cancelled?'Cancelled':'OK'])),
   Items:[['Item','Category','Code','Price','Cost','GST %','Stock']].concat(D.prods.map(p=>[p.name,p.cat,p.bc||'',p.price,p.cost,p.gst,p.stock])),
   Customers:[['Name','Mobile','Due']].concat(D.custs.map(c=>[c.name,c.phone||'',c.due||0]))}},
- async sheets(){const R=this.rows(),name='Billora backup '+new Date().toLocaleDateString(),
+ async sheets(){const R=this.rows(),name='Mexigo backup '+new Date().toLocaleDateString(),
   sh=await this.call('https://sheets.googleapis.com/v4/spreadsheets',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({properties:{title:name},sheets:Object.keys(R).map(t=>({properties:{title:t}}))})});
   await this.call(`https://sheets.googleapis.com/v4/spreadsheets/${sh.spreadsheetId}/values:batchUpdate`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({valueInputOption:'RAW',data:Object.keys(R).map(t=>({range:t+'!A1',values:R[t]}))})});
   return sh.spreadsheetUrl},
- async drive(){const meta={name:'billora-backup-'+new Date().toISOString().slice(0,10)+'.json',mimeType:'application/json'},b='bl'+Date.now(),
+ async drive(){const meta={name:'mexigo-backup-'+new Date().toISOString().slice(0,10)+'.json',mimeType:'application/json'},b='bl'+Date.now(),
   body=`--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(DB.d)}\r\n--${b}--`;
   return this.call('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',{method:'POST',headers:{'Content-Type':'multipart/related; boundary='+b},body})}
 };
 async function gSheets(){if(!GOOGLE_CLIENT_ID)return toast('Add GOOGLE_CLIENT_ID in firebase-config.js');toast('Connecting to Google…');try{const u=await GApi.sheets();toast('Exported to Google Sheets');if(Native.on)location.href=u;else window.open(u,'_blank')}catch(e){toast('Google export failed: '+e.message)}}
 async function gDrive(){if(!GOOGLE_CLIENT_ID)return toast('Add GOOGLE_CLIENT_ID in firebase-config.js');toast('Connecting to Google…');try{await GApi.drive();toast('Backup saved to your Google Drive')}catch(e){toast('Drive backup failed: '+e.message)}}
-function exportCSV(){const R=GApi.rows(),q=v=>`"${String(v??'').replace(/"/g,'""')}"`;Object.keys(R).forEach((t,i)=>setTimeout(()=>Save.blob('billora-'+t.toLowerCase()+'.csv',new Blob([R[t].map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'})),i*400));toast('CSV files ready — import them into Notion or any spreadsheet')}
+function exportCSV(){const R=GApi.rows(),q=v=>`"${String(v??'').replace(/"/g,'""')}"`;Object.keys(R).forEach((t,i)=>setTimeout(()=>Save.blob('mexigo-'+t.toLowerCase()+'.csv',new Blob([R[t].map(r=>r.map(q).join(',')).join('\n')],{type:'text/csv'})),i*400));toast('CSV files ready — import them into Notion or any spreadsheet')}

@@ -1,6 +1,6 @@
 /* CATALOG: products + categories + barcode fields */
 let PQ='';
-let PV=localStorage.getItem('bl_pv')||'list';
+let PV=localStorage.getItem('mx_pv')||'list';
 const stPill=p=>`<span class="pill ${p.stock<=0?'bad':p.stock<=p.min?'low':'ok'}">${p.stock<=0?'Out':p.stock}</span>`;
 function prodList(){const D=DB.d,q=PQ.toLowerCase();let l=D.prods.filter(p=>p.name.toLowerCase().includes(q)||(p.bc||'').toLowerCase()===q);
  if(PV==='low')l=l.filter(p=>p.stock<=p.min);
@@ -11,7 +11,7 @@ function prodList(){const D=DB.d,q=PQ.toLowerCase();let l=D.prods.filter(p=>p.na
  if(PV==='cat')return D.cats.concat(['']).map(c=>{const g=l.filter(p=>c?p.cat===c:!D.cats.includes(p.cat));return g.length?`<div class="gh">${esc(c||'Other')} • ${g.length}</div><div class="pgrid">${g.map(tl).join('')}</div>`:''}).join('');
  return `<div class="list">${l.map(row).join('')}</div>`}
 V.products=()=>{const D=DB.d,low=D.prods.filter(p=>p.stock<=p.min).length;return `<div class="pagehead"><div><h1>Products</h1><p>${D.prods.length} items • ${D.cats.length} categories</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="catSheet()">Categories</button>${D.set.bcOn?`<button class="btn o sm" onclick="Label.open()">${I('tag',15)}</button>`:''}<button class="btn b sm" onclick="prodForm()">+ Add</button></div></div>
- <div class="vt">${[['list','list','List'],['grid','grid','Grid'],['cat','box','Category'],['low','alert','Low stock'+(low?' ('+low+')':'')]].map(v=>`<button class="${PV===v[0]?'on':''}" onclick="PV='${v[0]}';localStorage.setItem('bl_pv',PV);render()">${I(v[1],15)} ${v[2]}</button>`).join('')}</div>
+ <div class="vt">${[['list','list','List'],['grid','grid','Grid'],['cat','box','Category'],['low','alert','Low stock'+(low?' ('+low+')':'')]].map(v=>`<button class="${PV===v[0]?'on':''}" onclick="PV='${v[0]}';localStorage.setItem('mx_pv',PV);render()">${I(v[1],15)} ${v[2]}</button>`).join('')}</div>
  <input placeholder="Search item or barcode…" value="${esc(PQ)}" oninput="PQ=this.value;$('#plist').innerHTML=prodList()"><div id="plist">${prodList()}</div>`};
 function prodForm(id){const D=DB.d,p=D.prods.find(x=>x.id===id)||{name:'',cat:D.cats[0],price:'',cost:'',gst:0,stock:0,min:5,bc:'',img:''},f=(k,l,t='text')=>`<div><label class="lb">${l}</label><input id="pf_${k}" type="${t}" value="${esc(p[k])}"></div>`,ed=true;
  openSheet(`<h3>${id?'Edit':'New'} Product</h3><div class="fg"><div class="full">${f('name','Name')}</div><div class="full"><label class="lb">Category</label><select id="pf_cat">${D.cats.map(c=>`<option ${c===p.cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>

@@ -25,7 +25,7 @@ V.account=()=>{const p=Cloud.prof||{};
  ${Cloud.isAdmin?arow('chart','Admin dashboard','Users, plans, trials and leads',"location.href='admin.html'"):''}</div>
  <button class="logout" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
  <p class="muted" style="text-align:center;font-size:12px;margin:12px 0 0">Signed in as ${esc(p.email||'')}<br>You stay signed in on this device until you log out.</p>
- <p class="muted" style="text-align:center;font-size:11.5px">Running in ${Native.on?'Billora Android app':'browser'}</p>`};
+ <p class="muted" style="text-align:center;font-size:11.5px">Running in ${Native.on?'Mexigo Android app':'browser'}</p>`};
 function editProfile(){const p=Cloud.prof||{};openSheet(`<h3>Edit profile</h3><label class="lb">Your name</label><input id="ep1" value="${esc(p.name)}"><label class="lb">Shop name</label><input id="ep2" value="${esc(p.shop)}"><label class="lb">Mobile</label><input id="ep3" type="tel" value="${esc(p.phone)}"><button class="btn b w" onclick="saveProfile()">Save profile</button>`)}
 async function saveProfile(){const o={name:$('#ep1').value.trim(),shop:$('#ep2').value.trim(),phone:$('#ep3').value.trim()};if(!o.name)return toast('Enter your name');
  try{await Cloud.db.doc('users/'+Cloud.user.uid).update(o);Cloud.setProf({...Cloud.prof,...o});if(o.shop&&DB.d.set.name==='My Shop'){DB.d.set.name=o.shop;DB.save()}closeAll();render();toast('Profile saved')}catch(e){toast('Could not save — check internet')}}
@@ -48,7 +48,7 @@ V.plans=()=>{const pl=Sub.plans(),y=PERIOD==='y',pr=p=>y?Math.round(p.y/12):p.m,
  <p class="muted" style="font-size:12px;text-align:center;margin:14px 0">Prices in Indian rupees. Your plan is activated as soon as the payment is confirmed.</p>`};
 async function buyPlan(id){const p=Sub.plans().find(x=>x.id===id),y=PERIOD==='y',price=y?p.y:p.m,pr=Cloud.prof||{};
  try{if(Cloud.db)await Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',phone:pr.phone||'',shop:pr.shop||'',planId:id,planName:p.name,period:y?'yearly':'monthly',price,status:'pending',createdAt:Date.now()})}catch(e){}
- const msg=`Hi, I want the ${p.name} plan (${y?'yearly':'monthly'}, ${money(price)}) for Billora. Shop: ${pr.shop||''}. Email: ${pr.email||''}`,url=p.link||('https://wa.me/'+ADMIN_WHATSAPP+'?text='+encodeURIComponent(msg));
+ const msg=`Hi, I want the ${p.name} plan (${y?'yearly':'monthly'}, ${money(price)}) for Mexigo. Shop: ${pr.shop||''}. Email: ${pr.email||''}`,url=p.link||('https://wa.me/'+ADMIN_WHATSAPP+'?text='+encodeURIComponent(msg));
  openSheet(`<h3>${esc(p.name)} — ${money(price)} ${y?'/ year':'/ month'}</h3><p class="mut">Your request is sent. Complete the payment on the next screen. Your plan is activated right after payment confirmation.</p><a class="btn b w" href="${esc(url)}" target="_blank" rel="noopener" style="display:block;text-align:center">${p.link?'Pay now':'Continue on WhatsApp'}</a><button class="btn o w" onclick="closeAll()" style="margin-top:8px">Not now</button>`)}
 V.paywall=()=>{const s=Sub.state(),sus=s.k==='suspended';
  return `<div class="card auth2" style="text-align:center"><div class="qi" style="margin:0 auto 12px;width:64px;height:64px;border-radius:20px">${I('lock',30)}</div><h2>${sus?'Account suspended':'Your plan has expired'}</h2><p class="mut">${sus?'Please contact support to restore access.':'Your data is safe. Choose a plan to continue billing.'}</p>

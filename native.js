@@ -1,4 +1,4 @@
-/* NATIVE: bridge to the Billora Android app (in-app Bluetooth / USB / LAN printing, file save) */
+/* NATIVE: bridge to the Mexigo Android app (in-app Bluetooth / USB / LAN printing, file save) */
 const Native={on:typeof window.BilloraNative!=='undefined',pst:null,tab:'bt',scanning:false,devs:{bt:[],usb:[]},
  raw(m,...a){try{return window.BilloraNative[m](...a)}catch(e){return null}},
  printer(){try{return JSON.parse(this.raw('printer')||'null')}catch(e){return null}},

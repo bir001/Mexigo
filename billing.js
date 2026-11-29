@@ -1,10 +1,10 @@
 /* FAST BILLING: full-touch POS, parallel bills (tabs), sticky checkout bar */
 const newCart=()=>({id:uid(),items:[],disc:0,dtype:'amt',pay:'Cash',cname:'',cphone:'',q:'',cat:'All',note:''});
 const TAB={l:[],i:0};
-try{const s=JSON.parse(localStorage.getItem('billora_tabs'));if(s&&s.l&&s.l.length){TAB.l=s.l;TAB.i=Math.min(s.i,s.l.length-1)}}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('mx_tabs'));if(s&&s.l&&s.l.length){TAB.l=s.l;TAB.i=Math.min(s.i,s.l.length-1)}}catch(e){}
 if(!TAB.l.length)TAB.l=[newCart()];
 let Cart=TAB.l[TAB.i];
-const tabSave=()=>localStorage.setItem('billora_tabs',JSON.stringify(TAB));
+const tabSave=()=>localStorage.setItem('mx_tabs',JSON.stringify(TAB));
 function tabSet(i){TAB.i=i;Cart=TAB.l[i];tabSave();render()}
 function tabNew(){TAB.l.push(newCart());tabSet(TAB.l.length-1)}
 function tabDrop(){TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());tabSet(Math.min(TAB.i,TAB.l.length-1));closeAll()}

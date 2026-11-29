@@ -1,10 +1,10 @@
-BILLORA POS — Fast touch billing & inventory (PWA)
+MEXIGO POS — Fast touch billing & inventory (PWA)
 
 DEPLOY (GitHub Pages)
 1. Extract the zip. All files sit at the top level, there are no folders.
 2. Upload every file to your repository root (index.html must be in the root).
 3. Settings > Pages > Deploy from branch (main / root).
-4. Open the site in Chrome. An "Install Billora App" banner appears at the top. Tap Install.
+4. Open the site in Chrome. An "Install Mexigo App" banner appears at the top. Tap Install.
 
 FEATURES
 - Full-touch POS: compact item tiles (name + stock), tap to add, tap the badge to remove

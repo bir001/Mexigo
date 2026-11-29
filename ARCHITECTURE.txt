@@ -1,5 +1,5 @@
 ============================================================
-BILLORA — APP ARCHITECTURE & WHERE-IS-WHAT GUIDE
+MEXIGO — APP ARCHITECTURE & WHERE-IS-WHAT GUIDE
 ============================================================
 Ye file batati hai ki poora app kaise bana hai aur kaunsi cheez kis file me hai.
 Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf wahi file badlo.
@@ -9,7 +9,7 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
   Phone / Browser / Android app
         |   (HTML + CSS + plain JavaScript, no build step, all files in one folder)
         v
-  Billora website  (GitHub Pages: bir001.github.io/Billora/)
+  Mexigo website  (GitHub Pages: bir001.github.io/Mexigo/)
         |
         +--> Local storage on the device (always works, even offline)   <-- main data store
         |
@@ -70,7 +70,7 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
   account.js        Account page, edit profile, Plans & Pricing page, buy-plan request, paywall.
   pwa.js            Install / "Download Android app" banner, service worker registration.
   boot.js           Start-up, menu button pulse, keyboard-safe layout, splash hide.
-  sw.js             Service worker: offline cache. Change the cache name (billora-vN) on big updates.
+  sw.js             Service worker: offline cache. Change the cache name (mexigo-vN) on big updates.
   manifest.json     PWA name, icons, colors, shortcuts (used by PWABuilder too).
   firebase-config.js  YOUR settings: Firebase keys, WhatsApp number, APK link, TRIAL_DAYS,
                     GRACE_DAYS, sample plans, Google client id.
@@ -81,11 +81,11 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
 4. DATA — WHERE IT IS STORED
 ----------------------------
   On the device (localStorage):
-    billora_pos_v2            main branch data (one big object DB.d)
-    billora_pos_v2_<branch>   other branches
-    billora_tabs              open parallel bills
-    bl_prof / bl_sub / bl_plans   cached profile, subscription, plans (so the app works offline)
-    bl_branch                 which branch is open
+    mx_pos_v2            main branch data (one big object DB.d)
+    mx_pos_v2_<branch>   other branches
+    mx_tabs              open parallel bills
+    mx_prof / mx_sub / mx_plans   cached profile, subscription, plans (so the app works offline)
+    mx_branch                 which branch is open
   DB.d contains: set (shop + bill settings), cats, prods, custs, sups, bills, buys, rets, prets, kots,
   counters (seq, kseq, rseq) and sy (sync bookkeeping).
 
@@ -139,7 +139,7 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
   Settings fields ............................................. settings.js (V.settings)
   Admin dashboard ............................................. admin.js
   Database security ........................................... firestore.rules
-  Offline cache ............................................... sw.js (bump billora-vN)
+  Offline cache ............................................... sw.js (bump mexigo-vN)
   New icon .................................................... icons.js
 
 8. HOW TO DEPLOY AN UPDATE
