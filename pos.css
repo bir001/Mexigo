@@ -147,7 +147,7 @@ details.ds{border:1.5px solid var(--ln);border-radius:16px;padding:12px 14px;mar
 header{position:relative}
 header .logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;flex:none;justify-content:center;gap:0;margin:0;white-space:nowrap;line-height:1}
 header .logo .wm{display:inline-flex;align-items:baseline;font-weight:800;font-size:21px;letter-spacing:-.02em}
-header .logo .wm .wmx{color:#0B1B45!important}
-header .logo .wm .wmg{color:#12A150!important}
+header .logo .wm .wmx{color:#1a1a5e!important}
+header .logo .wm .wmg{color:#16a34a!important}
 header>.ib,header .hr{position:relative;z-index:2}
 @media (max-width:359px){header{padding-left:10px;padding-right:10px}header .logo .wm{font-size:19px}header .hr{gap:6px}}
