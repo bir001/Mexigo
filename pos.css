@@ -151,3 +151,26 @@ header{position:relative}
 header .logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;flex:none;justify-content:center;gap:0;margin:0;white-space:nowrap;line-height:1}
 header>.ib,header .hr{position:relative;z-index:2}
 @media (max-width:359px){header{padding-left:10px;padding-right:10px}header .logo .wm{font-size:19px}header .hr{gap:6px}}
+
+/* ---- v13: dark theme surfaces (label editor chrome + status panels) ---- */
+[data-theme=dark] #ld{background:#0A0A0A}
+[data-theme=dark] .ldtb{background:#111}
+[data-theme=dark] .ldtools{background:#0A0A0A}
+[data-theme=dark] .ldtools button{background:#171717}
+[data-theme=dark] .ldb{background:#0A0A0A}
+[data-theme=dark] .ldb .sq{background:#171717}
+[data-theme=dark] .ldinfo{background:#111}
+[data-theme=dark] .rc0{background:#171717}
+[data-theme=dark] .lprev{background:repeating-conic-gradient(#171717 0% 25%,#222 0% 50%) 50%/16px 16px}
+[data-theme=dark] .pst.ok{background:#052E16}
+[data-theme=dark] .pst.warn{background:#3A2A05}
+[data-theme=dark] .pst.off{background:#3A0A0A}
+[data-theme=dark] .logout{background:#2A0A0C;border-color:#7F1D1D;color:#F87171}
+[data-theme=dark] .savebar{background:#171717;border:1px solid var(--ln)}
+[data-theme=dark] .pill.ok{background:#052E16;color:#4ADE80}
+[data-theme=dark] .pill.low{background:#3A2A05;color:#FBBF24}
+[data-theme=dark] .pill.bad{background:#3A0A0A;color:#F87171}
+[data-theme=dark] .tg.c{background:#3A0A0A;color:#F87171}
+[data-theme=dark] .tg.r{background:#3A2A05;color:#FBBF24}
+[data-theme=dark] .tg.k{background:#052E16;color:#4ADE80}
+[data-theme=dark] #splash .bg,[data-theme=light] #splash .bg{display:none}
