@@ -1,0 +1,82 @@
+BILLORA CLOUD SETUP (Firebase) — one time, about 15 minutes, all from the phone browser
+
+1. CREATE PROJECT
+   console.firebase.google.com > Add project > name "billora" > Continue (Analytics off is fine).
+
+2. TURN ON LOGIN
+   Build > Authentication > Get started > Sign-in method > Email/Password > Enable > Save.
+
+3. TURN ON DATABASE
+   Build > Firestore Database > Create database > Production mode > choose a location near India
+   (asia-south1 Mumbai) > Enable.
+
+4. PASTE THE RULES
+   Firestore Database > Rules tab > delete everything > paste the whole text of firestore.rules > Publish.
+
+5. CONNECT THE APP
+   Project settings (gear icon) > General > Your apps > Web (</>) > register app "billora" >
+   copy the firebaseConfig values. Open  firebase-config.js  in your GitHub Billora repo (pencil icon) and paste:
+   apiKey, authDomain, projectId, storageBucket, messagingSenderId, appId.
+   Also set ADMIN_WHATSAPP (your number, e.g. 919876543210) and check APK_URL points to your android repo.
+   Commit. (Firebase web keys are not secret; the rules protect the data.)
+
+6. AUTHORISE YOUR WEBSITE
+   Authentication > Settings > Authorized domains > Add domain:  bir001.github.io
+
+7. MAKE YOURSELF ADMIN
+   a) Open your website, tap "Start free trial", create YOUR account (this is also your test account).
+   b) Firebase > Authentication > Users > copy your "User UID".
+   c) Firestore Database > Start collection > Collection ID:  admins  > Document ID: paste your UID >
+      add any field (for example  ok = true) > Save.
+   d) Open  https://bir001.github.io/Billora/admin.html  and log in with the same email + password.
+   e) Admin > Plans > "Save sample plans to Firebase", then tap each plan and set your real prices,
+      features and optional payment link (Razorpay payment link or UPI link).
+
+HOW IT WORKS
+- New user signs up: gets a free trial of TRIAL_DAYS (3) with Pro features. After that they must pick a plan.
+- User taps "Choose plan": a request appears in Admin > Requests and they are sent to your payment link
+  (or WhatsApp). After you receive the money, tap "Approve & activate" and their plan is live instantly.
+- Admin > Users shows who is using the app, plan, days left, last active, bills count, and lets you set
+  lead status (new / contacted / interested / converted / lost), add notes, call or WhatsApp them,
+  extend a trial, suspend or activate a plan, and export CSV.
+- Expired plans: after 3 grace days billing is blocked and the plans screen opens. Their data stays safe.
+- Offline: the app always works from the phone's local storage. When internet returns, billing data syncs to
+  Firebase and to the user's other devices (Pro / Business / Trial). Starter stays on the device only.
+- Branches: each branch has its own items, stock and bills. Switch from Account > Branches.
+
+COST NOTE (Firebase): the free Spark plan is enough to start (1 GiB storage, 50k reads and 20k writes a day).
+When you grow, switch to the pay-as-you-go Blaze plan; a shop making ~100 bills a day uses roughly 50 MB a year.
+
+LOGIN TROUBLESHOOTING
+- Signup works but login says "Could not load your account": the app now opens anyway with a local trial and shows the real reason
+  in Account > "Cloud not connected". Most common causes:
+  * "permission denied"  -> Firestore > Rules: paste firestore.rules and press Publish.
+  * "database not created" -> Firebase > Firestore Database > Create database.
+  * "cannot reach the database" -> check internet; make sure projectId in firebase-config.js is correct.
+  After fixing, open Account > Retry. Your user record is created automatically on the next load.
+- Staying logged in: login is remembered on the device until you tap Account > Log out.
+
+GOOGLE SHEETS / DRIVE EXPORT (optional)
+  Google Cloud console > APIs & Services > enable "Google Sheets API" and "Google Drive API" >
+  Credentials > Create OAuth client ID > Web application > Authorized JavaScript origins:  https://bir001.github.io
+  Paste the Client ID into GOOGLE_CLIENT_ID in firebase-config.js. Google sign-in works in Chrome / the installed web app
+  (Google blocks it inside app windows, so in the Android app use the CSV button).
+  Notion: use the CSV export, then in Notion choose Import > CSV (Notion's API cannot be called straight from a browser).
+
+DRIVE ARCHIVE OF CUSTOMER DATA (optional, for you as the owner)
+  1) Customer data: every logged-in customer's app saves one compact backup (a small compressed JSON) to Firebase every ~6 hours
+     and when they press "Back up to Billora cloud". (Please mention this in your terms / privacy policy.)
+  2) Google Cloud console > create/select a project > APIs & Services > Library > enable "Google Drive API".
+  3) OAuth consent screen > External > add YOUR email as a test user.
+  4) Credentials > Create credentials > OAuth client ID > Web application > Authorized JavaScript origins: https://bir001.github.io
+  5) Paste the Client ID into GOOGLE_CLIENT_ID in firebase-config.js.
+  6) Open Admin > Archive > "Connect Drive & archive all customers". Files appear in your Drive folder "Billora Archive".
+  7) When a customer leaves: Admin > Users > open the customer > "Make PDF" (print dialog > Save as PDF) or "Download JSON".
+  After changing firestore.rules, publish them again.
+
+LABEL TEMPLATES FOR CUSTOMERS (new)
+  - Admin > Label templates: "Jewellery presets" creates tags 100x15, 100x12, 92x12, 92x15, 90x12, 90x15, 50x50, 50x25.
+    Edit any template in the designer, then "Give to…" all customers or selected customers.
+  - Customers see them in Label Designer > Ready-made templates (they can Print; plans with the Label designer can also copy and edit).
+  - In Admin > Plans open each plan and set "Label designer" to Yes for the plans that should include the tool.
+    (Free trial always includes it.)  Publish the new firestore.rules again (adds labelTemplates).

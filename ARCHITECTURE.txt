@@ -1,0 +1,158 @@
+============================================================
+BILLORA — APP ARCHITECTURE & WHERE-IS-WHAT GUIDE
+============================================================
+Ye file batati hai ki poora app kaise bana hai aur kaunsi cheez kis file me hai.
+Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf wahi file badlo.
+
+1. BIG PICTURE
+--------------
+  Phone / Browser / Android app
+        |   (HTML + CSS + plain JavaScript, no build step, all files in one folder)
+        v
+  Billora website  (GitHub Pages: bir001.github.io/Billora/)
+        |
+        +--> Local storage on the device (always works, even offline)   <-- main data store
+        |
+        +--> Firebase (internet needed)
+               - Authentication : login (email + password), stays logged in
+               - Firestore      : users, plans, requests, admins + synced shop data
+               - Rules          : firestore.rules (who can read / write what)
+
+  Android app (separate repo "billora-android")  = a thin native shell that opens the website
+  full-screen and adds in-app Bluetooth / USB / LAN printer search, file save, camera.
+
+  Admin dashboard = admin.html + admin.js (same site, owner login only).
+
+2. HOW THE APP RUNS (start-up order)
+------------------------------------
+  index.html loads scripts in this order:
+    Firebase SDK  ->  firebase-config.js  ->  icons.js  ->  core.js  ->  barcode.js  ->  native.js
+    ->  thermal.js  ->  print.js  ->  billing.js  ->  catalog.js  ->  stock.js  ->  returns.js
+    ->  kot.js  ->  people.js  ->  reports.js  ->  settings.js  ->  gdrive.js  ->  cloud.js
+    ->  account.js  ->  pwa.js  ->  boot.js
+  boot.js: loads local data (DB.load) -> Cloud.init (login check, plan check, start sync) -> render().
+  core.js "router": every page is a function V.<name>() that returns HTML. Address like #billing
+  shows V.billing(). After drawing, AFTER.<name>() runs (attach data / lists).
+
+3. FILE MAP  (file -> what it does)
+-----------------------------------
+  index.html        Page shell: header, bottom nav, drawer, top sheet, splash screen, script list.
+  style.css         Base theme (Nanu Cart look): colors, cards, buttons, inputs, 4 themes.
+  pos.css           Everything added for POS: billing tiles, sticky bar, account, plans, labels,
+                    save bar, 2 extra themes (emerald, rose), print CSS.
+  core.js           Storage (DB), helpers, THEMES, MENU list, router (render), drawer, top sheet
+                    (openSheet/closeAll), toast, in-app dialogs (Dlg.confirm / Dlg.prompt).
+  icons.js          All SVG icons. Use I('name', size). Add a new icon here.
+  billing.js        Fast billing screen: parallel bill tabs, item tiles, cart, discount, GST,
+                    payment mode, sticky Save / KOT / Print bar, saveBill().
+  catalog.js        Products page (list / grid / category / low stock views), item form, categories.
+  stock.js          Inventory, stock adjust, purchase entry.
+  returns.js        Sales return, purchase return.
+  kot.js            KOT creation + KOT list/status.
+  people.js         Customers (with credit due) and Suppliers.
+  reports.js        Home dashboard, All Bills (filters, cancelled / returned tags), bill view,
+                    Reports (sales, profit, payment-wise), Excel / PDF export.
+  labeldesign.js    Custom label designer (like 4barcode): canvas editor, text / barcode / QR / shape / line /
+                    icon / picture / time / border, layouts, undo-redo, save, print (ESC-POS, TSC, ZPL, system).
+  admin-labels.js   Admin tab: label templates (jewellery tags etc.), give to all or selected customers.
+  backup.js         Compact JSON backup (gzip), cloud copy per customer, download, restore.
+  barcode.js        Code 128 barcode, QR code, LABEL designer (50x25, 50x50, custom, preview, copies),
+                    camera scanner (1D + 2D), USB / Bluetooth scanner listener.
+  print.js          Bill printing: 8 templates, paper sizes (2 inch, 3 inch, 4 inch, A5, A4, custom),
+                    text / graphic ESC-POS, system print, print format sheet.
+  thermal.js        Direct printer connections: Bluetooth (Web), USB (Web), RawBT link.
+  native.js         Bridge to the Android app (printer search list, file save).
+  settings.js       Settings page (business details, bill format, printer, export, backup),
+                    unsaved-changes "Save changes" bar.
+  gdrive.js         Google Sheets / Drive export + CSV export.
+  cloud.js          Firebase login, signup, subscription state (Sub), branches (Branch), profile
+                    load / fallback, offline-first sync engine.
+  account.js        Account page, edit profile, Plans & Pricing page, buy-plan request, paywall.
+  pwa.js            Install / "Download Android app" banner, service worker registration.
+  boot.js           Start-up, menu button pulse, keyboard-safe layout, splash hide.
+  sw.js             Service worker: offline cache. Change the cache name (billora-vN) on big updates.
+  manifest.json     PWA name, icons, colors, shortcuts (used by PWABuilder too).
+  firebase-config.js  YOUR settings: Firebase keys, WhatsApp number, APK link, TRIAL_DAYS,
+                    GRACE_DAYS, sample plans, Google client id.
+  firestore.rules   Database security rules (paste in Firebase > Firestore > Rules).
+  admin.html / admin.js   Admin dashboard (users, trials, leads, requests, plans).
+  logo*.png, icon-*.png, favicon.png, apple-touch-icon.png   Logo and app icons.
+
+4. DATA — WHERE IT IS STORED
+----------------------------
+  On the device (localStorage):
+    billora_pos_v2            main branch data (one big object DB.d)
+    billora_pos_v2_<branch>   other branches
+    billora_tabs              open parallel bills
+    bl_prof / bl_sub / bl_plans   cached profile, subscription, plans (so the app works offline)
+    bl_branch                 which branch is open
+  DB.d contains: set (shop + bill settings), cats, prods, custs, sups, bills, buys, rets, prets, kots,
+  counters (seq, kseq, rseq) and sy (sync bookkeeping).
+
+  In Firebase Firestore:
+    users/{uid}                 profile + plan (plan, status, trialEnds, planEnds, accessUntil, lead, stats)
+    users/{uid}/br/{branch}/rec/{kind__id}   one document per item / bill / customer ...
+    plans/{planId}              plan catalog editable in Admin
+    requests/{id}               "I want this plan" requests
+    admins/{uid}                who can open the admin dashboard
+
+5. SYNC (offline first)
+-----------------------
+  - Every change is saved to the phone immediately (DB.save).
+  - cloud.js compares each record with what was last uploaded and uploads only changed ones.
+  - Stock and customer due are uploaded as small "movements" (+5, -2) so two devices selling
+    at the same time never overwrite each other.
+  - When internet returns, upload runs automatically; other devices receive changes live.
+  - Branches are separate data sets (their own items, stock, bills).
+
+6. SUBSCRIPTION LOGIC
+---------------------
+  New signup -> plan "trial" for TRIAL_DAYS (3) with Pro features.
+  accessUntil = end of trial / plan + GRACE_DAYS. After that the app shows the paywall.
+  The server rule also blocks cloud writes when accessUntil is over.
+  Plan limits (branches, cloud) come from the plan document (edit in Admin > Plans).
+  Payment: user taps Choose plan -> request saved + payment link / WhatsApp opens ->
+  you tap "Approve & activate" in Admin > Requests.
+
+7. QUICK EDIT TABLE  (kuch badalna ho to ye file kholo)
+-------------------------------------------------------
+  Trial days / grace days / your WhatsApp / APK link ........ firebase-config.js
+  Plan names, prices, features ................................ Admin > Plans (or DEFAULT_PLANS in firebase-config.js)
+  Plan page look, "why extra" text, comparison table .......... account.js  (V.plans)
+  Account page layout ......................................... account.js  (V.account) + pos.css (.ar .agrp .prof)
+  Login / signup screen text .................................. cloud.js (Cloud.screen)
+  Bottom nav items / drawer menu items ........................ core.js (render, MENU)
+  Colors, themes .............................................. style.css + pos.css, THEMES in core.js
+  Billing screen (tiles, sticky bar, GST maths) ............... billing.js  (calc, saveBill)
+  Bill print design ........................................... print.js  (Print.model, TPLS)
+  Paper sizes ................................................. print.js  (Paper, FMT)
+  Printer connection .......................................... thermal.js, native.js, settings.js (printer card)
+  Barcode / QR / label sizes (quick stock labels) ............. barcode.js
+  Custom label designer (tools, layouts, TSC / ZPL print) ..... labeldesign.js
+  Admin label templates ....................................... admin-labels.js (+ labeldesign.js is shared)
+  Backup / restore / cloud snapshot ........................... backup.js
+  Header (3-dot menu, printer status icon) .................... index.html, boot.js, native.js (btState / hdrBT)
+  Splash screen ............................................... index.html (top <style> and #splash)
+  Items page views ............................................ catalog.js
+  Bills filters and tags ...................................... reports.js (V.bills)
+  Home dashboard .............................................. reports.js (V.home)
+  Settings fields ............................................. settings.js (V.settings)
+  Admin dashboard ............................................. admin.js
+  Database security ........................................... firestore.rules
+  Offline cache ............................................... sw.js (bump billora-vN)
+  New icon .................................................... icons.js
+
+8. HOW TO DEPLOY AN UPDATE
+--------------------------
+  1) Edit only the file(s) you need on GitHub (pencil icon) or upload the new zip files over the old ones.
+  2) Commit. Wait 1-2 minutes for GitHub Pages.
+  3) Open the app; it loads the new files (network first). The Android app needs no rebuild
+     because it opens the website.
+  4) Rebuild the Android APK only if the native part changes (printer search, permissions).
+  5) If you change firestore.rules, paste the new rules in Firebase > Firestore > Rules > Publish.
+
+9. SAFE-UPDATE RULES
+--------------------
+  - Keep one feature per file (this is how it is built). Do not move code between files.
+  - After editing, open the page once and check the browser console for red errors.
+  - Take a Settings > Backup > Export JSON before big changes.
