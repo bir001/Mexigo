@@ -36,7 +36,7 @@ function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='unde
 function render(){if(typeof Cloud!=='undefined'&&Cloud.gate)return Cloud.screen();hdr();let n=location.hash.slice(1)||'home';if(!V[n])n='home';if(typeof MexigoAccess!=='undefined'){const af=MexigoAccess.routeFeature(n);if(af&&!MexigoAccess.can(af)){MexigoAccess.pending=n;n='upgrade'}}if(typeof Cloud!=='undefined'&&Cloud.blocked()&&!['plans','account','settings'].includes(n))n='paywall';document.body.classList.toggle('posmode',n==='billing'||n==='fastcalc');
  document.body.classList.toggle('calcmode',n==='fastcalc');$('#app').innerHTML=V[n]();(AFTER[n]||(()=>{}))();window.scrollTo(0,0);
  const L=[['home','home','Home'],['billing','receipt','Billing'],['fab','plus','New Bill'],['labels','tag','Labels'],['parties','store','Stock/Parties']];
- const navOn=k=>k==='parties'?['parties','stock','customers','suppliers','products'].includes(n):k==='billing'?['billing','bills'].includes(n):k===n;
+ const navOn=k=>k==='parties'?['parties','stock','customers','suppliers','products','party'].includes(n):k==='billing'?['billing','bills'].includes(n):k===n;
  $('#nav').innerHTML=n==='billing'?'':L.map(m=>m[0]==='fab'?`<a class="fab" onclick="newBillGo()" aria-label="New Bill">${I('plus',30)}<span class="lab">New Bill</span></a>`:`<a class="${navOn(m[0])?'on':''}" onclick="go('${m[0]}')">${I(m[1],22)}<span>${m[2]}</span></a>`).join('')}
 
 /* In-app dialogs (replace browser confirm/prompt so no website address shows) */

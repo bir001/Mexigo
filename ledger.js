@@ -1,5 +1,5 @@
 /* LEDGER: offline-first party ledger (customers receivable / suppliers payable).
-   Keeps manual Jama / Udhaar / payment entries in its own versioned key so the
+   Keeps manual payment / credit entries in its own versioned key so the
    existing cloud sync schema is untouched. Bills, returns and purchases are
    derived live from DB.d, so the ledger always reconciles with them. */
 const Ledger={
@@ -34,8 +34,9 @@ const Ledger={
   return out},
  nat(k,id){let n=0;this.derived(k,id).forEach(e=>n+=e.dr-e.cr);
   this.raw(k,id).forEach(e=>n+=(this.sign(k,e.type)==='dr'?1:-1)*(+e.amt||0));return this.round(n)},
- label(k,type){if(type==='jama')return 'Jama · Payment received';if(type==='pay')return 'Payment paid';
-  if(type==='udhaar')return k==='cust'?'Udhaar · Credit given':'Bill · Credit purchase';return 'Entry'},
+ label(k,type){if(type==='jama')return 'Payment received';if(type==='pay')return 'Payment paid';
+  if(type==='credit')return 'Credit note';
+  if(type==='udhaar')return k==='cust'?'Credit sale':'Credit purchase';return 'Entry'},
  entries(k,id){const rec=this.rec(k,id),arr=[];
   if(Math.abs(rec.open)>0.004)arr.push({t:0,label:'Opening balance',kind:'open',dr:rec.open>0?rec.open:0,cr:rec.open<0?-rec.open:0,manual:false,note:''});
   this.derived(k,id).forEach(e=>arr.push(e));

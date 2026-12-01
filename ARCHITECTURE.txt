@@ -28,7 +28,7 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
   index.html loads scripts in this order:
     Firebase SDK  ->  firebase-config.js  ->  icons.js  ->  core.js  ->  barcode.js  ->  labeldesign.js
     ->  native.js  ->  thermal.js  ->  print.js  ->  billing.js  ->  catalog.js  ->  stock.js  ->  returns.js
-    ->  kot.js  ->  ledger.js  ->  people.js  ->  reports.js  ->  phase1.js  ->  settings.js  ->  gdrive.js  ->  cloud.js
+    ->  kot.js  ->  ledger.js  ->  people.js  ->  reports.js  ->  phase1.js  ->  docstudio.js  ->  settings.js  ->  gdrive.js  ->  cloud.js
     ->  account.js  ->  pwa.js  ->  boot.js
   boot.js: loads local data (DB.load) -> Cloud.init (login check, plan check, start sync) -> render().
   core.js "router": every page is a function V.<name>() that returns HTML. Address like #billing
@@ -51,20 +51,31 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
                     adjustment, movement history, purchase entry, Excel/CSV bulk import + export.
   returns.js        Sales return, purchase return.
   kot.js            KOT creation + KOT list/status.
-  ledger.js         Offline party ledger helper: opening balance, manual Jama / Udhaar / payment
+  ledger.js         Offline party ledger helper: opening balance, manual payment / credit
                     entries (mx_ledger_v1), balances derived from bills / returns / purchases.
-  people.js         Parties: Customers (Receivable / लेनदार) and Suppliers (Payable / देनदार)
-                    tabs, balances, transaction history, WhatsApp reminder.
+  people.js         Parties: Customers (Receivable) and Suppliers (Payable) tabs,
+                    balances, full Tally khata / ledger statement (#party), You Gave / You Got
+                    entries, WhatsApp reminder, A4 print / PDF statement.
   reports.js        Home dashboard, All Bills (filters, cancelled / returned tags), bill view,
                     Reports (sales, profit, payment-wise), Excel / PDF export.
-  phase1.js         Phase 1 routes: Stock & Parties hub + placeholders (Fast Calc, Quotation,
-                    A4 Templates, UPI QR, Challan, Credit Note). No existing module changed.
+  phase1.js         Stock & Parties hub: 3 KPI cards (stock value, receivable, payable),
+                    theme-aware receivable/payable + cashflow graph, quick Tally masters
+                    and Day Book / All Vouchers.
+  docstudio.js      Polish Batch 2 A4 Document Studio: Tally-style tax invoice builder with
+                    HSN / CGST / SGST / IGST, bank details, dynamic UPI QR, live A4 preview,
+                    register and PDF; quotation manager with 1-click convert to invoice;
+                    delivery challan / e-way bill (#challan); credit note / sales return
+                    (#creditnote) with stock restore and party ledger adjustment.
   labeldesign.js    Pro Label Studio: mm/inch canvas with rulers, grid + snap, drag / resize / rotate /
                     multi-select / align / distribute / layers / zoom, undo-redo, text (auto-fit, bold /
                     italic / underline, voice dictation), barcode / QR / shape / line / ellipse / icon /
                     picture / border / table, 11 variable-data sources, coloured template categories,
                     paid jewellery / garment / shipping presets, save + print (ESC-POS, TSC, ZPL, system).
-  admin-labels.js   Admin tab: label templates (jewellery tags etc.), give to all or selected customers.
+                    Batch 3: two-card landing + category browse, true rat-tail jewellery geometry
+                    (two printable flaps, fold line, shaded non-printing tail), live zoom preview,
+                    ruler guides, printable-area align/distribute, 6-layout auto-generate, Pro unlock preview.
+  admin-labels.js   Admin Shared Template Store: publish designs to all or selected customers,
+                    Free / Paid (Pro) toggle, jewellery rat-tail presets, thumbnails and assignment.
   backup.js         Compact JSON backup (gzip), cloud copy per customer, download, restore.
   barcode.js        Native Code128 A/B/C, GS1-128, EAN-13/8, Code39 / Extended, Codabar, ITF-14
                     (bearer bars), QR; DataMatrix / PDF417 via cached bwip-js. Quick stock LABEL
@@ -100,7 +111,8 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
     mx_pos_v2            main branch data (one big object DB.d)
     mx_pos_v2_<branch>   other branches
     mx_tabs              open parallel bills
-    mx_ledger_v1         party ledger (opening balances + manual Jama / Udhaar / payment entries)
+    mx_ledger_v1         party ledger (opening balances + manual payment / credit entries)
+    mx_docs_v1           Tally A4 studio: tax invoices, quotations, challans and credit notes
     mx_stock_mv_v1       capped local stock movement log (quick adjust, reasons, purchases, imports)
     mx_studio_v1         Label Studio counters + category colours
     mx_studio_import_v1  Label Studio imported Excel / CSV rows (capped, offline)

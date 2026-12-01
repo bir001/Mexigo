@@ -1,6 +1,6 @@
 # MEXIGO — UPGRADE PLAN (LOCKED)
 
-> Status: **Phases 1–5 implemented. Phase 6 Part A (feature permissions & admin control) implemented.** Local-first is mandatory: **LocalStorage / IndexedDB is the source of truth**, cloud is a sync layer on top. Firebase flag sync / rules changes remain for Phase 6 Part B.
+> Status: **Phases 1–5 implemented. Phase 6 Part A (feature permissions & admin control) implemented. Polish Batch 2 (Tally A4 studio, challan/e-way, credit notes, party khata) implemented.** Local-first is mandatory: **LocalStorage / IndexedDB is the source of truth**, cloud is a sync layer on top. Firebase flag sync / rules changes remain for Phase 6 Part B.
 
 Repo: `github.com/bir001/Mexigo` · Static PWA (no build step) · Vanilla HTML/CSS/JS · Firebase 10.12.2 compat SDK.
 
@@ -84,8 +84,11 @@ Order is fixed. Each phase ships independently, stays local-first, and must not 
   - On bill print, auto-generate an **amount-embedded UPI QR** (`upi://pay?pa=...&pn=...&am=...&cu=INR&tn=...`).
   - Generation must be offline (reuse `barcode.js` QR generator, already local). Static QR fallback if no UPI ID.
   - Stored in `DB.d.set` (additive fields only).
-- **A4 document templates** (in `print.js`, additive):
-  - Dedicated **Invoice**, **Purchase**, and **Quotation** A4 layouts (header, party block, item table, tax summary, totals, terms, signature).
+- **A4 document templates** (in `print.js` + `docstudio.js`, additive):
+  - Dedicated **Invoice**, **Purchase**, **Quotation**, **Delivery Challan / E-Way Bill** and **Credit Note** A4 layouts (header, party block, item table, tax summary, totals, terms, signature).
+  - **Tally-style Document Studio** (`#a4templates`): tax invoice builder with party GSTIN / address / place of supply, per-row HSN, qty, rate, discount and CGST/SGST/IGST, bank details, dynamic UPI QR, live A4 preview, direct print, save and PDF, plus a searchable invoice register.
+  - **Quotation manager**: separate builder with valid-till date, terms and conditions, A4 print/PDF, history register and 1-click **Convert to Tax Invoice**.
+  - **Delivery Challan / E-Way Bill** (`#challan`) and **Credit Note / Sales Return** (`#creditnote`) are real modules with saved history. Credit notes restore stock and post a credit entry to the party ledger.
   - Keep the existing 8 thermal templates untouched. A4 documents are a separate renderer/selection.
 - **Acceptance:** calculator mode saves a valid bill; UPI QR scans and shows the correct amount; all three A4 docs print correctly via system print; offline throughout.
 
@@ -96,9 +99,11 @@ Order is fixed. Each phase ships independently, stays local-first, and must not 
   - Stock adjust with reason codes, movement history (sales/returns/purchases + manual logs), purchase entry with supplier payable.
   - Offline-first bulk import/export: `.xlsx` when SheetJS is cached/online, `.csv` fallback that always works offline.
 - **Parties** (`people.js` + `ledger.js`):
-  - Separate Customers (Receivable / लेनदार) and Suppliers (Payable / देनदार) tabs.
-  - Bills / returns / purchases derived live; manual Jama, Udhaar and payment entries stored in `mx_ledger_v1`.
+  - Separate Customers (**Receivable**) and Suppliers (**Payable**) tabs, with clean English labels throughout.
+  - Bills / returns / purchases derived live; manual payment and credit entries stored in `mx_ledger_v1`.
   - Running balance, WhatsApp payment reminder link, editable opening balance.
+  - Full Tally ledger / khata statement (`#party`) with date-wise bills, **You Gave / You Got** payment entries, running Dr/Cr balance, and an A4 print / PDF statement.
+  - `#parties` is a Tally-style overview: stock value, receivable and payable KPI cards, a theme-aware receivable/payable + cashflow graph, quick masters and a day book.
 - **Acceptance:** ledger balances reconcile with bills/purchases; works offline; no changes to sync schema.
 
 ### Phase 4 — Pro Label Studio (4Barcode-class)
@@ -111,6 +116,10 @@ Order is fixed. Each phase ships independently, stays local-first, and must not 
   - **Symbologies:** Code128 A/B/C, GS1-128 (AI parser), EAN-13, EAN-8, Code39 / Code39 Extended, Codabar, ITF-14 with bearer bars, QR, DataMatrix and PDF417 (cached `bwip-js@4.4.0`, QR fallback).
   - **Variable data (11 sources):** Direct text, Input Form, Date & Time (incl. day-of-year), Date Offset, Counter, Field Link, Database/Excel rows, List, Check Digit, Read & Print, Math Field.
   - **Templates:** free custom designs saved in coloured categories (Jewellery, Garments/MRP, Shipping, Food/Grocery, Other); paid pre-designed presets (`isPaid`) for jewellery `100×15 / 100×12 / 92×15 / 92×12 / 90×15 / 90×12 / 63×11`, garments `50×50 / 50×25` and shipping `100×100 / 100×150`.
+  - **Rat-tail jewellery geometry (Batch 3):** the seven jewellery sizes store `rattail` metadata (`printW / fold / tail`). The printable area has **two flaps** split by a vertical dashed fold line; the right tail is shaded with hatching and labelled **“Tail — Do Not Print”** in the editor only. Element painting, thumbnails and every print path are clipped to the printable flaps, so the tail never prints.
+  - **Studio UX (Batch 3):** `#labels` opens with two primary cards — **+ Create Blank Label** and **Browse Pro Templates** — with category filters for Jewellery, MRP/Garments, Shipping and Custom. The editor adds a persisted **Live Preview (ON/OFF)** zoom window docked above the canvas, live X/Y ruler highlights and dotted selection guides, a prominent **✓ Done** in the selection bar, a compact two-row tool ribbon, and **Align & Distribute** measured against the active printable area.
+  - **Auto-Generate Designs (Batch 3):** a modal takes Shop Name, Item, Purity, Gross/Net Weight, Price and Barcode/QR value, then builds **6 distinct balanced layouts** for the chosen rat-tail size. The chosen design is saved to My Labels and can be opened or printed immediately.
+  - **Shared Template Store (Batch 3):** Admin publishes custom designs to `labelTemplates` with assignment to all or selected customers and a **Free / Paid (Pro)** toggle. Presets default to Paid; custom templates default to Free. Locked Pro templates still show a clean white-paper preview with **Unlock / Buy Pro Plan**, sending a `requests` entry (`kind:'label-template'`) and linking to the Gold Pro plan or Admin WhatsApp/UPI upgrade.
 - **Storage (additive):** `mx_studio_v1` (counters + category colours) and `mx_studio_import_v1` (imported Excel/CSV rows, capped).
 - **Paid gating:** `LD.pro()` allows Admin and `MexigoAccess.can('allowPaidLabelTemplates')` in cloud mode (Gold Pro or an admin override); local-only mode still uses `DB.d.set.studioPaid` for Free-vs-Paid testing. Custom tools stay free for everyone. Settings has a temporary local **Label Studio** card (`studioPaid`, default unit, snap).
 - **Rule:** keep the existing label print path working (`Thermal.send`, ESC/POS); new features degrade gracefully to system print. `cloud.js` is unchanged; Phase 5 adapters and the Print Queue consume this label model additively.
@@ -156,6 +165,7 @@ Order is fixed. Each phase ships independently, stays local-first, and must not 
 | Bottom nav | `core.js` (`render`), `index.html` (`#nav`), `style.css`, `pos.css` | 1 |
 | Calculator billing, UPI QR | `billing.js`, `settings.js`, `barcode.js` (QR reuse) | 2 |
 | A4 Invoice / Purchase / Quotation | `print.js` (additive renderer) | 2 |
+| Tally A4 studio, challan / e-way, credit notes | `docstudio.js` (new, after `phase1.js`), `print.js` | 2 |
 | Inventory | `stock.js`, `catalog.js` | 1, 3 |
 | Parties / ledgers | `people.js`, `ledger.js` (new helper) | 3 |
 | Label studio | `labeldesign.js`, `barcode.js` | 4 |
