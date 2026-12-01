@@ -6,26 +6,44 @@ service cloud.firestore {
     function isAdmin() { return signed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function live(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.accessUntil > request.time.toMillis(); }
 
+    // Admin roster: an admin may read their own marker; only the Firebase console can create it.
     match /admins/{uid} { allow read: if me(uid); allow write: if false; }
+
+    // Pricing is public to read; only verified admins can publish it.
     match /plans/{id} { allow read: if true; allow write: if isAdmin(); }
 
     match /users/{uid} {
       allow read: if me(uid) || isAdmin();
+
+      // Self-signup always starts on the free trial and cannot grant itself paid access.
       allow create: if me(uid)
-        && request.resource.data.plan == 'trial' && request.resource.data.status == 'trial'
+        && request.resource.data.plan == 'trial'
+        && request.resource.data.status == 'trial'
         && request.resource.data.planEnds == 0
-        && request.resource.data.accessUntil <= request.time.toMillis() + 4 * 86400000;
+        && request.resource.data.accessUntil <= request.time.toMillis() + 4 * 86400000
+        && request.resource.data.keys().hasOnly([
+          'email', 'name', 'phone', 'shop', 'createdAt', 'plan', 'status', 'trialEnds',
+          'planEnds', 'accessUntil', 'branches', 'lead', 'lastActive', 'stats', 'ua',
+          'settings', 'calibration', 'labelTemplates', 'prefsAt', 'prefsV'
+        ]);
+
+      // Owners may edit their profile and their own synced settings / calibration / templates.
+      // Privileged fields (plan, accessPlan, features/permissions, status, dates) stay admin-only.
       allow update: if isAdmin() || (me(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name','phone','shop','lastActive','stats','branches','ua']));
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'name', 'phone', 'shop', 'lastActive', 'stats', 'branches', 'ua',
+          'settings', 'calibration', 'labelTemplates', 'prefsAt', 'prefsV'
+        ]));
       allow delete: if false;
 
-      // business data: only while the subscription is live
+      // Business data: only while the subscription is live.
       match /br/{branch}/rec/{rec} { allow read, write: if me(uid) && live(uid); }
 
-      // compact backup snapshots (the owner/admin can read them to archive or export a customer's data)
+      // Compact backup snapshots (owner/admin can archive or export).
       match /backups/{b} { allow read: if me(uid) || isAdmin(); allow write: if me(uid) && live(uid); }
     }
 
+    // Admin-published label templates. Members can read the ones assigned to them.
     match /labelTemplates/{id} {
       allow read: if isAdmin() || (signed() && (resource.data.assign == 'all' || request.auth.uid in resource.data.users));
       allow write: if isAdmin();

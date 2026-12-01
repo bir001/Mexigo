@@ -80,3 +80,9 @@ LABEL TEMPLATES FOR CUSTOMERS (new)
   - Customers see them in Label Designer > Ready-made templates (they can Print; plans with the Label designer can also copy and edit).
   - In Admin > Plans open each plan and set "Label designer" to Yes for the plans that should include the tool.
     (Free trial always includes it.)  Publish the new firestore.rules again (adds labelTemplates).
+
+USER SETTINGS & TEMPLATE SYNC (new)
+  - Each customer's UPI/printer settings, per-size calibration and custom label designs are saved in their own
+    users/{uid} document (settings, calibration, labelTemplates). Writes are debounced and skipped when nothing changed.
+  - Publish the updated firestore.rules. Customers can read/write only their own profile + these sync fields;
+    plan, accessPlan, features/permissions and subscription dates stay admin-only.

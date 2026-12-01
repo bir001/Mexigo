@@ -16,8 +16,139 @@ const Branch={cur:localStorage.getItem('mx_branch')||'main',
  go(id){localStorage.setItem('mx_branch',id);localStorage.removeItem('mx_tabs');location.reload()},
 add(){if(this.list().length>=Sub.limit().branches)return toast('Branch limit reached — upgrade your plan');Dlg.prompt('Add a branch','Branch name','',async n=>{n=(n||'').trim();if(!n)return;try{await Cloud.db.doc('users/'+Cloud.user.uid).update({branches:[...Branch.list(),{id:'b'+uid(),name:n}]});toast('Branch added')}catch(e){toast('Could not add branch')}},'Add branch')}
 };
+
+/* PHASE 6 (A): feature permissions — plan presets + per-user overrides.
+   The resolved payload is cached in LocalStorage so gating works with zero network. */
+const ACCESS_FEATURES=[
+ {key:'allowCalculatorBilling',name:'Calculator Billing',desc:'Fast Qty × Amount keypad billing',icon:'zap'},
+ {key:'allowA4Templates',name:'A4 Documents',desc:'Invoice, Purchase and Quotation A4 layouts',icon:'file'},
+ {key:'allowCustomUpiQr',name:'Custom UPI QR',desc:'Amount-embedded UPI QR on bills and A4 docs',icon:'qr'},
+ {key:'allowPaidLabelTemplates',name:'Paid Label Templates',desc:'Ready-made Pro label designs and presets',icon:'tag'},
+ {key:'allowVariableDataSources',name:'Variable Data Sources',desc:'Excel rows, counters, field links and print-time inputs',icon:'list'},
+ {key:'allowExcelImport',name:'Excel Import',desc:'Bulk .xlsx / .csv item and label imports',icon:'down'},
+ {key:'allowAutoCalibration',name:'Auto Calibration',desc:'One-tap printer gap detection and alignment setup',icon:'printer'}
+];
+const ACCESS_PLANS=[
+ {id:'free',name:'Free',features:[]},
+ {id:'silver',name:'Silver',features:['allowCalculatorBilling','allowA4Templates','allowCustomUpiQr','allowExcelImport']},
+ {id:'goldpro',name:'Gold Pro',features:ACCESS_FEATURES.map(f=>f.key)}
+];
+const MexigoAccess={
+ key:'mx_access_v1',pending:'',
+ plans(){return ACCESS_PLANS},
+ features(){return ACCESS_FEATURES},
+ feature(key){return ACCESS_FEATURES.find(f=>f.key===key)||null},
+ planDef(id){return ACCESS_PLANS.find(p=>p.id===this.norm(id))||ACCESS_PLANS[0]},
+ norm(v){v=String(v??'').toLowerCase().replace(/[^a-z0-9]/g,'');return v==='goldpro'||v==='gold'||v==='business'||v==='premium'?'goldpro':v==='silver'||v==='pro'||v==='standard'?'silver':v==='free'||v==='starter'||v==='basic'?'free':''},
+ planOf(d){let p=this.norm(d&&(d.accessPlan||d.featurePlan));if(p)return p;
+  const raw=String((d&&d.plan)||'').toLowerCase(),status=String((d&&d.status)||'').toLowerCase();
+  if(raw==='trial'||status==='trial')return 'goldpro';
+  return this.norm(raw)||'free'},
+ resolve(d){const plan=this.planOf(d),set={};ACCESS_FEATURES.forEach(f=>set[f.key]=false);
+  (this.planDef(plan).features||[]).forEach(k=>{if(k in set)set[k]=true});
+  const raw=(d&&(d.features||d.featureFlags))||{},truth=v=>v===true||v===1||v==='1'||v==='true'||v==='on'||v==='ON';
+  Object.keys(raw).forEach(k=>{if(k in set)set[k]=truth(raw[k])});
+  return{plan,planName:this.planDef(plan).name,features:set}},
+ cached(){try{const c=JSON.parse(localStorage.getItem(this.key));return c&&c.features?c:null}catch(e){return null}},
+ save(x){try{localStorage.setItem(this.key,JSON.stringify(x))}catch(e){}},
+ apply(d){if(!d)return;const r=this.resolve(d);this.save({uid:(Cloud.user&&Cloud.user.uid)||d.uid||'',plan:r.plan,planName:r.planName,features:r.features,at:Date.now()})},
+ current(){const c=this.cached();if(c)return c;let d=null;try{d=Cloud.prof||JSON.parse(localStorage.getItem('mx_prof'))}catch(e){}return d?this.resolve(d):null},
+ can(key){if(!this.feature(key))return true;
+  if(typeof Cloud==='undefined'||!Cloud.enabled)return true;
+  if(Cloud.isAdmin)return true;
+  try{const k=Sub.state().k;if(k==='expired'||k==='suspended')return false}catch(e){}
+  let c=this.cached();
+  if(!c){let d=Cloud.prof||null;if(!d)try{d=JSON.parse(localStorage.getItem('mx_prof'))}catch(e){}if(!d)return true;c=this.resolve(d);this.save({plan:c.plan,planName:c.planName,features:c.features,at:Date.now()})}
+  return !!c.features[key]},
+ routeFeature(n){return{fastcalc:'allowCalculatorBilling',a4templates:'allowA4Templates',quotation:'allowA4Templates',upiqr:'allowCustomUpiQr'}[n]||''},
+ go(route,key){if(key&&!this.can(key))return this.lock(key);go(route)},
+ lock(key,title){const f=this.feature(key)||{name:title||'This feature',desc:'This tool is included in a higher plan.',icon:'lock'};
+  openSheet(`<h3>Upgrade Plan</h3><div class="paidhero"><div class="qi" style="margin:0;width:52px;height:52px;border-radius:16px">${I('lock',26)}</div><div><b>${esc(title||f.name)}</b><small>Not included in your current plan</small></div></div>
+  <p class="mut" style="line-height:1.5">${esc(f.desc)}. Upgrade to Silver or Gold Pro and this tool unlocks instantly on all your devices.</p>
+  <div class="feat"><div>${I('check',18)}<span>Your current data and bills stay safe on this device.</span></div><div>${I('check',18)}<span>Admin can enable this for your account without a reinstall.</span></div><div>${I('check',18)}<span>Works offline after the upgrade is saved.</span></div></div>
+  <div class="acts"><button class="btn o" onclick="closeAll()">Not now</button><button class="btn b" onclick="closeAll();go('plans')">${I('crown',18)} View plans</button></div>`)},
+ page(){const f=this.feature(this.routeFeature(this.pending))||{name:'Premium feature',desc:'This tool is included in a higher plan.'};
+  return `<div class="pagehead"><div><h1>Upgrade Plan</h1><p>Unlock ${esc(f.name)}</p></div></div><div class="card auth2" style="text-align:center"><div class="qi" style="margin:0 auto 12px;width:64px;height:64px;border-radius:20px">${I('lock',30)}</div><h2>${esc(f.name)}</h2><p class="mut">${esc(f.desc)}. Choose a plan to unlock it on this device.</p><button class="btn b w" onclick="go('plans')">${I('crown',18)} View plans</button><button class="btn o w" onclick="go('home')">Back to home</button></div>`},
+ accountCard(){if(typeof Cloud!=='undefined'&&!Cloud.enabled)return `<div class="agt">Feature access <span>Local mode</span></div><div class="agrp"><div class="ar"><span class="ai">${I('check',20)}</span><span class="at"><b>All tools unlocked</b><small>Cloud login is not set up on this device</small></span></div></div>`;
+  const c=this.current()||{plan:'free',planName:'Free',features:{}},admin=typeof Cloud!=='undefined'&&Cloud.isAdmin;
+  return `<div class="agt">Feature access <span>${esc(admin?'Admin':(c.planName||'Free'))}</span></div><div class="agrp">${ACCESS_FEATURES.map(f=>{const on=admin||!!(c.features&&c.features[f.key]);return `<div class="ar" onclick="${on?'':`MexigoAccess.lock('${f.key}')`}"><span class="ai">${I(f.icon,20)}</span><span class="at"><b>${esc(f.name)}</b><small>${on?(admin?'Enabled for admin':'Included in your plan'):'Locked — tap to upgrade'}</small></span><span class="pill ${on?'ok':''}">${on?'ON':'OFF'}</span></div>`}).join('')}</div>`}
+};
+
+/* PHASE 6 (B): offline-first user preference batch sync.
+   Settings (UPI + printer calibration) and custom label templates live in users/{uid}.
+   One debounced write per change burst, skipped entirely when the payload hash matches
+   the last successful write, so Firestore Free Tier write counts stay low. */
+const PREF_SET_KEYS=['name','addr','phone','gstin','head','hdr','foot','terms','pay','paper','font','margin','copies','tpl','gst','logo','bcOn','kotOn','conn','pname','style','cw','upiId','upiName','upiQr','studioPaid','studioUnit','studioSnap','lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay','lpCalW','lpCalH'];
+const CloudPrefs={
+ KEY:'mx_prefs_v1',V:1,DELAY:2500,GAP:15000,MAX:700000,
+ _t:null,_busy:false,_again:false,_last:0,_online:false,_warned:false,_armed:false,
+ uid(){return (typeof Cloud!=='undefined'&&Cloud.user&&Cloud.user.uid)||''},
+ rawOff(){return typeof Cloud==='undefined'||!Cloud.enabled||!Cloud.on||!Cloud.user||!Cloud.db},
+ off(){return !this._armed||this.rawOff()},
+ meta(){const uid=this.uid();let m=null;try{m=JSON.parse(localStorage.getItem(this.KEY)||'{}')}catch(e){}
+  return m&&m.uid===uid?{uid,sig:m.sig||'',at:+m.at||0,pending:m.pending||''}:{uid,sig:'',at:0,pending:''}},
+ saveMeta(m){try{localStorage.setItem(this.KEY,JSON.stringify(m))}catch(e){}},
+ hash(s){let h1=0xdeadbeef,h2=0x41c6ce57;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677)}
+  h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+  return (4294967296*(2097151&h2)+(h1>>>0)).toString(36)},
+ ck(k){return String(k).replace(/\./g,'p')},
+ ckBack(k){return String(k).replace(/p/g,'.')},
+ bytes(s){try{return new TextEncoder().encode(s).length}catch(e){return s.length}},
+ build(){const src=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{},settings={};PREF_SET_KEYS.forEach(k=>{const v=src[k];if(v!==undefined&&!(typeof v==='number'&&!isFinite(v)))settings[k]=v});
+  const calibration={};try{const c=JSON.parse(localStorage.getItem('mx_label_cal_v1')||'{}');if(c&&typeof c==='object')Object.keys(c).forEach(k=>calibration[this.ck(k)]=c[k])}catch(e){}
+  let labelTemplates=((typeof DB!=='undefined'&&DB.d&&Array.isArray(DB.d.labels))?DB.d.labels:[]).map(x=>JSON.parse(JSON.stringify(x)));
+  const make=()=>({settings,calibration,labelTemplates,prefsV:this.V});
+  let data=make(),size=()=>this.bytes(JSON.stringify(data));
+  if(size()>this.MAX&&settings.upiQr){delete settings.upiQr;data=make()}
+  if(size()>this.MAX&&settings.logo){delete settings.logo;data=make()}
+  while(size()>this.MAX&&labelTemplates.length>1){labelTemplates=labelTemplates.slice(Math.ceil(labelTemplates.length/2));data=make()}
+  if(size()>this.MAX){if(!this._warned){this._warned=true;console.warn('CloudPrefs: preferences exceed the sync size budget; skipped')}return null}
+  return{data,sig:this.hash(JSON.stringify(data))}},
+ applyRemote(d){if(!d||!d.prefsAt)return false;
+  const has=(d.settings&&typeof d.settings==='object')||(d.calibration&&typeof d.calibration==='object')||Array.isArray(d.labelTemplates);
+  if(!has)return false;
+  const m=this.meta(),remoteAt=+d.prefsAt||0;
+  if(!(remoteAt>+m.at||0))return false;
+  const local=this.build();
+  if(local&&m.sig&&local.sig!==m.sig)return false;   /* keep un-synced local edits */
+  if(m.pending)return false;
+  if(typeof SD!=='undefined'&&SD&&Object.keys(SD).length)return false; /* unsaved settings draft */
+  let changed=false;
+  if(d.settings&&typeof d.settings==='object')PREF_SET_KEYS.forEach(k=>{if(k in d.settings){DB.d.set[k]=d.settings[k];changed=true}});
+  if(d.calibration&&typeof d.calibration==='object'){try{const cal={};Object.keys(d.calibration).forEach(k=>cal[this.ckBack(k)]=d.calibration[k]);localStorage.setItem('mx_label_cal_v1',JSON.stringify(cal));changed=true}catch(e){}}
+  if(Array.isArray(d.labelTemplates)){DB.d.labels=d.labelTemplates.map(t=>JSON.parse(JSON.stringify(t)));changed=true}
+  if(!changed)return false;
+  DB.save();
+  const p=this.build();
+  this.saveMeta({uid:this.uid(),sig:p?p.sig:'',at:remoteAt,pending:''});
+  this._last=Date.now();return true},
+ init(){if(this.rawOff()||Cloud.warn)return;   /* only sync after an authoritative profile read */
+  this._armed=true;
+  try{this.applyRemote(Cloud.prof)}catch(e){console.warn('CloudPrefs restore',e)}
+  if(!this._online){this._online=true;window.addEventListener('online',()=>this.touch(900))}
+  this.touch(1500)},
+ touch(ms){if(this.off())return;if(this._busy){this._again=true;return}
+  if(this._t)return;   /* keep the first pending flush so busy billing cannot starve it */
+  const d=Math.max(300,ms===undefined?this.DELAY:+ms||this.DELAY);
+  this._t=setTimeout(()=>{this._t=null;this.flush()},d)},
+ async flush(){if(this._busy||this.off())return;
+  const p=this.build();if(!p)return;
+  const m=this.meta();
+  if(p.sig===m.sig){if(m.pending){m.pending='';this.saveMeta(m)}return}
+  if(m.pending!==p.sig){m.pending=p.sig;m.at=Date.now();this.saveMeta(m)}
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
+  const wait=this.GAP-(Date.now()-this._last);
+  if(wait>0){this.touch(wait+100);return}
+  this._busy=true;
+  try{await Cloud.tm(Cloud.db.doc('users/'+this.uid()).update({settings:p.data.settings,calibration:p.data.calibration,labelTemplates:p.data.labelTemplates,prefsAt:m.at,prefsV:this.V}),12000);
+   m.sig=p.sig;m.pending='';this.saveMeta(m);this._last=Date.now()}
+  catch(e){this._last=Date.now();console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
+  finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
+};
 const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',_t:null,_busy:false,_again:false,_chg:false,_un:null,
  ui(t){const e=$('#cs');if(e)e.textContent=t},
+ prefsTouch(ms){return CloudPrefs.touch(ms)},
+ prefsInit(){return CloudPrefs.init()},
  tm(p,ms=12000){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))])},
  blocked(){if(!this.enabled)return false;const k=Sub.state().k;return k==='expired'||k==='suspended'},
  form(k,o){const x={...o};if(k==='prods')delete x.stock;if(k==='custs')delete x.due;return x},
@@ -30,7 +161,8 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   this.user=u;await this.profile();
   this.on=true;this.listenProfile();this.isAdmin=await this.tm(this.db.doc('admins/'+u.uid).get(),5000).then(s=>s.exists).catch(()=>false);
   if(this.warn)setTimeout(()=>toast('Cloud not connected: '+this.warn),1500);this.loadPlans();setInterval(()=>this.beat(),600000);this.beat();
-  if(Sub.limit().cloud&&!this.blocked())await this.startSync().catch(e=>console.warn(e))},
+  if(Sub.limit().cloud&&!this.blocked())await this.startSync().catch(e=>console.warn(e));
+  try{this.prefsInit()}catch(e){console.warn('prefs init',e)}},
  errText(e){const c=(e&&e.code||'').replace('firestore/','');
   if(c==='permission-denied')return 'Database says permission denied — publish firestore.rules in Firebase (Firestore > Rules).';
   if(c==='not-found')return 'Firestore database is not created yet (Firebase > Firestore Database > Create).';
@@ -43,11 +175,18 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(!s.exists){const x=this.fallback();delete x.local;await this.tm(ref.set(x),15000);d=x;localStorage.removeItem('mx_pending')}}catch(e){err=e;d=null;await new Promise(r=>setTimeout(r,800))}}
   if(!d){const c=localStorage.getItem('mx_prof');d=c?JSON.parse(c):this.fallback();this.warn=this.errText(err);console.warn('profile',err)}else this.warn='';
   this.setProf(d)},
- setProf(d){this.prof=d;ME.name=d.name||'Owner';localStorage.setItem('mx_prof',JSON.stringify(d));
+ setProf(d){this.prof=d;ME.name=d.name||'Owner';
+  const cache={...d};delete cache.settings;delete cache.calibration;delete cache.labelTemplates;delete cache.prefsAt;delete cache.prefsV;
+  localStorage.setItem('mx_prof',JSON.stringify(cache));
   localStorage.setItem('mx_sub',JSON.stringify({plan:d.plan,status:d.status,accessUntil:d.accessUntil,planEnds:d.planEnds,trialEnds:d.trialEnds,v:Date.now()}));
+  if(typeof MexigoAccess!=='undefined')MexigoAccess.apply(d);
   if(!d.branches.some(b=>b.id===Branch.cur)){Branch.cur='main';localStorage.setItem('mx_branch','main')}},
- listenProfile(){let first=true;this.db.doc('users/'+this.user.uid).onSnapshot(s=>{if(!s.exists)return;const was=JSON.stringify(Sub.state());this.setProf(s.data());
-  if(first){first=false;return}if(was!==JSON.stringify(Sub.state()))location.reload();else if(!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},()=>{})},
+ profSig(d){const ks=['name','shop','email','phone','plan','status','trialEnds','planEnds','accessUntil','accessPlan','features','branches'],o={};ks.forEach(k=>o[k]=d&&d[k]!==undefined?d[k]:null);return JSON.stringify(o)},
+ listenProfile(){let first=true;this.db.doc('users/'+this.user.uid).onSnapshot(s=>{if(!s.exists)return;const d=s.data(),sig=this.profSig(d);
+  if(first){first=false;this._psig=sig;this.setProf(d);return}
+  if(sig===this._psig)return;   /* prefs-only writes (settings/calibration/templates) do not re-render */
+  this._psig=sig;const was=JSON.stringify(Sub.state());this.setProf(d);
+  if(was!==JSON.stringify(Sub.state()))location.reload();else if(!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},()=>{})},
  async loadPlans(){try{const q=await this.tm(this.db.collection('plans').get(),6000);const l=q.docs.map(d=>({id:d.id,...d.data()}));if(l.length)localStorage.setItem('mx_plans',JSON.stringify(l.sort((a,b)=>(a.m||0)-(b.m||0))))}catch(e){}},
  beat(){if(!navigator.onLine||!this.on)return;this.db.doc('users/'+this.user.uid).update({lastActive:Date.now(),stats:{bills:DB.d.bills.length,items:DB.d.prods.length},ua:(navigator.userAgent||'').slice(0,90)}).catch(()=>{})},
  /* ---------- auth ---------- */
@@ -57,7 +196,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async reset(){const e=$('#ae').value.trim();if(!e)return toast('Type your email first');try{await this.auth.sendPasswordResetEmail(e);toast('Password reset email sent')}catch(x){toast(this.err(x))}},
  logout(){Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1})},
- async logoutNow(){try{await this.auth.signOut()}catch(e){}['mx_prof','mx_sub','mx_branch'].forEach(k=>localStorage.removeItem(k));location.reload()},
+ async logoutNow(){try{await this.auth.signOut()}catch(e){}['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_prefs_v1'].forEach(k=>localStorage.removeItem(k));location.reload()},
  mode:'login',
  screen(){$('#nav').innerHTML='';const m=this.mode,su=m==='signup';
   $('#app').innerHTML=`<div class="card auth2"><div style="text-align:center"><img src="logo.png" alt="Mexigo" style="width:110px;margin:0 auto 6px"><h2>${su?'Start your free trial':'Welcome back'}</h2><p class="mut">${su?TRIAL_DAYS+' days free • no card needed':'Log in to your Mexigo account'}</p></div>${this.msg?`<p class="danger" style="font-size:13px">${esc(this.msg)}</p>`:''}

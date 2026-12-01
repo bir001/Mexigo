@@ -26,9 +26,9 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
 2. HOW THE APP RUNS (start-up order)
 ------------------------------------
   index.html loads scripts in this order:
-    Firebase SDK  ->  firebase-config.js  ->  icons.js  ->  core.js  ->  barcode.js  ->  native.js
-    ->  thermal.js  ->  print.js  ->  billing.js  ->  catalog.js  ->  stock.js  ->  returns.js
-    ->  kot.js  ->  people.js  ->  reports.js  ->  settings.js  ->  gdrive.js  ->  cloud.js
+    Firebase SDK  ->  firebase-config.js  ->  icons.js  ->  core.js  ->  barcode.js  ->  labeldesign.js
+    ->  native.js  ->  thermal.js  ->  print.js  ->  billing.js  ->  catalog.js  ->  stock.js  ->  returns.js
+    ->  kot.js  ->  ledger.js  ->  people.js  ->  reports.js  ->  phase1.js  ->  settings.js  ->  gdrive.js  ->  cloud.js
     ->  account.js  ->  pwa.js  ->  boot.js
   boot.js: loads local data (DB.load) -> Cloud.init (login check, plan check, start sync) -> render().
   core.js "router": every page is a function V.<name>() that returns HTML. Address like #billing
@@ -45,28 +45,44 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
   icons.js          All SVG icons. Use I('name', size). Add a new icon here.
   billing.js        Fast billing screen: parallel bill tabs, item tiles, cart, discount, GST,
                     payment mode, sticky Save / KOT / Print bar, saveBill().
-  catalog.js        Products page (list / grid / category / low stock views), item form, categories.
-  stock.js          Inventory, stock adjust, purchase entry.
+  catalog.js        Products page (list / grid / category / low stock views, quick +/- stock, filters),
+                    item form, categories, bulk import/export entry.
+  stock.js          Inventory: search + category filter, low-stock badge, quick +/- stock, reason-coded
+                    adjustment, movement history, purchase entry, Excel/CSV bulk import + export.
   returns.js        Sales return, purchase return.
   kot.js            KOT creation + KOT list/status.
-  people.js         Customers (with credit due) and Suppliers.
+  ledger.js         Offline party ledger helper: opening balance, manual Jama / Udhaar / payment
+                    entries (mx_ledger_v1), balances derived from bills / returns / purchases.
+  people.js         Parties: Customers (Receivable / लेनदार) and Suppliers (Payable / देनदार)
+                    tabs, balances, transaction history, WhatsApp reminder.
   reports.js        Home dashboard, All Bills (filters, cancelled / returned tags), bill view,
                     Reports (sales, profit, payment-wise), Excel / PDF export.
-  labeldesign.js    Custom label designer (like 4barcode): canvas editor, text / barcode / QR / shape / line /
-                    icon / picture / time / border, layouts, undo-redo, save, print (ESC-POS, TSC, ZPL, system).
+  phase1.js         Phase 1 routes: Stock & Parties hub + placeholders (Fast Calc, Quotation,
+                    A4 Templates, UPI QR, Challan, Credit Note). No existing module changed.
+  labeldesign.js    Pro Label Studio: mm/inch canvas with rulers, grid + snap, drag / resize / rotate /
+                    multi-select / align / distribute / layers / zoom, undo-redo, text (auto-fit, bold /
+                    italic / underline, voice dictation), barcode / QR / shape / line / ellipse / icon /
+                    picture / border / table, 11 variable-data sources, coloured template categories,
+                    paid jewellery / garment / shipping presets, save + print (ESC-POS, TSC, ZPL, system).
   admin-labels.js   Admin tab: label templates (jewellery tags etc.), give to all or selected customers.
   backup.js         Compact JSON backup (gzip), cloud copy per customer, download, restore.
-  barcode.js        Code 128 barcode, QR code, LABEL designer (50x25, 50x50, custom, preview, copies),
-                    camera scanner (1D + 2D), USB / Bluetooth scanner listener.
+  barcode.js        Native Code128 A/B/C, GS1-128, EAN-13/8, Code39 / Extended, Codabar, ITF-14
+                    (bearer bars), QR; DataMatrix / PDF417 via cached bwip-js. Quick stock LABEL
+                    designer (50x25, 50x50, custom, preview, copies), camera scanner (1D + 2D),
+                    USB / Bluetooth scanner listener.
   print.js          Bill printing: 8 templates, paper sizes (2 inch, 3 inch, 4 inch, A5, A4, custom),
                     text / graphic ESC-POS, system print, print format sheet.
+                    Phase 5: LabelPrint (TSPL / ZPL / CPCL / ESC-POS raster, calibration commands,
+                    alignment ruler) + PrintQueue (pause / resume / retry / cancel / history / reprint).
   thermal.js        Direct printer connections: Bluetooth (Web), USB (Web), RawBT link.
   native.js         Bridge to the Android app (printer search list, file save).
   settings.js       Settings page (business details, bill format, printer, export, backup),
-                    unsaved-changes "Save changes" bar.
+                    unsaved-changes "Save changes" bar, Phase 5 printer profile + calibration card,
+                    #printqueue route (pending jobs + reprint history).
   gdrive.js         Google Sheets / Drive export + CSV export.
   cloud.js          Firebase login, signup, subscription state (Sub), branches (Branch), profile
-                    load / fallback, offline-first sync engine.
+                    load / fallback, offline-first sync engine. Phase 6(A): MexigoAccess feature
+                    registry + plan/override cache (mx_access_v1) and Upgrade Plan lock prompt.
   account.js        Account page, edit profile, Plans & Pricing page, buy-plan request, paywall.
   pwa.js            Install / "Download Android app" banner, service worker registration.
   boot.js           Start-up, menu button pulse, keyboard-safe layout, splash hide.
@@ -84,13 +100,26 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
     mx_pos_v2            main branch data (one big object DB.d)
     mx_pos_v2_<branch>   other branches
     mx_tabs              open parallel bills
+    mx_ledger_v1         party ledger (opening balances + manual Jama / Udhaar / payment entries)
+    mx_stock_mv_v1       capped local stock movement log (quick adjust, reasons, purchases, imports)
+    mx_studio_v1         Label Studio counters + category colours
+    mx_studio_import_v1  Label Studio imported Excel / CSV rows (capped, offline)
+    mx_label_cal_v1      per-label-size X / Y offset + gap calibration
+    mx_print_queue_v1    pending / active / failed label print jobs (with encoded bytes)
+    mx_print_history_v1  last 30 printed label jobs for one-tap reprint
+    mx_print_queue_paused_v1   queue pause flag
     mx_prof / mx_sub / mx_plans   cached profile, subscription, plans (so the app works offline)
+    mx_access_v1         cached access plan + resolved feature flags (Phase 6A, works offline)
+    mx_prefs_v1          last synced settings/template hash + timestamp per user (Phase 6B)
     mx_branch                 which branch is open
   DB.d contains: set (shop + bill settings), cats, prods, custs, sups, bills, buys, rets, prets, kots,
   counters (seq, kseq, rseq) and sy (sync bookkeeping).
 
   In Firebase Firestore:
     users/{uid}                 profile + plan (plan, status, trialEnds, planEnds, accessUntil, lead, stats)
+                                Phase 6A adds accessPlan (free/silver/goldpro) + features {allow*: bool}
+                                Phase 6B adds settings (UPI + printer), calibration (per label size),
+                                labelTemplates (custom designs), prefsAt, prefsV
     users/{uid}/br/{branch}/rec/{kind__id}   one document per item / bill / customer ...
     plans/{planId}              plan catalog editable in Admin
     requests/{id}               "I want this plan" requests
@@ -104,6 +133,11 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
     at the same time never overwrite each other.
   - When internet returns, upload runs automatically; other devices receive changes live.
   - Branches are separate data sets (their own items, stock, bills).
+  - Phase 6B: CloudPrefs batch-writes settings (UPI + printer), calibration profiles and
+    custom label templates to users/{uid} only when the payload hash changes (2.5 s debounce,
+    15 s minimum gap, 700 KB guard). Newer remote prefs restore on login (last-write-wins).
+  - Security: users may write only their own non-privileged profile/sync fields. plan,
+    accessPlan, features/permissions, status and dates are admin-only; plans are admin-only.
 
 6. SUBSCRIPTION LOGIC
 ---------------------
@@ -127,17 +161,26 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
   Bill print design ........................................... print.js  (Print.model, TPLS)
   Paper sizes ................................................. print.js  (Paper, FMT)
   Printer connection .......................................... thermal.js, native.js, settings.js (printer card)
-  Barcode / QR / label sizes (quick stock labels) ............. barcode.js
-  Custom label designer (tools, layouts, TSC / ZPL print) ..... labeldesign.js
+  Label printer language / DPI / speed / sensor / offsets ..... settings.js (Label printer profile) + print.js (LabelPrint)
+  Auto-calibration + alignment wizard ......................... print.js (LabelPrint), settings.js, labeldesign.js print sheet
+  Print queue / reprint history ............................... print.js (PrintQueue), settings.js (V.printqueue)
+  Barcode / QR symbologies, validation, scanners .............. barcode.js
+  Pro Label Studio (units, tools, data sources, presets) ...... labeldesign.js
+  Label Studio paid/unit/snap test toggles .................... settings.js (Label Studio card)
+  Label Studio local counters + imports ....................... labeldesign.js (mx_studio_v1 / mx_studio_import_v1)
   Admin label templates ....................................... admin-labels.js (+ labeldesign.js is shared)
   Backup / restore / cloud snapshot ........................... backup.js
   Header (3-dot menu, printer status icon) .................... index.html, boot.js, native.js (btState / hdrBT)
   Splash screen ............................................... index.html (top <style> and #splash)
   Items page views ............................................ catalog.js
+  Inventory / stock adjust / movement history ................. stock.js
+  Bulk Excel / CSV import + export ............................ stock.js
+  Customer & supplier ledgers, WhatsApp reminder .............. people.js + ledger.js
   Bills filters and tags ...................................... reports.js (V.bills)
-  Home dashboard .............................................. reports.js (V.home)
+  Home dashboard (hero, create/quick grids, chart) ............ reports.js (V.home) + pos.css (.hd-*)
   Settings fields ............................................. settings.js (V.settings)
-  Admin dashboard ............................................. admin.js
+  Admin dashboard + access plan / feature ON-OFF ............... admin.js (+ MexigoAccess in cloud.js)
+  User settings / calibration / template batch sync ........... cloud.js (CloudPrefs, Phase 6B)
   Database security ........................................... firestore.rules
   Offline cache ............................................... sw.js (bump mexigo-vN)
   New icon .................................................... icons.js

@@ -12,6 +12,7 @@ V.account=()=>{const p=Cloud.prof||{};
  <div class="prof"><div class="avt big">${esc((p.name||'U')[0].toUpperCase())}</div><div class="pi2"><b>${esc(p.name||'')}</b><span>${esc(p.shop||'No shop name yet')}</span><small>${esc(p.email||'')}</small></div><button class="ed" onclick="editProfile()">${I('sliders',15)} Edit</button></div>
  ${Cloud.warn?`<div class="panel card" style="border-color:var(--bad);margin:0 0 14px"><b class="danger">Cloud not connected</b><p class="muted" style="font-size:13px;margin:4px 0 10px">${esc(Cloud.warn)}</p><button class="btn o sm" onclick="location.reload()">Retry</button></div>`:''}
  <div class="plc"><div class="row"><div><small>Your plan</small><b class="plt">${esc(Sub.label())}</b></div>${planPill()}</div><p>${st}</p><button class="btn b w" onclick="go('plans')">${I('crown',18)} ${s.k==='active'?'Change or renew plan':'See plans & upgrade'}</button></div>
+ ${typeof MexigoAccess!=='undefined'?MexigoAccess.accountCard():''}
  <div class="agt">Business</div><div class="agrp">
  ${arow('sliders','Shop & billing details','Business name, address, GST number, logo',"go('settings')")}
  ${arow('printer','Printer & paper size','Connect a printer, choose 2 inch / 3 inch / A4',"go('settings')")}
@@ -50,6 +51,7 @@ async function buyPlan(id){const p=Sub.plans().find(x=>x.id===id),y=PERIOD==='y'
  try{if(Cloud.db)await Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',phone:pr.phone||'',shop:pr.shop||'',planId:id,planName:p.name,period:y?'yearly':'monthly',price,status:'pending',createdAt:Date.now()})}catch(e){}
  const msg=`Hi, I want the ${p.name} plan (${y?'yearly':'monthly'}, ${money(price)}) for Mexigo. Shop: ${pr.shop||''}. Email: ${pr.email||''}`,url=p.link||('https://wa.me/'+ADMIN_WHATSAPP+'?text='+encodeURIComponent(msg));
  openSheet(`<h3>${esc(p.name)} — ${money(price)} ${y?'/ year':'/ month'}</h3><p class="mut">Your request is sent. Complete the payment on the next screen. Your plan is activated right after payment confirmation.</p><a class="btn b w" href="${esc(url)}" target="_blank" rel="noopener" style="display:block;text-align:center">${p.link?'Pay now':'Continue on WhatsApp'}</a><button class="btn o w" onclick="closeAll()" style="margin-top:8px">Not now</button>`)}
+V.upgrade=()=>typeof MexigoAccess!=='undefined'?MexigoAccess.page():V.paywall();
 V.paywall=()=>{const s=Sub.state(),sus=s.k==='suspended';
  return `<div class="card auth2" style="text-align:center"><div class="qi" style="margin:0 auto 12px;width:64px;height:64px;border-radius:20px">${I('lock',30)}</div><h2>${sus?'Account suspended':'Your plan has expired'}</h2><p class="mut">${sus?'Please contact support to restore access.':'Your data is safe. Choose a plan to continue billing.'}</p>
  <button class="btn b w" onclick="go('plans')">${I('crown',18)} View plans</button><button class="btn o w" onclick="backup()">${I('down',18)} Download my data backup</button><button class="btn o w" onclick="Cloud.logout()">Log out</button></div>`};

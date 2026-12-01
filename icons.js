@@ -31,6 +31,7 @@ const IC={
  wifi:'<path d="M2.5 9.5a14 14 0 0119 0M5.5 13a9.5 9.5 0 0113 0M8.7 16.3a5 5 0 016.6 0"/><circle cx="12" cy="19.5" r="1"/>',
  zap:'<path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/>',
  user:'<circle cx="12" cy="8" r="4"/><path d="M4 20.5c0-4 3.6-6 8-6s8 2 8 6"/>',
+ chat:'<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>',
  cloud:'<path d="M7 18a4.5 4.5 0 01-.7-8.95A6 6 0 0118 10.5 3.75 3.75 0 0117.5 18z"/>',
  crown:'<path d="M4 18L3 8.5l5 4L12 5l4 7.5 5-4L20 18z"/><path d="M5 21h14"/>',
  lock:'<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/>',

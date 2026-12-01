@@ -37,11 +37,11 @@ const Print={busy:0,
   const t=a(x.t);return x.al===1&&t.length<ww?' '.repeat((ww-t.length)>>1)+t:t},
  preview(tpl){const w=Paper.chars(),a=t=>String(t).replace(/[^\x20-\x7E]/g,'?');return this.model(SAMPLE,false,'Rs ',tpl).map(x=>this.fmtLine(x,w,a)).join('\n')},
  /* ---- TEXT mode (fast, ASCII) ---- */
- txt(b,kot,n){const w=Paper.chars(),m=this.model(b,kot,'Rs '),a=t=>String(t).replace(/[^\x20-\x7E]/g,'?'),o=[27,64];
-  for(let k=0;k<n;k++){m.forEach(x=>{o.push(27,97,0,27,69,x.bd?1:0,29,33,x.sz?0x11:0);for(const ch of this.fmtLine(x,w,a))o.push(ch.charCodeAt(0));o.push(10)});o.push(27,69,0,29,33,0,27,100,4,29,86,66,0)}
+ txt(b,kot,n,qr){const w=Paper.chars(),m=this.model(b,kot,'Rs '),a=t=>String(t).replace(/[^\x20-\x7E]/g,'?'),o=[27,64];
+  for(let k=0;k<n;k++){m.forEach(x=>{o.push(27,97,0,27,69,x.bd?1:0,29,33,x.sz?0x11:0);for(const ch of this.fmtLine(x,w,a))o.push(ch.charCodeAt(0));o.push(10)});if(qr)o.push(...qr);o.push(27,69,0,29,33,0,27,100,4,29,86,66,0)}
   return new Uint8Array(o)},
  /* ---- GRAPHIC mode (any language) ---- */
- gfx(b,kot,n){const W=Paper.dots(),m=this.model(b,kot,'₹'),F='system-ui,"Noto Sans","Noto Sans Devanagari","Noto Sans Kannada",sans-serif';
+ gfx(b,kot,n,qr){const W=Paper.dots(),m=this.model(b,kot,'₹'),F='system-ui,"Noto Sans","Noto Sans Devanagari","Noto Sans Kannada",sans-serif';
   const wrap=(c,t,w)=>{const out=[];let cur='';for(const word of t.split(/\s+/)){const x=cur?cur+' '+word:word;if(c.measureText(x).width<=w)cur=x;else{if(cur)out.push(cur);cur=word;while(c.measureText(cur).width>w&&cur.length>1){let i=cur.length-1;while(i>1&&c.measureText(cur.slice(0,i)).width>w)i--;out.push(cur.slice(0,i));cur=cur.slice(i)}}}out.push(cur);return out};
   const clip=(c,t,w)=>{t=String(t);while(t.length>1&&c.measureText(t).width>w)t=t.slice(0,-1);return t};
   const paint=(c,draw)=>{let y=8;c.textBaseline='top';c.fillStyle='#000';
@@ -56,31 +56,80 @@ const Print={busy:0,
   const px=c.getImageData(0,0,W,H).data,bw=Math.ceil(W/8),o=[];
   for(let k=0;k<n;k++){o.push(27,64);for(let y0=0;y0<H;y0+=128){const h=Math.min(128,H-y0);o.push(29,118,48,0,bw&255,bw>>8,h&255,h>>8);
     for(let y=y0;y<y0+h;y++)for(let bx=0;bx<bw;bx++){let v=0;for(let bit=0;bit<8;bit++){const x=bx*8+bit;if(x<W){const i=(y*W+x)*4;if(px[i]*.299+px[i+1]*.587+px[i+2]*.114<150)v|=128>>bit}}o.push(v)}}
-   o.push(27,100,4,29,86,66,0)}
+   if(qr)o.push(...qr);o.push(27,100,4,29,86,66,0)}
   return new Uint8Array(o)},
  /* ---- HTML (system print / app print / A4 & A5 sheets) ---- */
- htmlSheet(b,kot){const s=DB.d.set,cp=s.tpl==='compact'||s.tpl==='table';
+ async htmlSheet(b,kot){const s=DB.d.set,cp=s.tpl==='compact'||s.tpl==='table';
   const rows=b.items.map(i=>kot?`<tr><td>${esc(i.name)}</td><td class="r">x${i.qty}</td></tr>`:`<tr><td>${esc(i.name)}</td><td class="r">${i.qty}</td><td class="r">${i.price}</td>${s.gst&&!cp?`<td class="r">${i.gst||0}%</td>`:''}<td class="r">${(i.qty*i.price).toFixed(2)}</td></tr>`).join('');
-  const head=kot?'':`<tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th>${s.gst&&!cp?'<th class="r">GST</th>':''}<th class="r">Amt</th></tr>`,line=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`;
+  const head=kot?'':`<tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th>${s.gst&&!cp?'<th class="r">GST</th>':''}<th class="r">Amt</th></tr>`,line=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`,upi=kot?'':await this.upiBlock(b);
   return `<div class="rc a4" style="${s.paper==='a5'?'max-width:520px;':''}font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}<h2>${esc(kot?'KOT':s.name)}</h2>
   ${kot?'':`<div>${esc(s.addr)}${s.phone?'<br>Ph: '+esc(s.phone):''}${s.gst&&s.gstin?'<br>GSTIN: '+esc(s.gstin):''}${s.hdr?'<br>'+esc(s.hdr):''}</div><p><b>${esc(b.head||s.head)}</b></p>`}
   <hr><div>${kot?'KOT':'Bill'} #${b.no} • ${fmtD(b.t)}${b.cust?' • '+esc(b.cust)+(b.phone?' ('+esc(b.phone)+')':''):''}${b.note?' • '+esc(b.note):''}</div><hr><table>${head}${rows}</table><hr>
-  ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${s.gst&&b.tax?line('GST',b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}</div>`},
- html(b,kot){if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
+  ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${s.gst&&b.tax?line('GST',b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
+ async html(b,kot){if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
   const rows=this.model(b,kot,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
-  return `<div class="rc" style="width:${Paper.mm()}mm;font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}${rows}</div>`},
+  const upi=kot?'':await this.upiBlock(b);
+  return `<div class="rc" style="width:${Paper.mm()}mm;font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}${rows}${upi}</div>`},
  raw(h,size,margin){const css=`body{margin:0;font-family:monospace}.pg{page-break-after:always}`;
-  if(Native.on){const rules=[...document.styleSheets].flatMap(sh=>{try{return[...sh.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/^\.(rc|lbl)/.test(r.selectorText)).map(r=>r.cssText).join('');
+  if(Native.on){const rules=[...document.styleSheets].flatMap(sh=>{try{return[...sh.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/^\.(rc|lbl|a4)/.test(r.selectorText)).map(r=>r.cssText).join('');
    return Native.raw('printHtml',`<html><head><meta name="viewport" content="width=device-width"><style>@page{size:${size};margin:${margin}mm}${css}${rules}</style></head><body>${h}</body></html>`,size)}
   let st=$('#pgstyle');if(!st){st=document.createElement('style');st.id='pgstyle';document.head.appendChild(st)}
   st.textContent=`@page{size:${size};margin:${margin}mm}`;$('#printarea').innerHTML=h;setTimeout(()=>window.print(),150)},
- sys(b,kot){const s=DB.d.set,n=kot?1:Math.max(1,+s.copies||1),h=this.html(b,kot);
+ async sys(b,kot){const s=DB.d.set,n=kot?1:Math.max(1,+s.copies||1),h=await this.html(b,kot);
   this.raw(Array(n).fill(`<div class="pg">${h}</div>`).join(''),Paper.sheet()?s.paper.toUpperCase():Paper.mm()+'mm auto',s.margin)},
- run(b,kot){const s=DB.d.set;
+ async run(b,kot){const s=DB.d.set;
   if(Paper.sheet()||(Native.on?!Native.has():s.conn==='browser')){if(Native.on&&!Paper.sheet())toast('No printer selected — Settings > Printer');return this.sys(b,kot)}
-  const n=kot?1:Math.max(1,+s.copies||1);let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n):this.txt(b,kot,n)}catch(e){return this.sys(b,kot)}
+  const n=kot?1:Math.max(1,+s.copies||1),qr=!kot&&this.payURI(b)?this.escQr(this.payURI(b)):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
   return Thermal.send(bytes).then(()=>{if(!Native.on)toast(s.conn==='rawbt'?'Sent to RawBT':'Printing…')}).catch(e=>{toast('Printer: '+(e.message||e));this.sys(b,kot)})},
  as(paper,id){DB.d.set.paper=paper;DB.save();this.run(DB.d.bills.find(x=>x.id===id))},
+ /* ---- PHASE 2: dynamic UPI payment QR (offline after first load) ---- */
+ upiOk(){return typeof MexigoAccess==='undefined'||MexigoAccess.can('allowCustomUpiQr')},
+ payURI(b){if(!this.upiOk())return '';const s=DB.d.set;if(!s.upiId)return '';const q=[['pa',s.upiId],['pn',s.upiName||s.name||'Payee'],['am',(+b.total||0).toFixed(2)],['cu','INR'],['tn','Bill '+b.no]];return 'upi://pay?'+q.map(([k,v])=>k+'='+encodeURIComponent(v)).join('&')},
+ async upiSvg(b){if(!this.upiOk())return '';const uri=this.payURI(b);if(!uri)return '';try{return await Barcode.qrSvg(uri)}catch(e){return ''}},
+ async upiBlock(b){if(!this.upiOk())return '';const s=DB.d.set;if(!b)return '';const svg=await this.upiSvg(b);
+  if(svg)return `<div class="upi"><div class="upi-qr">${svg}</div><div class="upi-t"><b>Scan to Pay</b><small>${esc(s.upiId)}</small><small>Amount ${inr(b.total)}</small></div></div>`;
+  if(s.upiQr)return `<div class="upi"><img class="upi-img" src="${esc(s.upiQr)}" alt="UPI QR"><div class="upi-t"><b>Scan to Pay</b><small>Static UPI QR</small></div></div>`;return ''},
+ escQr(text){const d=[...new TextEncoder().encode(String(text))],len=d.length+3,o=[10,27,97,1];
+  o.push(29,40,107,4,0,49,65,50,0);o.push(29,40,107,3,0,49,67,6);o.push(29,40,107,3,0,49,69,49);
+  o.push(29,40,107,len&255,(len>>8)&255,49,80,48,...d);o.push(29,40,107,3,0,49,81,48);o.push(10,27,97,0);return o},
+ /* ---- PHASE 2: A4 Invoice / Purchase / Quotation (separate from thermal TPLS) ---- */
+ a4Doc(kind,src){const D=DB.d,s=D.set;let d=null;
+  if(kind==='invoice'){const b=typeof src==='string'?D.bills.find(x=>x.id===src):src;if(!b)return null;
+   d={kind,title:s.gst?'TAX INVOICE':'RETAIL INVOICE',subtitle:'Original for Recipient',no:'INV-'+String(b.no||'').padStart(4,'0'),t:b.t,cust:b.cust||'Walk-in Customer',phone:b.phone||'',items:(b.items||[]).map(x=>({...x})),sub:+b.sub||0,disc:+b.disc||0,tax:+b.tax||0,total:+b.total||0,pay:b.pay||'Cash',note:b.note||'',
+    meta:[['Invoice No','INV-'+String(b.no||'').padStart(4,'0')],['Invoice Date',fmtD(b.t)],['Order No','—'],['Order Date',fmtD(b.t)],['Payment Mode',b.pay||'Cash']],partyLabel:'Billing To',shipLabel:'Shipping / Customer Details',terms:s.terms}}
+  else if(kind==='purchase'){const p=typeof src==='string'?D.buys.find(x=>x.id===src):src;if(!p)return null;const sub=(+p.qty||0)*(+p.cost||0),pn='PUR-'+String(p.id||'').slice(-6).toUpperCase();
+   d={kind,title:'PURCHASE BILL',subtitle:'Original for Supplier',no:pn,t:p.t,cust:p.sup||'Cash Supplier',phone:'',items:[{name:p.name,qty:+p.qty||0,price:+p.cost||0,gst:0,hsn:''}],sub,disc:0,tax:0,total:sub,pay:'Credit',note:'',
+    meta:[['Bill No',pn],['Bill Date',fmtD(p.t)],['Supplier',p.sup||'—'],['Payment Mode','Credit']],partyLabel:'Billing To (Supplier)',shipLabel:'Delivery / Godown',terms:s.terms}}
+  else{const q=typeof src==='string'?((D.quotes||[]).find(x=>x.id===src)||D.bills.find(x=>x.id===src)):src;if(!q)return null;
+   const qno=q.no&&/^Q/i.test(String(q.no))?q.no:'Q-'+String(q.no||'').padStart(4,'0');
+   d={kind:'quotation',title:'QUOTATION',subtitle:'Price Estimate • Not a Tax Invoice',no:qno,t:q.t,cust:q.cust||'Walk-in Customer',phone:q.phone||'',items:(q.items||[]).map(x=>({...x})),sub:+q.sub||0,disc:+q.disc||0,tax:+q.tax||0,total:+q.total||0,pay:q.pay||'',note:q.note||'',
+    meta:[['Quote No',qno],['Quote Date',fmtD(q.t)],['Valid Until',fmtD(q.valid||(q.t+15*864e5))],['Reference',q.ref||'—']],partyLabel:'Quotation To',shipLabel:'Customer Details',terms:s.terms}}
+  d.items=(d.items||[]).map((i,k)=>({name:i.name||('Item '+(k+1)),qty:+i.qty||0,price:+i.price||0,gst:+i.gst||0,hsn:i.hsn||''}));return d},
+ a4Tax(d){const sub=+d.sub||0,disc=Math.min(sub,+d.disc||0),taxable=Math.max(0,sub-disc),tax=+d.tax||0;return{taxable,cgst:tax/2,sgst:tax/2,tax}},
+ a4Words(n){const one=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],ten=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'],two=x=>x<20?one[x]:ten[Math.floor(x/10)]+(x%10?' '+one[x%10]:''),three=x=>{const h=Math.floor(x/100),r=x%100;return(h?one[h]+' Hundred'+(r?' ':''):'')+(r?two(r):'')};
+  n=Math.round((+n||0)*100)/100;const rs=Math.floor(n),ps=Math.round((n-rs)*100),cr=Math.floor(rs/1e7),lk=Math.floor(rs%1e7/1e5),th=Math.floor(rs%1e5/1e3),hd=rs%1e3,out=[];
+  if(cr)out.push(three(cr)+' Crore');if(lk)out.push(two(lk)+' Lakh');if(th)out.push(two(th)+' Thousand');if(hd)out.push(three(hd));
+  return (out.join(' ')||'Zero')+' Rupees'+(ps?' and '+two(ps)+' Paise':'')+' Only'},
+ a4Html(d,qr){const s=DB.d.set,t=this.a4Tax(d),logo=s.logo?`<img class="a4-logo" src="${esc(s.logo)}" alt="">`:`<div class="a4-logo a4-logo-mark">${esc((s.name||'M').slice(0,1).toUpperCase())}</div>`;
+  const rows=d.items.map((i,k)=>{const line=i.qty*i.price,rate=+i.gst||0,ta=line*rate/100;return `<tr><td class="c">${k+1}</td><td><b>${esc(i.name)}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${inr(i.price)}</td><td class="r">${i.qty}</td><td class="r">—</td><td class="r">${rate?`${rate/2}% + ${rate/2}%<br><small>${inr(ta)}</small>`:'—'}</td><td class="r"><b>${inr(line)}</b></td></tr>`}).join('');
+  const upi=!this.upiOk()?'':qr?`<div class="a4-upi"><div class="a4-upi-qr">${qr}</div><div><b>Scan to Pay</b><small>UPI: ${esc(s.upiId)}</small><small>Amount: ${inr(d.total)}</small></div></div>`:(s.upiQr?`<div class="a4-upi"><img src="${esc(s.upiQr)}" class="a4-upi-img" alt="UPI QR"><div><b>Scan to Pay</b><small>Static UPI QR</small></div></div>`:'');
+  const meta=d.meta.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
+  return `<div class="rc a4doc">
+   <div class="a4-top"><div class="a4-seller"><div class="a4-brand">${logo}<div><b>${esc(s.name)}</b><small>${esc(s.hdr||'Retail & Wholesale')}</small></div></div>
+    <div class="a4-sold"><span>Sold By</span><p>${esc(s.addr||'—')}${s.phone?'<br>Phone: '+esc(s.phone):''}${s.gstin?'<br>GSTIN: '+esc(s.gstin):''}</p></div></div>
+    <div class="a4-doct"><h1>${esc(d.title)}</h1><p>${esc(d.subtitle)}</p><table class="a4-meta">${meta}</table></div></div>
+   <div class="a4-party"><div><h4>${esc(d.partyLabel)}</h4><b>${esc(d.cust)}</b><p>${d.phone?'Mobile: '+esc(d.phone):'Customer details on file'}${d.note?'<br>'+esc(d.note):''}</p></div>
+    <div><h4>${esc(d.shipLabel)}</h4><p>${d.kind==='purchase'?'Delivery at shop / godown':'Deliver to customer address on file.'}${d.phone?'<br>Contact: '+esc(d.phone):''}</p></div></div>
+   <table class="a4-table"><thead><tr><th>Sl. No</th><th>Item Description</th><th>HSN</th><th class="r">Unit Price</th><th class="r">Qty</th><th class="r">Discount</th><th class="r">Tax (CGST/SGST)</th><th class="r">Total Amount</th></tr></thead><tbody>${rows}</tbody></table>
+   <div class="a4-bottom"><div class="a4-left"><div class="a4-words"><span>Total Amount in Words</span><b>${esc(this.a4Words(d.total))}</b></div>
+    ${upi||'<div class="a4-noup">Add a UPI ID in Settings → UPI QR Setup to print a payment QR.</div>'}
+    <div class="a4-terms"><span>Terms &amp; Conditions</span><p>${esc(s.terms||'Goods once sold will not be taken back. Subject to local jurisdiction.')}</p></div></div>
+    <div class="a4-right"><div class="a4-tax"><h4>Tax Summary</h4><div><span>Taxable Value</span><b>${inr(t.taxable)}</b></div><div><span>CGST</span><b>${inr(t.cgst)}</b></div><div><span>SGST</span><b>${inr(t.sgst)}</b></div><div><span>Total Tax</span><b>${inr(t.tax)}</b></div>${d.disc?`<div><span>Discount</span><b>-${inr(d.disc)}</b></div>`:''}</div>
+     <div class="a4-grand"><span>Grand Total</span><b>${inr(d.total)}</b></div>
+     <div class="a4-sign"><span>Authorized Signatory</span><div class="a4-stamp">For ${esc(s.name)}<br><br><br>Authorised Signatory</div></div></div></div>
+   <div class="a4-foot">${d.kind==='quotation'?'This is a computer generated quotation.':'This is a computer generated invoice.'} • ${esc(s.foot||'Thank you! Visit again.')}</div></div>`},
+ async a4Print(kind,src){if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowA4Templates'))return MexigoAccess.lock('allowA4Templates');const d=this.a4Doc(kind,src);if(!d)return toast('Document not found');const qr=await this.upiSvg(d);this.raw(this.a4Html(d,qr),'A4',0)},
+ a4(kind,src){return this.a4Print(kind,src)},
  page(){this.raw(`<div class="pg">${$('#app').innerHTML}</div>`,'A4',10)}
 };
 function fmtSheet(){const s=DB.d.set;openSheet(`<h3>Print format</h3><p class="mut">The bill is generated automatically in the size you pick</p>
@@ -89,3 +138,155 @@ function fmtSheet(){const s=DB.d.set;openSheet(`<h3>Print format</h3><p class="m
 function setFmt(f){DB.d.set.paper=f;DB.save();closeAll();if($('#cbar'))cartBar();if(location.hash==='#settings')render()}
 function tplSheet(){const s=DB.d.set;openSheet(`<h3>Bill template</h3><p class="mut">Pick how items appear on the bill (${TPLS.length} styles)</p>${TPLS.map(t=>`<button class="tpl ${s.tpl===t[0]?'on':''}" onclick="setTpl('${t[0]}')"><div class="row"><b>${t[1]}</b>${s.tpl===t[0]?I('check',18):''}</div><small>${t[2]}</small><pre>${esc(Print.preview(t[0]))}</pre></button>`).join('')}`)}
 function setTpl(t){DB.d.set.tpl=t;DB.save();closeAll();if(location.hash==='#settings')render();toast('Template: '+(TPLS.find(x=>x[0]===t)||[])[1])}
+
+/* ---- PHASE 2: A4 document hub + quotation list ---- */
+V.a4templates=()=>{const D=DB.d,bs=D.bills.slice(0,12),ps=D.buys.slice(0,12),qs=(Array.isArray(D.quotes)?D.quotes:[]).slice(0,12);
+ const row=(ic,title,sub,act)=>`<div class="ar" onclick="${act}"><span class="ai">${I(ic,18)}</span><span class="at"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${I('printer',17)}</div>`;
+ const inv=bs.map(b=>row('file','Invoice #'+b.no,(b.cust||'Walk-in')+' • '+inr(b.total)+' • '+fmtD(b.t),"Print.a4('invoice','"+b.id+"')")).join('');
+ const pur=ps.map(p=>row('truck','Purchase • '+(p.sup||'Supplier'),p.name+' × '+p.qty+' • '+inr(p.qty*p.cost)+' • '+fmtD(p.t),"Print.a4('purchase','"+p.id+"')")).join('');
+ const quo=qs.map(q=>row('file','Quote '+q.no,(q.cust||'Walk-in')+' • '+inr(q.total)+' • '+fmtD(q.t),"Print.a4('quotation','"+q.id+"')")).join('');
+ return `<div class="pagehead"><div><h1>A4 Documents</h1><p>Invoice • Purchase • Quotation</p></div><button class="btn o sm" onclick="go('settings')">${I('sliders',15)} Settings</button></div>
+ <div class="panel card"><h3>Tax / Retail Invoice</h3><p class="muted" style="font-size:12.5px;margin:0 0 8px">Amazon / Flipkart / D-Mart style A4 invoice with tax summary and UPI QR.</p><div class="agrp">${inv||'<div class="ar"><span class="at"><b>No bills yet</b><small>Save a bill first</small></span></div>'}</div></div>
+ <div class="panel card"><h3>Purchase Bill</h3><div class="agrp">${pur||'<div class="ar"><span class="at"><b>No purchases yet</b><small>Add a purchase from Inventory</small></span></div>'}</div></div>
+ <div class="panel card"><h3>Quotation</h3><div class="agrp">${quo||'<div class="ar" onclick="go(&#39;fastcalc&#39;)"><span class="at"><b>Create a quotation</b><small>Use Fast Calc → Quote A4</small></span>'+I('right',17)+'</div>'}</div></div>
+ <div class="panel card"><h3>Print tips</h3><p class="muted" style="font-size:12.5px">A4 documents always print on white paper with black ink, even in Dark Mode. Set your printer to A4, 100% scale, margins none.</p></div>`;
+};
+V.quotation=()=>{const D=DB.d,qs=Array.isArray(D.quotes)?D.quotes:[],bs=D.bills.slice(0,10);
+ const row=(title,sub,act)=>`<div class="ar" onclick="${act}"><span class="ai">${I('file',18)}</span><span class="at"><b>${esc(title)}</b><small>${esc(sub)}</small></span>${I('printer',17)}</div>`;
+ return `<div class="pagehead"><div><h1>Quotation</h1><p>Price estimates &amp; A4 quotes</p></div><button class="btn b sm" onclick="go('fastcalc')">${I('zap',15)} New Quote</button></div>
+ <div class="panel card"><h3>Saved quotations (${qs.length})</h3><div class="agrp">${qs.map(q=>row('Quote '+q.no,`${q.cust||'Walk-in'} • ${inr(q.total)} • ${fmtD(q.t)}`,`Print.a4('quotation','${q.id}')`)).join('')||'<div class="ar"><span class="at"><b>No saved quotations</b><small>Create one from Fast Calc</small></span></div>'}</div></div>
+ <div class="panel card"><h3>Print a bill as quotation</h3><div class="agrp">${bs.map(b=>row('Bill #'+b.no+' → Quote',`${b.cust||'Walk-in'} • ${inr(b.total)} • ${fmtD(b.t)}`,`Print.a4('quotation','${b.id}')`)).join('')||'<p class="muted">No bills yet</p>'}</div></div>`;
+};
+
+/* =====================================================================
+   PHASE 5 — MULTI-LANGUAGE LABEL PIPELINE, CALIBRATION & PRINT QUEUE
+   Additive only: receipt printing (Print.run / the 8 templates) is not
+   touched. Label JSON is rendered by LD.bitmap(), then encoded here.
+   ===================================================================== */
+const LP_LANGS=[['auto','Auto — follow label mode'],['tspl','TSPL — TSC / Xprinter / GPrinter / TVS'],['zpl','ZPL — Zebra'],['cpcl','CPCL — mobile Bluetooth labels'],['escpos','ESC/POS — raster fallback']];
+const LP_SENSORS=[['auto','Auto-detect'],['gap','Gap'],['black','Black mark'],['cont','Continuous']];
+const LP_DEF={lpLang:'auto',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'auto',lpX:0,lpY:0,lpGap:0,lpDelay:250,lpCalW:50,lpCalH:25};
+const LP_NUM=(v,d)=>{const x=+v;return Number.isFinite(x)?x:d};
+const LP_MM=x=>Math.round((+x||0)*10)/10;
+
+const LabelPrint={
+ wizT:null,
+ profile(){const s=DB.d.set||{},p={};Object.keys(LP_DEF).forEach(k=>p[k]=s[k]===undefined?LP_DEF[k]:s[k]);
+  p.lpLang=LP_LANGS.some(x=>x[0]===p.lpLang)?p.lpLang:'auto';
+  p.lpDpi=+p.lpDpi===300?300:203;
+  p.lpSpeed=Math.max(1,Math.min(12,Math.round(LP_NUM(p.lpSpeed,2))));
+  p.lpDensity=Math.max(0,Math.min(30,Math.round(LP_NUM(p.lpDensity,8))));
+  p.lpPrintMode=p.lpPrintMode==='tt'?'tt':'dt';
+  p.lpSensor=LP_SENSORS.some(x=>x[0]===p.lpSensor)?p.lpSensor:'auto';
+  p.lpX=LP_NUM(p.lpX,0);p.lpY=LP_NUM(p.lpY,0);p.lpGap=LP_NUM(p.lpGap,0);
+  p.lpDelay=Math.max(0,Math.min(10000,Math.round(LP_NUM(p.lpDelay,250))));
+  p.lpCalW=Math.max(10,LP_NUM(p.lpCalW,50));p.lpCalH=Math.max(5,LP_NUM(p.lpCalH,25));
+  return p},
+ calKey(w,h){return LP_MM(w)+'x'+LP_MM(h)},
+ getCalStore(){try{const o=JSON.parse(localStorage.getItem('mx_label_cal_v1')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return{}}},
+ saveCalStore(o){try{localStorage.setItem('mx_label_cal_v1',JSON.stringify(o))}catch(e){toast('Calibration could not be saved locally')}},
+ cal(T){const p=this.profile(),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),c=st[this.calKey(w,h)]||{};
+  return{x:LP_NUM(c.x,p.lpX),y:LP_NUM(c.y,p.lpY),gap:c.gap===undefined?(p.lpGap||LP_NUM(T&&T.gap,0)):LP_NUM(c.gap,p.lpGap)}},
+ setCal(T,x,y,gap){const p=this.profile(),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),k=this.calKey(w,h);
+  st[k]={x:LP_NUM(x,0),y:LP_NUM(y,0),gap:LP_NUM(gap,0),ts:Date.now()};this.saveCalStore(st);
+  DB.d.set.lpX=st[k].x;DB.d.set.lpY=st[k].y;DB.d.set.lpGap=st[k].gap;DB.d.set.lpCalW=LP_MM(w);DB.d.set.lpCalH=LP_MM(h);DB.save();return st[k]},
+ clearCal(T){const p=this.profile(),k=this.calKey((T&&T.w)||p.lpCalW,(T&&T.h)||p.lpCalH),st=this.getCalStore();delete st[k];this.saveCalStore(st);DB.d.set.lpX=0;DB.d.set.lpY=0;DB.d.set.lpGap=0;DB.save();toast('Calibration reset for '+k+' mm')},
+ lang(T){const p=this.profile(),m=T&&T.mode;if(p.lpLang!=='auto')return p.lpLang;if(m==='tsc')return 'tspl';if(m==='zpl')return 'zpl';return 'escpos'},
+ mm2dots(mm,dpi){return Math.round((+mm||0)*(+dpi||203)/25.4)},
+ shiftBits(b,dx,dy){if(!dx&&!dy)return b;const W=b.W,H=b.H,rb=b.rb,d=new Uint8Array(rb*H);
+  for(let y=0;y<H;y++){const sy=y-dy;if(sy<0||sy>=H)continue;for(let x=0;x<W;x++){const sx=x-dx;if(sx<0||sx>=W)continue;const si=sy*rb+(sx>>3);if(b.d[si]&(128>>(sx&7)))d[y*rb+(x>>3)]|=128>>(x&7)}}
+  return{W,H,rb,d}},
+ bytes(T,b,n,opt){const p=this.profile(),lang=(opt&&opt.lang)||this.lang(T),cal=(opt&&opt.cal)||this.cal(T),dpi=(opt&&opt.dpi)||p.lpDpi;
+  const A=s=>Array.from(String(s),ch=>ch.charCodeAt(0)),copies=Math.max(1,Math.round(+n||1)),fl=!!T.flip,sw=T.dir===90||T.dir===270,w=sw?T.h:T.w,h=sw?T.w:T.h;
+  let ox=this.mm2dots(cal.x,dpi),oy=this.mm2dots(cal.y,dpi);const gap=Math.max(0,LP_NUM(cal.gap,T.gap||0));
+  if(ox<0||oy<0){b=this.shiftBits(b,ox,oy);ox=0;oy=0}
+  if(lang==='tspl'){const dat=Uint8Array.from(b.d,x=>fl?x:(~x)&255);
+   const media=T.paper==='black'?`BLINE ${LP_MM(gap)} mm,0 mm\r\n`:T.paper==='cont'?`GAP 0 mm,0 mm\r\n`:`GAP ${LP_MM(gap)} mm,0 mm\r\n`;
+   const head=`SIZE ${LP_MM(w)} mm,${LP_MM(h)} mm\r\n`+media+`DIRECTION 0\r\nSPEED ${p.lpSpeed}\r\nDENSITY ${Math.min(15,p.lpDensity)}\r\nSET RIBBON ${p.lpPrintMode==='tt'?'ON':'OFF'}\r\n`+(T.tear==='strip'?'SET PEEL ON\r\n':T.tear==='cut'?'SET CUTTER ON\r\n':'SET TEAR ON\r\n')+`CLS\r\nBITMAP ${ox},${oy},${b.rb},${b.H},0,`;
+   return Uint8Array.from([...A(head),...dat,...A(`\r\nPRINT ${copies},1\r\n`)])}
+  if(lang==='zpl'){const hex=Array.from(b.d,x=>((fl?(~x)&255:x)).toString(16).padStart(2,'0')).join('').toUpperCase(),tot=b.d.length;
+   const track={auto:'Y',gap:'Y',black:'M',cont:'N'}[p.lpSensor]||'Y';
+   return Uint8Array.from(A(`~SD${Math.min(30,Math.round(p.lpDensity))}\r\n^XA^PW${b.W}^LL${b.H}^LH${ox},${oy}^PR${p.lpSpeed}^MT${p.lpPrintMode==='tt'?'T':'D'}^MN${track}^FO0,0^GFA,${tot},${tot},${b.rb},${hex}^FS^PQ${copies}^XZ`))}
+  if(lang==='cpcl'){const hex=Array.from(b.d,x=>((fl?(~x)&255:x)).toString(16).padStart(2,'0')).join('').toUpperCase();
+   return Uint8Array.from(A(`\r\n! 0 ${p.lpDpi} ${p.lpDpi} ${b.H} 1\r\nPAGE-WIDTH ${b.W}\r\nCONTRAST ${Math.max(-3,Math.min(3,Math.round((p.lpDensity-8)/3)))}\r\nEG ${b.rb} ${b.H} ${ox} ${oy} ${hex}\r\nFORM\r\nPRINT\r\n`))}
+  const bb=this.shiftBits(b,ox,oy),o=[];
+  for(let k=0;k<copies;k++){o.push(27,64);for(let y0=0;y0<bb.H;y0+=128){const hh=Math.min(128,bb.H-y0);o.push(29,118,48,0,bb.rb&255,bb.rb>>8,hh&255,hh>>8);
+    for(let i=y0*bb.rb;i<(y0+hh)*bb.rb;i++)o.push(fl?(~bb.d[i])&255:bb.d[i])}o.push(27,100,3)}
+  return Uint8Array.from(o)},
+ currentT(){try{if(typeof LD!=='undefined'&&LD.T&&LD.T.els&&LD.T.els.length)return LD.T}catch(e){}const p=this.profile();return this.testLabel(p.lpCalW,p.lpCalH)},
+ testLabel(w,h){const p=this.profile(),W=Math.max(10,LP_NUM(w,p.lpCalW)),H=Math.max(5,LP_NUM(h,p.lpCalH)),els=[];
+  els.push({id:'cal_b',type:'border',x:0,y:0,w:W,h:H,sw:.3,r:0});
+  els.push({id:'cal_h',type:'line',x:0,y:H/2,w:W,h:.3,sw:.25,dash:0});
+  els.push({id:'cal_v',type:'line',x:W/2-H/2,y:H/2-.15,w:H,h:.3,rot:90,sw:.25,dash:0});
+  const tick=(x,y,len,rot,sw)=>els.push({id:'cal_t'+els.length,type:'line',x,y,w:len,h:.3,rot:rot||0,sw:sw||.15,dash:0});
+  for(let x=5;x<W-1;x+=5){tick(x-1,.6,2,90,.15);if(x%10===0)els.push({id:'cal_l'+els.length,type:'text',x:Math.min(W-9,x-3),y:2.6,w:9,h:3,text:String(x),fs:1.35,al:'c',fit:1})}
+  for(let y=5;y<H-1;y+=5){tick(.6,y-1,2,0,.15);if(y%10===0)els.push({id:'cal_m'+els.length,type:'text',x:2.8,y:Math.min(H-3,y-1),w:7,h:3,text:String(y),fs:1.25,al:'l',fit:1})}
+  els.push({id:'cal_c1',type:'text',x:2,y:H/2+1.2,w:W-4,h:4,text:'X/Y 0,0  •  centre crosshair',fs:2.1,al:'c',fit:1});
+  els.push({id:'cal_c2',type:'text',x:2,y:H-4.8,w:W-4,h:3,text:'CAL '+LP_MM(W)+' × '+LP_MM(H)+' mm  •  '+p.lpDpi+' dpi',fs:1.65,al:'c',fit:1});
+  els.push({id:'cal_c3',type:'text',x:2,y:.4,w:W-4,h:2,text:'TOP',fs:1.2,al:'c',fit:1});
+  return{id:'cal_'+Date.now().toString(36),name:'Calibration ruler '+LP_MM(W)+'×'+LP_MM(H)+'mm',w:W,h:H,paper:'gap',gap:p.lpGap||2,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,flip:false,dpi:p.lpDpi,unit:'mm',snap:1,cat:'other',els}},
+ calibrateBytes(T){const p=this.profile(),lang=this.lang(T||this.currentT()),t=T||this.currentT(),w=(t&&t.w)||p.lpCalW,h=(t&&t.h)||p.lpCalH;
+  if(lang==='tspl')return Uint8Array.from(`GAPDETECT\r\nSIZE ${LP_MM(w)} mm,${LP_MM(h)} mm\r\nGAP 0,0\r\n`,ch=>ch.charCodeAt(0));
+  if(lang==='zpl')return Uint8Array.from('~JC\r\n',ch=>ch.charCodeAt(0));
+  if(lang==='cpcl')return Uint8Array.from(`\r\n! 0 ${p.lpDpi} ${p.lpDpi} ${Math.round(h*p.lpDpi/25.4)} 1\r\nFORM\r\nPRINT\r\n`,ch=>ch.charCodeAt(0));
+  return null},
+ async autoCalibrate(T){if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowAutoCalibration'))return MexigoAccess.lock('allowAutoCalibration');const t=T||this.currentT(),b=this.calibrateBytes(t);
+  if(!b){toast('ESC/POS printer — use the alignment wizard');return this.wizard(t,true)}
+  try{await Thermal.send(b);toast('Hardware calibration sent — printer is measuring media')}catch(e){toast('Printer not ready — opening alignment wizard')}
+  setTimeout(()=>this.wizard(t,true),700)},
+ async testPrint(T){const t=T||this.wizT||this.currentT(),dpi=this.profile().lpDpi;
+  try{const cv=await LD.bitmap(t,LD.sampleVars(),dpi),b=LD.bits(LD.fitCv(cv)),bytes=this.bytes(t,b,1);await Thermal.send(bytes);toast('Calibration label sent')}catch(e){toast('Test print failed: '+(e.message||e))}},
+ wizard(T,auto){const p=this.profile(),src=T||this.currentT(),t=this.testLabel((src&&src.w)||p.lpCalW,(src&&src.h)||p.lpCalH),c=this.cal(t);this.wizT=t;
+  openSheet(`<h3>Smart alignment wizard</h3><p class="mut">Print the millimetre ruler label. If the print is shifted, enter the measured shift or tap a nudge. The offset is saved for <b>${LP_MM(t.w)} × ${LP_MM(t.h)} mm</b> and applied to every print.</p>
+  <div class="calprev"><canvas id="calcv"></canvas></div>
+  <div class="acts"><button class="btn b" onclick="LabelPrint.testPrint()">${I('printer',18)} Print ruler label</button><button class="btn o" onclick="LabelPrint.autoCalibrate()">${I('zap',18)} Hardware auto-calibrate</button></div>
+  ${auto?'<p class="calnote">Hardware calibration measures gap / black mark automatically. Use the ruler below for fine X / Y alignment.</p>':''}
+  <div class="calgrid"><div><label class="lb">X shift (mm)</label><input id="calx" type="number" step="0.5" value="${c.x}"></div><div><label class="lb">Y shift (mm)</label><input id="caly" type="number" step="0.5" value="${c.y}"></div><div><label class="lb">Gap / mark (mm)</label><input id="calg" type="number" step="0.5" value="${c.gap}"></div></div>
+  <label class="lb">Tap where the print shifted (1 mm per tap)</label><div class="calpad"><button onclick="LabelPrint.nudge('calx',-1)">← Left</button><button onclick="LabelPrint.nudge('calx',1)">Right →</button><button onclick="LabelPrint.nudge('caly',-1)">↑ Up</button><button onclick="LabelPrint.nudge('caly',1)">Down ↓</button></div>
+  <label class="lb">Fine nudge X</label><div class="calpad">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('calx',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
+  <label class="lb">Fine nudge Y</label><div class="calpad">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('caly',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
+  <p class="calnote">Tip: positive X moves the print right, positive Y moves it down. Use the crosshair centre as the reference.</p>
+  <div class="acts"><button class="btn b" onclick="LabelPrint.saveWizard()">${I('check',18)} Save calibration</button><button class="btn o" onclick="LabelPrint.resetWizard()">Reset</button></div>`);
+  this.wizPreview()},
+ nudge(id,d){const el=$('#'+id);if(!el)return;el.value=(Math.round((LP_NUM(el.value,0)+d)*10)/10);},
+ async wizPreview(){const t=this.wizT,cv=$('#calcv');if(!t||!cv)return;const s=Math.min(4,300/t.w);cv.width=Math.max(1,Math.round(t.w*s));cv.height=Math.max(1,Math.round(t.h*s));
+  try{await LD.prep(t,LD.sampleVars());LD.paint(cv.getContext('2d'),t,s,LD.sampleVars(),false)}catch(e){}},
+ saveWizard(){const t=this.wizT;if(!t)return;const x=LP_NUM(($('#calx')||{}).value,0),y=LP_NUM(($('#caly')||{}).value,0),g=LP_NUM(($('#calg')||{}).value,0);
+  this.setCal(t,x,y,g);closeAll();toast('Calibration saved for '+LP_MM(t.w)+'×'+LP_MM(t.h)+' mm');if(location.hash==='#settings')render()},
+ resetWizard(){const t=this.wizT;if(!t)return;this.clearCal(t);const a=$('#calx'),b=$('#caly'),g=$('#calg');if(a)a.value=0;if(b)b.value=0;if(g)g.value=LP_NUM(t.gap,0);toast('Calibration reset')}
+};
+
+/* ------------------------------ PRINT QUEUE ------------------------------ */
+const PrintQueue={
+ KEY:'mx_print_queue_v1',HKEY:'mx_print_history_v1',PKEY:'mx_print_queue_paused_v1',busy:false,
+ get paused(){try{return localStorage.getItem(this.PKEY)==='1'}catch(e){return false}},
+ set paused(v){try{localStorage.setItem(this.PKEY,v?'1':'0')}catch(e){}},
+ q(){try{const a=JSON.parse(localStorage.getItem(this.KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}},
+ writeArr(key,a){let n=a.length;while(true){const part=a.slice(a.length-n);try{localStorage.setItem(key,JSON.stringify(part));return n}catch(e){if(n===0)return 0;n=Math.floor(n/2)}}},
+ setQ(a){const n=this.writeArr(this.KEY,a);if(n<a.length)toast('Print queue storage is full — oldest jobs were dropped')},
+ hist(){try{const a=JSON.parse(localStorage.getItem(this.HKEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}},
+ setHist(a){this.writeArr(this.HKEY,a)},
+ enqueue(job){const q=this.q(),id=uid();q.push({id,ts:Date.now(),name:job.name||'Label',copies:Math.max(1,+job.copies||1),status:'pending',tries:0,data:this.b64(job.bytes||new Uint8Array()),meta:job.meta||{}});this.setQ(q.slice(-40));this.paint();this.process();return id},
+ b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(s)},
+ unb64(s){const bin=atob(s||''),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u},
+ counts(){const q=this.q(),c={pending:0,active:0,error:0};q.forEach(j=>{if(c[j.status]!==undefined)c[j.status]++});return c},
+ async process(){if(this.busy||this.paused)return;const q=this.q(),i=q.findIndex(j=>j.status==='pending');if(i<0){this.busy=false;this.paint();return}
+  this.busy=true;const id=q[i].id;q[i].status='active';q[i].tries=(q[i].tries||0)+1;this.setQ(q);this.paint();
+  try{await Thermal.send(this.unb64(q[i].data));const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='done';this.addHistory(j)}this.setQ(cur.filter(x=>x.id!==id));this.paint();
+   const d=LabelPrint.profile().lpDelay;if(d>0)await new Promise(r=>setTimeout(r,d))}
+  catch(e){const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='error';j.error=e&&e.message?e.message:String(e)}this.setQ(cur);this.paint();toast('Print queue: '+((e&&e.message)||e))}
+  this.busy=false;if(!this.paused)this.process()},
+ pause(){this.paused=true;this.paint();toast('Print queue paused')},
+ resume(){this.paused=false;this.paint();this.process();toast('Print queue resumed')},
+ retry(id){const q=this.q(),j=q.find(x=>x.id===id);if(!j)return;j.status='pending';j.error='';this.setQ(q);this.paint();this.process()},
+ cancel(id){this.setQ(this.q().filter(x=>x.id!==id));this.paint();toast('Job cancelled')},
+ clearErrors(){this.setQ(this.q().filter(x=>x.status!=='error'));this.paint()},
+ addHistory(job){const a=this.hist();a.unshift({id:uid(),ts:Date.now(),name:job.name,copies:job.copies,data:job.data,meta:job.meta||{}});this.setHist(a.slice(0,30))},
+ reprint(id){const h=this.hist().find(x=>x.id===id);if(!h)return toast('History item not found');this.enqueue({name:h.name,copies:h.copies,bytes:this.unb64(h.data),meta:h.meta});toast('Reprint queued')},
+ status(j){return j.status==='active'?'Printing':j.status==='error'?'Failed':j.status==='pending'?'Pending':'Done'},
+ item(j){const meta=j.meta||{};return `<div class="pqitem ${j.status}"><span class="pqdot"></span><div class="pqmain"><b>${esc(j.name||'Label')}</b><small>${esc(meta.w?meta.w+'×'+meta.h+' mm • ':'')}${esc((meta.lang||'escpos').toUpperCase())} • ${j.copies} cop${j.copies===1?'y':'ies'} • ${esc(this.status(j))}</small>${j.error?`<small class="pqerr">${esc(j.error)}</small>`:''}</div><div class="pqacts">${j.status==='error'?`<button onclick="PrintQueue.retry('${j.id}')">Retry</button>`:''}${j.status==='pending'||j.status==='active'?`<button onclick="PrintQueue.cancel('${j.id}')">Cancel</button>`:''}</div></div>`},
+ body(){const q=this.q();return q.length?q.map(j=>this.item(j)).join(''):'<div class="pqempty">No jobs in the queue. Print a label to add one.</div>'},
+ histBody(){const a=this.hist();return a.length?a.map(h=>`<div class="pqitem done"><span class="pqdot"></span><div class="pqmain"><b>${esc(h.name||'Label')}</b><small>${esc(fmtD(h.ts))} • ${h.copies} cop${h.copies===1?'y':'ies'}${h.meta&&h.meta.lang?' • '+esc(String(h.meta.lang).toUpperCase()):''}</small></div><div class="pqacts"><button onclick="PrintQueue.reprint('${h.id}')">Reprint</button></div></div>`).join(''):'<div class="pqempty">Printed labels will appear here for one-tap reprint.</div>'},
+ mini(){const c=this.counts(),a=this.hist().length;return `<div class="pqmini"><span><b>${c.pending+c.active}</b> waiting</span><span><b>${c.error}</b> failed</span><span><b>${a}</b> printed</span><button class="btn o sm" onclick="go('printqueue')">${I('printer',15)} Queue</button></div>`},
+ paint(){const l=$('#pqlist');if(l)l.innerHTML=this.body();const h=$('#pqhist');if(h)h.innerHTML=this.histBody();const m=$('#pqmini');if(m)m.innerHTML=this.mini()}
+};

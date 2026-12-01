@@ -1,12 +1,225 @@
-/* STOCK: live inventory, manual adjustment, purchase entry */
-V.stock=()=>{const D=DB.d,low=D.prods.filter(p=>p.stock<=p.min);
- return `<div class="pagehead"><div><h1>Inventory</h1><p>Live stock • ${low.length} low stock alert</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="exportStock()">Excel</button><button class="btn b sm" onclick="buyForm()">+ Purchase</button></div></div>
- <div class="list">${D.prods.map(p=>`<div class="card li"><div class="fl"><h4>${esc(p.name)}</h4><small class="muted">Cost ${inr(p.cost)}</small></div><span class="pill ${p.stock<=0?'bad':p.stock<=p.min?'low':'ok'}">${p.stock}</span><button class="pill" onclick="adjForm('${p.id}')">Adjust</button></div>`).join('')}</div>
- <div class="panel card"><h3>Recent Purchases</h3>${D.buys.slice(0,10).map(b=>`<div class="ln"><span>${esc(b.name)} × ${b.qty} <small>(${esc(b.sup||'—')})</small></span><b>${inr(b.qty*b.cost)}</b></div>`).join('')||'<p class="muted">No purchases yet</p>'}</div>`};
-function adjForm(id){const p=DB.d.prods.find(x=>x.id===id);openSheet(`<h3>Adjust: ${esc(p.name)}</h3><p class="mut">Current stock: ${p.stock}</p><label class="lb">New stock</label><input id="adj" type="number" value="${p.stock}"><button class="btn b w" onclick="adjSave('${id}')">Update</button>`)}
-function adjSave(id){DB.d.prods.find(x=>x.id===id).stock=+$('#adj').value||0;DB.save();closeAll();render()}
-function buyForm(){const D=DB.d;openSheet(`<h3>Purchase Entry</h3><label class="lb">Supplier</label><select id="bs"><option value="">—</option>${D.sups.map(s=>`<option>${esc(s.name)}</option>`).join('')}</select>
- <label class="lb">Product</label><select id="bp">${D.prods.map(p=>`<option value="${p.id}">${esc(p.name)}</option>`).join('')}</select>
- <div class="fg"><div><label class="lb">Quantity</label><input id="bq2" type="number"></div><div><label class="lb">Cost / unit</label><input id="bc2" type="number"></div></div><button class="btn b w" onclick="buySave()">Save Purchase</button>`)}
-function buySave(){const D=DB.d,p=D.prods.find(x=>x.id===$('#bp').value),q=+$('#bq2').value,c=+$('#bc2').value||p.cost;if(!p||q<=0)return toast('Enter quantity');
- p.stock+=q;p.cost=c;D.buys.unshift({id:uid(),t:Date.now(),name:p.name,qty:q,cost:c,sup:$('#bs').value});DB.save();closeAll();render()}
+/* STOCK: live inventory, quick +/- adjustment, reason codes, movement history,
+   purchase entry and offline-friendly Excel/CSV bulk import + export. */
+let SQ='',SC='All',SLOW=0,SIMP=[],SIMP_HAS={},SIMP_BAD=0;
+
+/* ---- local movement log (small, capped, offline) ---- */
+const StockLog={
+ KEY:'mx_stock_mv_v1',_c:null,cap:800,
+ all(){if(this._c)return this._c;try{this._c=JSON.parse(localStorage.getItem(this.KEY))||[]}catch(e){this._c=[]}return this._c},
+ save(l){this._c=l;try{localStorage.setItem(this.KEY,JSON.stringify(l))}catch(e){}},
+ log(pid,name,delta,reason,note,after){const l=this.all();
+  l.unshift({id:uid(),t:Date.now(),pid,name,delta:+delta,reason:reason||'Adjust',note:note||'',after:after==null?null:after});
+  if(l.length>this.cap)l.length=this.cap;this.save(l)}
+};
+
+const stkLow=p=>p.stock<=p.min;
+const stkPill=p=>`<span class="pill ${p.stock<=0?'bad':p.stock<=p.min?'low':'ok'}">${p.stock<=0?'Out':p.stock}</span>`;
+const stkCat=c=>c||'Uncategorised';
+function stockStats(){const D=DB.d,low=D.prods.filter(stkLow),out=D.prods.filter(p=>p.stock<=0);
+ return{n:D.prods.length,low:low.length,out:out.length,val:D.prods.reduce((s,p)=>s+(+p.stock||0)*(+p.cost||0),0)}}
+function stockAlert(){const low=DB.d.prods.filter(stkLow);if(!low.length)return '';
+ return `<div class="hd-alert" onclick="SLOW=1;render()"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`}
+
+function stockList(){const D=DB.d,q=SQ.trim().toLowerCase();
+ let l=D.prods.filter(p=>(SC==='All'||p.cat===SC)&&(!q||p.name.toLowerCase().includes(q)||(p.cat||'').toLowerCase().includes(q)||(p.bc||'').toLowerCase()===q));
+ if(SLOW)l=l.filter(stkLow);
+ l=l.slice().sort((a,b)=>((stkLow(a)?0:1)-(stkLow(b)?0:1))||a.name.localeCompare(b.name));
+ if(!l.length)return `<div class="emptybox">${SLOW?'No low-stock items':'No items match this filter'}</div>`;
+ return `<div class="list">${l.map(p=>`<div class="card li stock-li">
+  <div class="fl"><h4>${esc(p.name)} ${p.stock<=0?'<span class="pill bad">Out</span>':stkLow(p)?'<span class="pill low">Low</span>':''}</h4>
+   <small class="muted">${esc(stkCat(p.cat))} • Cost ${inr(p.cost)} • Sell ${inr(p.price)}</small>
+   <div class="stkline"><span>Stock <b>${p.stock}</b>${p.min?'<span class="muted"> / alert '+p.min+'</span>':''}</span><span class="muted">Value ${inr((+p.stock||0)*(+p.cost||0))}</span></div>
+  </div>
+  <div class="stkactions"><div class="qmini"><button class="minus" onclick="stockQuick('${p.id}',-1)" aria-label="Decrease stock">−</button><span>${p.stock}</span><button class="plus" onclick="stockQuick('${p.id}',1)" aria-label="Increase stock">+</button></div>
+   <button class="pill" onclick="adjForm('${p.id}')">Adjust</button></div>
+ </div>`).join('')}</div>`}
+
+function stockRefresh(){const el=$('#slist');if(el)el.innerHTML=stockList();
+ const s=stockStats(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
+ set('stkItems',s.n);set('stkValue',inr(s.val));set('stkLow',s.low);set('stkOut',s.out);
+ const l=$('#stkLow');if(l)l.className=s.low?'danger':'';
+ const o=$('#stkOut');if(o)o.className=s.out?'danger':'';
+ const al=$('#stkAlert');if(al)al.innerHTML=stockAlert();
+ const lc=$('#stkLowChip');if(lc)lc.textContent='Low stock ('+s.low+')'}
+
+function setStockCat(c){SC=c;render()}
+
+V.stock=()=>{const D=DB.d,s=stockStats();
+ if(SC!=='All'&&!D.cats.includes(SC))SC='All';
+ return `<div class="pagehead"><div><h1>Inventory</h1><p>${s.n} items • ${s.low} low stock alert${s.low===1?'':'s'}</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="stockBulkSheet()">${I('file',15)} Excel</button><button class="btn b sm" onclick="buyForm()">+ Purchase</button></div></div>
+ <div class="stats stockstats">
+  <div class="stat"><small>Items</small><strong id="stkItems">${s.n}</strong></div>
+  <div class="stat"><small>Stock value</small><strong id="stkValue">${inr(s.val)}</strong></div>
+  <div class="stat"><small>Low stock</small><strong id="stkLow" class="${s.low?'danger':''}">${s.low}</strong></div>
+  <div class="stat"><small>Out of stock</small><strong id="stkOut" class="${s.out?'danger':''}">${s.out}</strong></div>
+ </div>
+ <div id="stkAlert">${stockAlert()}</div>
+ <div class="srow" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="SQ=this.value;$('#slist').innerHTML=stockList()"></div></div>
+ <div class="chips"><button class="${SC==='All'?'on':''}" onclick="setStockCat('All')">All</button>
+  ${D.cats.map(c=>`<button class="${SC===c?'on':''}" data-c="${esc(c)}" onclick="setStockCat(this.dataset.c)">${esc(c)}</button>`).join('')}
+  <button class="${SLOW?'on':''}" onclick="SLOW=SLOW?0:1;render()" id="stkLowChip">Low stock (${s.low})</button>
+ </div>
+ <div id="slist">${stockList()}</div>
+ <div class="panel card"><h3>Recent purchases</h3>${D.buys.slice(0,10).map(b=>`<div class="ln"><span>${esc(b.name)} × ${b.qty} <small>(${esc(b.sup||'—')}) ${fmtD(b.t)}</small></span><b>${inr(b.qty*b.cost)}</b></div>`).join('')||'<p class="muted">No purchases yet</p>'}
+  <div class="acts"><button class="btn o" onclick="stockHistSheet()">${I('clock',17)} Movement history</button></div></div>`};
+
+/* ---- quick +/- and reason-coded adjustment ---- */
+function stockQuick(id,d){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
+ const n=(+p.stock||0)+d;if(n<0)return toast('Stock cannot go below 0');
+ p.stock=n;StockLog.log(p.id,p.name,d,d>0?'Quick add':'Quick remove','+ / − button',n);DB.save();
+ if($('#slist'))stockRefresh();else if($('#plist'))$('#plist').innerHTML=prodList();
+ if(navigator.vibrate)navigator.vibrate(12)}
+
+function adjForm(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
+ openSheet(`<h3>Adjust: ${esc(p.name)}</h3><p class="mut" style="margin:4px 0 14px">Current stock: <b>${p.stock}</b> ${p.stock<=p.min?'<span class="pill low">Low</span>':''}</p>
+ <div class="fg"><div class="full"><label class="lb">New stock</label><input id="adj" type="number" inputmode="decimal" value="${p.stock}"></div>
+ <div class="full"><label class="lb">Reason</label><select id="adjR"><option>Stock take</option><option>Damage / breakage</option><option>Theft / loss</option><option>Purchase correction</option><option>Sale correction</option><option>Customer return</option><option>Supplier return</option><option>Other</option></select></div>
+ <div class="full"><label class="lb">Note (optional)</label><input id="adjN" placeholder="e.g. broken packet"></div></div>
+ <div class="acts"><button class="btn o" onclick="stockHistSheet('${id}')">${I('clock',16)} History</button><button class="btn b" onclick="adjSave('${id}')">Update stock</button></div>
+ <button class="btn o w" onclick="closeAll()">Cancel</button>`)}
+
+function adjSave(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
+ const n=Math.max(0,+$('#adj').value||0),d=n-p.stock,reason=$('#adjR').value,note=$('#adjN').value.trim();
+ if(d)StockLog.log(p.id,p.name,d,reason,note,n);p.stock=n;DB.save();closeAll();render();
+ toast(d?`Stock ${d>0?'+':''}${d} → ${n}`:'Stock unchanged')}
+
+function stockHistory(pid){const D=DB.d,p=pid?D.prods.find(x=>x.id===pid):null,out=[];
+ StockLog.all().forEach(m=>{if(pid&&m.pid!==pid)return;out.push({t:m.t,pid:m.pid,name:m.name,delta:m.delta,reason:m.reason,note:m.note})});
+ const match=r=>!pid||(r.pid?r.pid===pid:!!(p&&r.name===p.name));
+ (D.bills||[]).forEach(b=>{if(b.cancelled)return;(b.items||[]).forEach(i=>{if(pid&&i.id!==pid)return;
+  out.push({t:b.t,pid:i.id,name:i.name,delta:-(+i.qty||0),reason:'Sale',note:'Bill #'+b.no})})});
+ (D.rets||[]).forEach(r=>{(r.items||[]).forEach(i=>{if(pid&&i.id!==pid)return;
+  out.push({t:r.t,pid:i.id,name:i.name,delta:+i.qty||0,reason:'Sales return',note:'Bill '+r.billNo})})});
+ (D.buys||[]).forEach(b=>{if(!match(b))return;out.push({t:b.t,pid:b.pid||'',name:b.name,delta:+b.qty||0,reason:'Purchase',note:b.sup||''})});
+ (D.prets||[]).forEach(r=>{if(!match(r))return;out.push({t:r.t,pid:r.pid||'',name:r.name,delta:-(+r.qty||0),reason:'Purchase return',note:r.sup||''})});
+ return out.sort((a,b)=>b.t-a.t).slice(0,200)}
+
+function stockHistSheet(pid){const p=pid?DB.d.prods.find(x=>x.id===pid):null,h=stockHistory(pid);
+ openSheet(`<h3>${p?'History: '+esc(p.name):'Movement history'}</h3><p class="mut" style="margin:4px 0 12px">${p?'Current stock: '+p.stock:'Latest stock movements across all items'}</p>
+ <div class="ledger">${h.map(m=>`<div class="lgrow"><div class="lgd"><b>${esc(m.reason)}${p?'':' · '+esc(m.name)}</b><small>${fmtD(m.t)}${m.note?' • '+esc(m.note):''}</small></div><div class="lgamt"><b class="${m.delta>0?'cr':'dr'}">${m.delta>0?'+':''}${m.delta}</b><small>${esc(m.name)}</small></div></div>`).join('')||'<div class="emptybox">No movements yet</div>'}</div>
+ <button class="btn o w" onclick="closeAll()">Close</button>`)}
+
+/* ---- purchase entry (updates stock + supplier payable safely) ---- */
+function buyForm(){const D=DB.d;
+ openSheet(`<h3>Purchase entry</h3><label class="lb">Supplier</label><select id="bs"><option value="">— No supplier —</option>${D.sups.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('')}</select>
+ <label class="lb">Product</label><select id="bp">${D.prods.map(p=>`<option value="${p.id}">${esc(p.name)} (${p.stock})</option>`).join('')}</select>
+ <div class="fg"><div><label class="lb">Quantity</label><input id="bq2" type="number" inputmode="decimal"></div><div><label class="lb">Cost / unit</label><input id="bc2" type="number" inputmode="decimal"></div></div>
+ <label class="lb">Payment</label><select id="bpay"><option value="credit">Add to supplier payable (credit)</option><option value="paid">Paid now (cash / UPI)</option></select>
+ <label class="lb">Note (optional)</label><input id="bn" placeholder="Bill number or remark">
+ <button class="btn b w" onclick="buySave()">Save purchase</button>
+ <div class="acts"><button class="btn o" onclick="stockBulkSheet()">${I('file',16)} Bulk import</button><button class="btn o" onclick="go('suppliers')">Suppliers</button></div>`)}
+
+function buySave(){const D=DB.d,p=D.prods.find(x=>x.id===$('#bp').value),q=+$('#bq2').value,c=+$('#bc2').value||(p&&p.cost)||0;
+ if(!p||q<=0)return toast('Enter a valid quantity');
+ const sup=D.sups.find(x=>x.id===$('#bs').value),note=$('#bn').value.trim(),amt=Math.round(q*c*100)/100;
+ if(sup&&typeof Ledger!=='undefined')Ledger.load();
+ p.stock+=q;p.cost=c;
+ const b={id:uid(),t:Date.now(),name:p.name,qty:q,cost:c,sup:sup?sup.name:'',supId:sup?sup.id:'',pid:p.id,amt,note};
+ D.buys.unshift(b);
+ if(sup&&typeof Ledger!=='undefined'){if($('#bpay').value==='paid')Ledger.add('sup',sup.id,'pay',amt,'Paid at purchase');
+  Ledger.sync('sup',sup.id)}
+ DB.save();closeAll();render();toast('Purchase saved'+(sup?' · '+sup.name:''))}
+
+/* ---- bulk import / export (.xlsx when available, .csv offline fallback) ---- */
+const STOCK_HEAD={'name':'name','product':'name','productname':'name','item':'name','itemname':'name','particulars':'name','description':'name',
+ 'category':'cat','cat':'cat','group':'cat',
+ 'price':'price','sellingprice':'price','mrp':'price','rate':'price','sp':'price','sellprice':'price',
+ 'cost':'cost','costprice':'cost','purchaseprice':'cost','cp':'cost','buyprice':'cost',
+ 'gst':'gst','gstpercent':'gst','tax':'gst','taxpercent':'gst',
+ 'stock':'stock','qty':'stock','quantity':'stock','openingstock':'stock','instock':'stock',
+ 'min':'min','minimum':'min','minstock':'min','lowstock':'min','lowstockalert':'min','reorder':'min','reorderlevel':'min','alert':'min',
+ 'barcode':'bc','bc':'bc','ean':'bc','sku':'bc','code':'bc'};
+const STOCK_DEFAULT=['name','cat','price','cost','gst','stock','min','bc'];
+const stockNorm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const stockNum=v=>{const n=parseFloat(String(v??'').replace(/[^0-9.\-]/g,''));return isNaN(n)?0:Math.round(n*100)/100};
+const stockCsv=rows=>rows.map(r=>r.map(v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\r\n');
+const stockDate=()=>new Date().toISOString().slice(0,10);
+
+function stockRows(){return [['Product','Category','Barcode','Cost','Price','GST %','Stock','Low stock alert','Stock value']].concat(
+ DB.d.prods.map(p=>[p.name,p.cat||'',p.bc||'',+p.cost||0,+p.price||0,+p.gst||0,+p.stock||0,+p.min||0,Math.round((+p.stock||0)*(+p.cost||0)*100)/100]))}
+
+function stockXlsxLoad(){return new Promise((ok,no)=>{
+ if(window.XLSX)return ok(window.XLSX);
+ let fin=0;const end=good=>{if(fin)return;fin=1;good&&window.XLSX?ok(window.XLSX):no()};
+ const s=document.createElement('script');
+ s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+ s.onload=()=>end(true);s.onerror=()=>end(false);document.head.appendChild(s);
+ setTimeout(()=>end(true),9000)})}
+
+function stockBulkSheet(){openSheet(`<h3>Bulk items</h3><p class="mut" style="margin:4px 0 12px">Import your item list from Excel or CSV, or export the current stock. CSV works fully offline.</p>
+ <div class="bulk"><button class="btn b" onclick="stockXlsxExport()">${I('down',17)} Excel .xlsx</button><button class="btn o" onclick="stockCsvExport()">${I('down',17)} CSV .csv</button></div>
+ ${typeof MexigoAccess==='undefined'||MexigoAccess.can('allowExcelImport')?`<label class="btn o w" style="cursor:pointer">${I('file',17)} Import .xlsx / .csv<input type="file" accept=".xlsx,.xls,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hide" onchange="stockImportFile(this)"></label>`:`<button class="btn o w" onclick="MexigoAccess.lock('allowExcelImport')">${I('lock',17)} Import .xlsx / .csv — Upgrade Plan</button>`}
+ <div class="acts"><button class="btn o" onclick="stockTemplate()">${I('file',16)} Download template</button><button class="btn o" onclick="stockHistSheet()">${I('clock',16)} History</button></div>
+ <p class="muted" style="font-size:12px;margin-top:12px;line-height:1.5"><b>Columns:</b> Product, Category, Barcode, Cost, Price, GST %, Stock, Low stock alert.<br>
+ Existing items are matched by barcode first, then by name. Only the columns present in your file are updated. Stock changes are added to movement history.</p>`)}
+
+function stockCsvExport(){const rows=stockRows();Save.blob('mexigo-stock-'+stockDate()+'.csv',new Blob(['\ufeff'+stockCsv(rows)],{type:'text/csv;charset=utf-8'}));toast('CSV exported');closeAll()}
+async function stockXlsxExport(){try{const X=await stockXlsxLoad(),wb=X.utils.book_new(),ws=X.utils.aoa_to_sheet(stockRows());X.utils.book_append_sheet(wb,ws,'Stock');
+  Save.blob('mexigo-stock-'+stockDate()+'.xlsx',new Blob([X.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));toast('Excel exported');closeAll()}
+ catch(e){toast('Excel library is offline — downloading CSV instead');stockCsvExport()}}
+function stockTemplate(){const rows=[['Product','Category','Barcode','Cost','Price','GST %','Stock','Low stock alert'],['Sample Rice 1kg','Grocery','8900000000001',48,60,5,50,10]];Save.blob('mexigo-stock-template.csv',new Blob(['\ufeff'+stockCsv(rows)],{type:'text/csv;charset=utf-8'}));toast('Template downloaded')}
+
+function parseCSV(text){const rows=[];let row=[],f='',q=false;text=String(text||'').replace(/^\ufeff/,'');
+ for(let i=0;i<text.length;i++){const c=text[i];
+  if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+  else if(c==='"')q=true;
+  else if(c===','){row.push(f);f=''}
+  else if(c==='\n'){row.push(f);rows.push(row);row=[];f=''}
+  else if(c!=='\r')f+=c}
+ if(f!==''||row.length){row.push(f);rows.push(row)}
+ return rows.map(r=>r.map(x=>String(x).trim()))}
+
+function stockImportFile(inp){if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowExcelImport'))return MexigoAccess.lock('allowExcelImport');const f=inp&&inp.files&&inp.files[0];if(!f)return;
+ if(/\.(xlsx|xls)$/i.test(f.name)){stockXlsxRead(f)}
+ else{const r=new FileReader();r.onload=()=>{try{stockImportRows(parseCSV(r.result),f.name)}catch(e){toast('Could not read this CSV file')}};
+  r.onerror=()=>toast('Could not read this file');r.readAsText(f,'utf-8')}}
+
+async function stockXlsxRead(f){toast('Reading Excel…');
+ try{const X=await stockXlsxLoad(),buf=await f.arrayBuffer(),wb=X.read(buf,{type:'array'}),ws=wb.Sheets[wb.SheetNames[0]];
+  const rows=X.utils.sheet_to_json(ws,{header:1,defval:'',raw:false});stockImportRows(rows,f.name)}
+ catch(e){toast('Excel needs internet once — save the file as CSV to import offline')}}
+
+function stockImportRows(rows,name){rows=(rows||[]).filter(r=>Array.isArray(r)&&r.some(c=>String(c??'').trim()!==''));
+ if(!rows.length)return toast('This file has no rows');
+ const head=rows[0].map(stockNorm),hasHead=head.some(h=>['name','product','productname','item','itemname','particulars','description'].includes(h));
+ const keys=hasHead?head.map(h=>STOCK_HEAD[h]||''):STOCK_DEFAULT.slice(),body=hasHead?rows.slice(1):rows;
+ const present={};keys.forEach(k=>{if(k)present[k]=1});
+ const out=[];let bad=0;
+ body.forEach(r=>{const o={};keys.forEach((k,i)=>{if(k)o[k]=r[i]});
+  const nm=String(o.name??'').trim();if(!nm){bad++;return}
+  const hasMin=String(o.min??'').trim()!=='';
+  out.push({name:nm,cat:String(o.cat??'').trim(),bc:String(o.bc??'').trim(),
+   price:stockNum(o.price),cost:stockNum(o.cost),gst:stockNum(o.gst),stock:stockNum(o.stock),min:hasMin?stockNum(o.min):5})});
+ if(!out.length){toast('No valid items found — check the Product column');return}
+ SIMP=out;SIMP_HAS=present;SIMP_BAD=bad;stockImportPreview(name)}
+
+function stockFindRow(r){if(r.bc){const b=DB.d.prods.find(x=>x.bc&&x.bc===r.bc);if(b)return b}
+ return DB.d.prods.find(x=>x.name.toLowerCase()===r.name.toLowerCase())||null}
+
+function stockImportPreview(fileName){const newN=SIMP.filter(r=>!stockFindRow(r)).length,upd=SIMP.length-newN,cols=Object.keys(SIMP_HAS);
+ openSheet(`<h3>Import preview</h3><p class="mut" style="margin:4px 0 8px">${esc(fileName||'File')} • ${SIMP.length} valid row${SIMP.length===1?'':'s'}${SIMP_BAD?' • '+SIMP_BAD+' skipped':''}</p>
+ <div class="imp-preview"><table><tr><th>Product</th><th>Category</th><th>Stock</th><th>Price</th><th>Cost</th></tr>${SIMP.slice(0,5).map(r=>`<tr><td>${esc(r.name)}</td><td>${esc(r.cat||'—')}</td><td>${r.stock}</td><td>${inr(r.price)}</td><td>${inr(r.cost)}</td></tr>`).join('')}</table></div>
+ <div class="ln"><span>New items</span><b>${newN}</b></div><div class="ln"><span>Update existing</span><b>${upd}</b></div>
+ <div class="ln"><span>Detected columns</span><b>${esc(cols.join(', '))}</b></div>
+ <div class="acts"><button class="btn o" onclick="stockBulkSheet()">Back</button><button class="btn b" onclick="stockImportApply()">Import ${SIMP.length} item${SIMP.length===1?'':'s'}</button></div>
+ <p class="muted" style="font-size:11.5px;margin-top:10px">Matched by barcode first, then product name. Only detected columns are changed.</p>`)}
+
+function stockImportApply(){const D=DB.d;let added=0,updated=0,stockChanges=0;
+ SIMP.forEach(r=>{let p=stockFindRow(r);
+  const cat=r.cat||(D.cats[0]||'General');
+  if(p){
+   if(SIMP_HAS.bc&&r.bc&&r.bc!==p.bc&&!D.prods.some(x=>x.id!==p.id&&x.bc===r.bc))p.bc=r.bc;
+   p.name=r.name;if(SIMP_HAS.cat&&r.cat)p.cat=r.cat;
+   if(SIMP_HAS.price)p.price=r.price;if(SIMP_HAS.cost)p.cost=r.cost;
+   if(SIMP_HAS.gst)p.gst=r.gst;if(SIMP_HAS.min)p.min=r.min;
+   if(SIMP_HAS.stock&&r.stock!==(+p.stock||0)){const d=r.stock-(+p.stock||0);p.stock=r.stock;StockLog.log(p.id,p.name,d,'Import','Bulk import updated stock',p.stock);stockChanges++}
+   updated++;
+  }else{
+   const o={id:uid(),name:r.name,cat:cat,price:r.price,cost:r.cost,gst:r.gst,stock:SIMP_HAS.stock?r.stock:0,min:SIMP_HAS.min?r.min:5,bc:r.bc||'',img:''};
+   D.prods.push(o);if(o.stock)StockLog.log(o.id,o.name,o.stock,'Import','Bulk import opening stock',o.stock);
+   added++;
+  }
+  if(r.cat&&!D.cats.includes(r.cat))D.cats.push(r.cat);
+ });
+ SIMP=[];SIMP_HAS={};SIMP_BAD=0;DB.save();closeAll();render();
+ toast(`${added} added · ${updated} updated${stockChanges?' · '+stockChanges+' stock changed':''}`)}
