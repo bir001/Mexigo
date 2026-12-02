@@ -9,7 +9,14 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(!isF(document.active
 window.addEventListener('hashchange',render);
 const t0=performance.now();let done=0;
 function hideSplash(){if(done)return;done=1;const s=$('#splash');if(!s)return;setTimeout(()=>{s.classList.add('hide');setTimeout(()=>s.remove(),600)},Math.max(0,1100-(performance.now()-t0)))}
-setTimeout(()=>{if(!done){render();hideSplash()}},8000);
-Cloud.init().catch(e=>console.warn(e)).finally(()=>{render();hideSplash();if(Native.on&&Native.has()){Native.raw('reconnect');setInterval(()=>Native.raw('status'),25000)}});
+/* Firebase is loaded only when a project is configured. The old blocking CDN
+   <script> tags kept boot.js from ever running on a cold cache / slow CDN. */
+const MX_FB=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'];
+function loadFirebase(){return new Promise(ok=>{if(window.firebase)return ok(true);let i=0;const next=()=>{if(i>=MX_FB.length)return ok(!!window.firebase);const s=document.createElement('script');s.src=MX_FB[i++];s.onload=next;s.onerror=()=>ok(false);document.head.appendChild(s)};next()})}
+function finish(){try{render()}catch(e){console.warn('render',e);if(window.__mxError)window.__mxError(e&&e.message?e.message:e)}hideSplash();try{if(Native.on&&Native.has()){Native.raw('reconnect');setInterval(()=>Native.raw('status'),25000)}}catch(e){}}
+const needFb=typeof FIREBASE_CONFIG!=='undefined'&&!!FIREBASE_CONFIG.apiKey&&!window.firebase;
+const ready=needFb?Promise.race([loadFirebase(),new Promise(ok=>setTimeout(()=>ok(false),5000))]):Promise.resolve(false);
+setTimeout(()=>{if(!done)finish()},7000);
+ready.then(()=>Cloud.init()).catch(e=>console.warn(e)).finally(finish);
 setTimeout(()=>{if(typeof Backup!=='undefined')Backup.auto()},9000);addEventListener('online',()=>{if(typeof Backup!=='undefined')Backup.auto()});
 addEventListener('offline',()=>toast('You are offline — everything is saved on this device'));addEventListener('online',()=>toast('Back online — syncing your data'));

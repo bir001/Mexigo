@@ -3,7 +3,7 @@
    stored offline by ledger.js. Balances stay reconciled with party.due.
    Every party opens a full Tally-style ledger / statement page (#party). */
 let PPS='';
-const PV={kind:'custs',id:''};
+const PARTYV={kind:'custs',id:''};
 
 const partyKind=k=>k==='custs'?'cust':'sup';
 const partyToday=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
@@ -48,11 +48,11 @@ function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[];Ledger.reconcil
 V.customers=()=>parties('custs');
 V.suppliers=()=>parties('sups');
 
-function partyOpen(kind,id){PV.kind=kind;PV.id=id;go('party')}
+function partyOpen(kind,id){PARTYV.kind=kind;PARTYV.id=id;go('party')}
 function partyView(kind,id){partyOpen(kind,id)}
 
 /* ---- Full Tally ledger / khata statement ---- */
-V.party=()=>{const kind=PV.kind||'custs',id=PV.id,p=(DB.d[kind]||[]).find(x=>x.id===id);
+V.party=()=>{const kind=PARTYV.kind||'custs',id=PARTYV.id,p=(DB.d[kind]||[]).find(x=>x.id===id);
  if(!p)return `<div class="pagehead"><div><h1>Ledger</h1><p>Party not found</p></div><button class="btn o sm" onclick="go('${kind==='custs'?'customers':'suppliers'}')">Back</button></div><div class="emptybox">This party may have been deleted.</div>`;
  Ledger.reconcileAll();
  const lk=partyKind(kind),bal=Ledger.balance(lk,id),bi=partyBalInfo(kind,bal),ents=Ledger.entries(lk,id),wa=partyWAUrl(kind,id,bal);
@@ -121,4 +121,4 @@ function perPay(kind,id){partyEntry(kind,id,kind==='custs'?'jama':'pay',0)}
 
 function perDel(kind,id){Dlg.confirm('Delete this party? Ledger entries on this device will also be removed.',()=>{
  Ledger.drop(partyKind(kind),id);DB.d[kind]=DB.d[kind].filter(x=>x.id!==id);DB.save();closeAll();
- if(location.hash==='#party'&&PV.id===id)go(kind==='custs'?'customers':'suppliers');else render()},{yes:'Delete',danger:1})}
+ if(location.hash==='#party'&&PARTYV.id===id)go(kind==='custs'?'customers':'suppliers');else render()},{yes:'Delete',danger:1})}
