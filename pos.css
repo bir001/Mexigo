@@ -239,14 +239,16 @@ header>.ib,header .hr{position:relative;z-index:2}
 .hd-hero .hrow{margin-bottom:12px}
 .hd-link{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:color-mix(in srgb,var(--gold) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 26%,transparent);color:inherit;font-weight:700;font-size:12.5px;line-height:1}
 .hd-link:active{transform:scale(.97)}
+.hd-home{padding-bottom:120px}
 .hd-sec{display:flex;justify-content:space-between;align-items:baseline;margin:20px 4px 10px;font:700 12px Sora;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
 .hd-sec a{text-transform:none;letter-spacing:0;font:700 12.5px 'Plus Jakarta Sans';color:var(--b);cursor:pointer}
-.hd-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.hd-card{background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh);border-radius:20px;padding:14px 8px;max-width:760px;margin:0 auto}
+.hd-grid{display:grid;grid-template-columns:repeat(4,1fr);row-gap:14px;column-gap:4px}
 .hd-grid.cols3{grid-template-columns:repeat(3,1fr)}
-.hd-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:86px;padding:11px 6px;border-radius:18px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh);color:var(--ink);font-size:11.5px;font-weight:700;line-height:1.2;text-align:center}
+.hd-tile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:86px;height:100%;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--ink);font-size:12.5px;font-weight:700;line-height:1.2;text-align:center}
 .hd-tile:active{transform:scale(.97)}
 .hd-ic{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--b) 13%,var(--sf));color:var(--b)}
-.hd-tile>span:last-child{max-width:100%;line-height:1.2;word-break:break-word}
+.hd-tile>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;line-height:1.2;word-break:break-word;overflow-wrap:anywhere}
 .hd-chart{margin-top:14px}
 .hd-chart-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
 .hd-chart-head h3{margin:0}
@@ -270,7 +272,7 @@ header>.ib,header .hr{position:relative;z-index:2}
 .hd-alert b{display:block;font-size:13px}
 .hd-alert small{display:block;color:var(--mut);font-size:11.5px;margin-top:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media (max-width:420px){.hd-bars.y12{gap:3px}.hd-bars.y12 .hd-bucket:nth-child(even) small{visibility:hidden}}
-@media (max-width:359px){.hd-grid{gap:8px}.hd-tile{font-size:10.5px;min-height:80px;padding:9px 4px}.hd-ic{width:36px;height:36px}.hd-toggle button{padding:5px 7px;font-size:9.5px}.hd-split strong{font-size:20px}}
+@media (max-width:359px){.hd-toggle button{padding:5px 7px;font-size:9.5px}.hd-split strong{font-size:20px}}
 
 /* ===== PHASE 2: FAST CALCULATOR (theme-aware) ===== */
 .calc-wrap{display:grid;gap:14px}

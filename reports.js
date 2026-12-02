@@ -28,7 +28,7 @@ const homeTile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span c
 V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.stock<=p.min),series=homeSeries(HP);HDS=series;
  const max=Math.max(1,...series.map(x=>Math.max(x.sales,x.buy)));
  const bar=(v,c)=>`<i class="hd-bar ${c}" style="height:${v?Math.max(3,Math.round(v/max*100)):0}%"></i>`;
- return `<div class="pagehead"><div><h1>${esc(D.set.name)}</h1><p>Business dashboard • ${navigator.onLine?'Online':'Offline'}</p></div><button class="ib" onclick="openDrawer()" aria-label="All tools">${I('grid',20)}</button></div>
+ return `<div class="hd-home"><div class="pagehead"><div><h1>${esc(D.set.name)}</h1><p>Business dashboard • ${navigator.onLine?'Online':'Offline'}</p></div><button class="ib" onclick="openDrawer()" aria-label="All tools">${I('grid',20)}</button></div>
  <div class="hero2 hd-hero" ontouchstart="hdSwipeStart(event)" ontouchend="hdSwipeEnd(event)">
   <div class="hd-hero-top"><small>${HP_LABEL[HP]} overview</small><div class="hd-toggle">${[['today','Today'],['month','This Month'],['year','This Year']].map(t=>`<button class="${HP===t[0]?'on':''}" onclick="HP='${t[0]}';render()">${t[1]}</button>`).join('')}</div></div>
   <div class="hd-split"><div><small>Sales</small><strong>${inr(s.net-s.ret)}</strong></div><div class="hd-div"></div><div><small>Purchases</small><strong>${inr(s.buy)}</strong></div></div>
@@ -36,7 +36,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   <button class="hd-link" onclick="go('bills')">View Bills ${I('right',15)}</button>
  </div>
  <div class="hd-sec">Create <a onclick="openDrawer()">All tools</a></div>
- <div class="hd-grid">
+ <div class="hd-card"><div class="hd-grid">
   ${homeTile('receipt','Invoice','newBillGo()')}
   ${homeTile('zap','Fast Calc Bill',"MexigoAccess.go('fastcalc','allowCalculatorBilling')")}
   ${homeTile('truck','Purchase','buyForm()')}
@@ -45,9 +45,9 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('list','Challan',"go('challan')")}
   ${homeTile('undo','Credit Note',"go('creditnote')")}
   ${homeTile('dots','More','openDrawer()')}
- </div>
+ </div></div>
  <div class="hd-sec">Quick Access</div>
- <div class="hd-grid">
+ <div class="hd-card"><div class="hd-grid">
   ${homeTile('layout','Label Studio',"go('labels')")}
   ${homeTile('users','Customers',"go('customers')")}
   ${homeTile('truck','Suppliers',"go('suppliers')")}
@@ -57,13 +57,13 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
   ${homeTile('printer','Printers',"go('settings')")}
   ${homeTile('store','Stock',"go('stock')")}
- </div>
+ </div></div>
  <div class="panel card hd-chart">
   <div class="hd-chart-head"><div><h3>Sales vs Purchase</h3><p class="muted">${HP==='year'?'Last 12 months':HP==='month'?'Last 6 weeks':'Last 7 days'}</p></div><div class="hd-legend"><i class="s"></i>Sales<i class="b"></i>Purchase</div></div>
   <div class="hd-bars ${HP==='year'?'y12':''}">${series.map((x,i)=>`<div class="hd-bucket" onclick="homeBarInfo(${i})"><div class="hd-cols">${bar(x.sales,'s')}${bar(x.buy,'b')}</div><small>${esc(x.label)}</small></div>`).join('')}</div>
   <div class="hd-axis"><span>${inr(0)}</span><span>${inr(max)}</span></div>
  </div>
- ${low.length?`<div class="hd-alert" onclick="go('stock')"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`:''}`};
+ ${low.length?`<div class="hd-alert" onclick="go('stock')"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`:''}</div>`};
 let BR='today',BF='',BT='',BS='all';
 const retAmt=b=>DB.d.rets.filter(x=>x.billId===b.id).reduce((s,x)=>s+x.amt,0);
 V.bills=()=>{const D=DB.d,t0=sod(Date.now()),M={all:[0,1e15],today:[t0,1e15],week:[t0-6*864e5,1e15],month:[t0-29*864e5,1e15],custom:[BF?sod(BF):0,BT?sod(BT)+864e5-1:1e15]},sp=M[BR],ret=b=>!b.cancelled&&retAmt(b)>0;
