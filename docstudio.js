@@ -405,6 +405,7 @@ AFTER.creditnote=()=>dsPreview();
 /* ---------- form fragments ---------- */
 function dsField(label,val,handler,type='text',attrs=''){return`<div><label class="lb">${label}</label><input type="${type}" value="${esc(val)}" oninput="${handler}" ${attrs}></div>`}
 function dsFull(label,val,handler,type='text'){return`<div class="full"><label class="lb">${label}</label><input type="${type}" value="${esc(val)}" oninput="${handler}"></div>`}
+function dsArea(label,val,handler,placeholder=''){return`<div class="full"><label class="lb">${label}</label><textarea rows="3" placeholder="${esc(placeholder)}" oninput="${handler}">${esc(val)}</textarea></div>`}
 function dsItemEditor(kind){const d=dsState(kind);
  if(kind==='cn')return dsCreditItems(d);
  if(kind==='chal'){const rows=(d.items||[]).map((i,k)=>`<div class="ds-item-row chal"><input value="${esc(i.name)}" placeholder="Item" oninput="dsItemSet('chal',${k},'name',this.value)"><input value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('chal',${k},'hsn',this.value)"><input type="number" inputmode="decimal" value="${i.qty}" placeholder="Qty" oninput="dsItemSet('chal',${k},'qty',this.value)"><input value="${esc(i.unit||'PCS')}" placeholder="Unit" oninput="dsItemSet('chal',${k},'unit',this.value)"><input type="number" inputmode="decimal" value="${i.rate}" placeholder="Rate" oninput="dsItemSet('chal',${k},'rate',this.value)"><b class="ds-line-amt" id="dsAmt-${k}">${inr((+i.qty||0)*(+i.rate||0))}</b><button class="ds-del" onclick="dsItemDel('chal',${k})" aria-label="Remove">${I('x',14)}</button></div>`).join('');
@@ -420,14 +421,16 @@ function dsInvState(v){const d=DS.inv;if(!d)return;d.pos=v;d.state=IN_STATE_NAME
 function dsInvSame(v){const d=DS.inv;if(!d)return;d.sameConsignee=!!v;render()}
 function dsInvItemDup(i){const d=DS.inv;if(!d||!d.items||!d.items[i])return;d.items.splice(i+1,0,dsInvItem(JSON.parse(JSON.stringify(d.items[i]))));render()}
 function dsInvItemEditor(d){const rows=(d.items||[]).map((i,k)=>{const l=dsLine(i);return`<div class="ds-inv-item">
-  <div class="ds-inv-cell ds-inv-name"><label class="lb">Item</label><input value="${esc(i.name)}" placeholder="Item name" oninput="dsItemSet('inv',${k},'name',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">HSN/SAC</label><input value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('inv',${k},'hsn',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">Qty</label><input type="number" inputmode="decimal" value="${i.qty}" oninput="dsItemSet('inv',${k},'qty',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">Rate</label><input type="number" inputmode="decimal" value="${i.rate}" oninput="dsItemSet('inv',${k},'rate',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">Disc %</label><input type="number" inputmode="decimal" value="${i.discPct||''}" placeholder="0" oninput="dsItemSet('inv',${k},'discPct',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">GST %</label><input type="number" inputmode="decimal" value="${i.gst||''}" placeholder="0" oninput="dsItemSet('inv',${k},'gst',this.value)"></div>
-  <div class="ds-inv-cell ds-inv-amt"><label class="lb">Amount</label><b id="dsAmt-${k}">${inr(l.amount)}</b></div>
-  <div class="ds-inv-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsInvItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsItemDel('inv',${k})">${I('x',14)}</button></div>
+  <div class="ds-inv-top"><span class="ds-inv-idx">Item ${k+1}</span><div class="ds-inv-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsInvItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsItemDel('inv',${k})">${I('x',14)}</button></div></div>
+  <div class="ds-inv-grid">
+   <div class="ds-inv-cell ds-inv-name"><label class="lb">Item</label><input value="${esc(i.name)}" placeholder="Item name" oninput="dsItemSet('inv',${k},'name',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">HSN/SAC</label><input value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('inv',${k},'hsn',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">Qty</label><input type="number" inputmode="decimal" value="${i.qty}" oninput="dsItemSet('inv',${k},'qty',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">Rate</label><input type="number" inputmode="decimal" value="${i.rate}" oninput="dsItemSet('inv',${k},'rate',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">Disc %</label><input type="number" inputmode="decimal" value="${i.discPct||''}" placeholder="0" oninput="dsItemSet('inv',${k},'discPct',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">GST %</label><input type="number" inputmode="decimal" value="${i.gst||''}" placeholder="0" oninput="dsItemSet('inv',${k},'gst',this.value)"></div>
+   <div class="ds-inv-cell ds-inv-amt"><label class="lb">Amount</label><b id="dsAmt-${k}">${inr(l.amount)}</b></div>
+  </div>
  </div>`}).join('');
  return`<div class="ds-items"><div class="ds-items-head"><b>Items &amp; GST</b><button class="btn o sm" onclick="dsItemAdd('inv')">${I('plus',14)} Add item</button></div><div class="ds-inv-list">${rows}</div></div>`}
 
@@ -454,16 +457,15 @@ function dsInvoiceTab(){const d=DS.inv,same=d.sameConsignee!==false;
    ${dsField('Invoice No.',d.no,"dsSet('inv','no',this.value)")}
    ${dsField('Invoice Date',d.date,"dsSet('inv','date',this.value)",'date')}
    <div><label class="lb">Payment Mode</label><select onchange="dsSet('inv','pay',this.value)">${['Cash','UPI','Card','Credit','Bank'].map(p=>`<option ${d.pay===p?'selected':''}>${p}</option>`).join('')}</select></div>
-   <div class="full"><label class="lb">Billing Address</label><input value="${esc(d.addr)}" oninput="dsSet('inv','addr',this.value)" placeholder="Party address"></div>
+   ${dsArea('Billing Address',d.addr,"dsSet('inv','addr',this.value)",'Party address')}
    <div class="full ds-check"><label><input type="checkbox" ${same?'checked':''} onchange="dsInvSame(this.checked)"> Consignee same as buyer</label></div>
-   ${same?'':`${dsField('Consignee Name',d.consignee,"dsSet('inv','consignee',this.value)")}${dsField('Consignee GSTIN',d.consigneeGstin,"dsSet('inv','consigneeGstin',this.value)")}<div><label class="lb">Consignee State</label><select onchange="dsSet('inv','shipState',this.value)">${dsStateOptions(d.shipState)}</select></div><div class="full"><label class="lb">Shipping Address</label><input value="${esc(d.shipAddr)}" oninput="dsSet('inv','shipAddr',this.value)" placeholder="Delivery address"></div>`}
+   ${same?'':`${dsField('Consignee Name',d.consignee,"dsSet('inv','consignee',this.value)")}${dsField('Consignee GSTIN',d.consigneeGstin,"dsSet('inv','consigneeGstin',this.value)")}<div><label class="lb">Consignee State</label><select onchange="dsSet('inv','shipState',this.value)">${dsStateOptions(d.shipState)}</select></div>${dsArea('Shipping Address',d.shipAddr,"dsSet('inv','shipAddr',this.value)",'Delivery address')}`}
   </div>
   ${dsInvItemEditor(d)}
   <div class="ds-mini-totals" id="dsTotals">${dsTotalsBox('inv')}</div>
   <div class="ds-bankline"><div><b>Bank details</b><small>${esc(bankLine)}</small></div><button class="btn o sm" onclick="dsBankSheet()">${I('sliders',14)} Edit bank details</button></div>
-  <div class="fg"><div class="full"><label class="lb">Terms / Note</label><input value="${esc(d.note)}" oninput="dsSet('inv','note',this.value)" placeholder="Optional terms printed on the invoice"></div></div>
-  <div class="acts"><button class="btn b" onclick="dsSave('inv')">${I('check',17)} Save Invoice</button><button class="btn o" onclick="dsPrint('inv')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('inv',null,1)">${I('down',17)} Download PDF</button></div>
-  <div class="acts"><button class="btn o" onclick="dsReset('inv')">New invoice</button></div>
+  <div class="fg">${dsArea('Terms / Note',d.note,"dsSet('inv','note',this.value)",'Optional terms printed on the invoice')}</div>
+  <div class="ds-actions"><button class="btn b ds-save" onclick="dsSave('inv')">${I('check',17)} Save Invoice</button><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('inv')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('inv',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('inv')">New invoice</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Tally Preview</b><span class="pill">A4 • 210 × 297 mm</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Tax invoice preview"></iframe></div></div></div>
  ${dsInvRegister()}`}
 
@@ -479,14 +481,16 @@ function dsQuoteStatusMeta(q){const k=dsQuoteStatus(q);return{key:k,label:DS_QST
 function dsQuoteState(v){const d=DS.quo;if(!d)return;d.pos=v;d.state=IN_STATE_NAMES[v]||'';dsUpdateAmounts('quo');dsPreviewSoon()}
 function dsQuoteItemDup(i){const d=DS.quo;if(!d||!d.items||!d.items[i])return;d.items.splice(i+1,0,dsInvItem(JSON.parse(JSON.stringify(d.items[i]))));render()}
 function dsQuoteItemEditor(d){const rows=(d.items||[]).map((i,k)=>{const l=dsLine(i);return`<div class="ds-inv-item">
-  <div class="ds-inv-cell ds-inv-name"><label class="lb">Item</label><input value="${esc(i.name)}" placeholder="Item name" oninput="dsItemSet('quo',${k},'name',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">HSN/SAC</label><input value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('quo',${k},'hsn',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">Qty</label><input type="number" inputmode="decimal" value="${i.qty}" oninput="dsItemSet('quo',${k},'qty',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">Rate</label><input type="number" inputmode="decimal" value="${i.rate}" oninput="dsItemSet('quo',${k},'rate',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">Disc %</label><input type="number" inputmode="decimal" value="${i.discPct||''}" placeholder="0" oninput="dsItemSet('quo',${k},'discPct',this.value)"></div>
-  <div class="ds-inv-cell"><label class="lb">GST %</label><input type="number" inputmode="decimal" value="${i.gst||''}" placeholder="0" oninput="dsItemSet('quo',${k},'gst',this.value)"></div>
-  <div class="ds-inv-cell ds-inv-amt"><label class="lb">Amount</label><b id="dsAmt-${k}">${inr(l.amount)}</b></div>
-  <div class="ds-inv-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsQuoteItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsItemDel('quo',${k})">${I('x',14)}</button></div>
+  <div class="ds-inv-top"><span class="ds-inv-idx">Item ${k+1}</span><div class="ds-inv-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsQuoteItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsItemDel('quo',${k})">${I('x',14)}</button></div></div>
+  <div class="ds-inv-grid">
+   <div class="ds-inv-cell ds-inv-name"><label class="lb">Item</label><input value="${esc(i.name)}" placeholder="Item name" oninput="dsItemSet('quo',${k},'name',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">HSN/SAC</label><input value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('quo',${k},'hsn',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">Qty</label><input type="number" inputmode="decimal" value="${i.qty}" oninput="dsItemSet('quo',${k},'qty',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">Rate</label><input type="number" inputmode="decimal" value="${i.rate}" oninput="dsItemSet('quo',${k},'rate',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">Disc %</label><input type="number" inputmode="decimal" value="${i.discPct||''}" placeholder="0" oninput="dsItemSet('quo',${k},'discPct',this.value)"></div>
+   <div class="ds-inv-cell"><label class="lb">GST %</label><input type="number" inputmode="decimal" value="${i.gst||''}" placeholder="0" oninput="dsItemSet('quo',${k},'gst',this.value)"></div>
+   <div class="ds-inv-cell ds-inv-amt"><label class="lb">Amount</label><b id="dsAmt-${k}">${inr(l.amount)}</b></div>
+  </div>
  </div>`}).join('');
  return`<div class="ds-items"><div class="ds-items-head"><b>Quotation Items &amp; GST</b><button class="btn o sm" onclick="dsItemAdd('quo')">${I('plus',14)} Add item</button></div><div class="ds-inv-list">${rows}</div></div>`}
 function dsQuoteTab(){const d=DS.quo,meta=dsQuoteStatusMeta(d);
@@ -502,14 +506,13 @@ function dsQuoteTab(){const d=DS.quo,meta=dsQuoteStatusMeta(d);
    ${dsField('Quotation Date',d.date,"dsSet('quo','date',this.value)",'date')}
    ${dsField('Valid Till',d.valid,"dsSet('quo','valid',this.value)",'date')}
    <div><label class="lb">Status</label><select onchange="dsSet('quo','status',this.value)">${['draft','sent','accepted'].map(k=>`<option value="${k}" ${String(d.status||'draft').toLowerCase()===k?'selected':''}>${DS_QSTATUS[k][0]}</option>`).join('')}</select></div>
-   <div class="full"><label class="lb">Party Address</label><input value="${esc(d.addr)}" oninput="dsSet('quo','addr',this.value)" placeholder="Party address"></div>
+   ${dsArea('Party Address',d.addr,"dsSet('quo','addr',this.value)",'Party address')}
   </div>
   ${dsQuoteItemEditor(d)}
   <div class="ds-mini-totals" id="dsTotals">${dsTotalsBox('quo')}</div>
   <div class="ds-bankline"><div><b>Bank details</b><small>${esc(bankLine)}</small></div><button class="btn o sm" onclick="dsBankSheet()">${I('sliders',14)} Edit bank details</button></div>
-  <div class="fg"><div class="full"><label class="lb">Terms &amp; Conditions</label><input value="${esc(d.terms)}" oninput="dsSet('quo','terms',this.value)" placeholder="Payment terms, delivery time, validity…"></div><div class="full"><label class="lb">Notes</label><input value="${esc(d.note)}" oninput="dsSet('quo','note',this.value)" placeholder="Optional note printed on the quotation"></div></div>
-  <div class="acts"><button class="btn b" onclick="dsSave('quo')">${I('check',17)} Save Quotation</button><button class="btn o" onclick="dsPrint('quo')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('quo',null,1)">${I('down',17)} Download PDF</button></div>
-  <div class="acts"><button class="btn o" onclick="dsReset('quo')">New quotation</button>${d.id?`<button class="btn y" onclick="dsConvert('${d.id}')">${I('zap',17)} Convert to Tax Invoice</button>`:''}</div>
+  <div class="fg">${dsArea('Terms &amp; Conditions',d.terms,"dsSet('quo','terms',this.value)",'Payment terms, delivery time, validity…')}${dsArea('Notes',d.note,"dsSet('quo','note',this.value)",'Optional note printed on the quotation')}</div>
+  <div class="ds-actions"><button class="btn b ds-save" onclick="dsSave('quo')">${I('check',17)} Save Quotation</button><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('quo')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('quo',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('quo')">New quotation</button>${d.id?`<button class="btn y" onclick="dsConvert('${d.id}')">${I('zap',17)} Convert to Tax Invoice</button>`:''}</div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Quotation Preview</b><span class="pill">A4 • estimate</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Quotation preview"></iframe></div></div></div>
  ${dsQuoteRegister()}`}
 
@@ -648,10 +651,10 @@ function dsBillPick(id){const old=DS.cn||{},fresh=dsNewCredit(id);DS.cn=Object.a
 
 /* STEP 3C: Home opens Tax Invoice and Quotation as separate routes. */
 V.taxinvoice=()=>{dsEnsure();DS.tab='invoice';const n=StudioStore.all().length;
- return`<div class="ds-screen"><div class="pagehead"><div><h1>Tax Invoice</h1><p>Tally-style A4 tax invoice • ${n} saved</p></div><span class="acts"><button class="btn b sm" onclick="Doc.invoiceDemo()">${I('printer',15)} Demo invoice</button><button class="btn o sm" onclick="go('a4templates')">${I('file',15)} A4 Studio</button></span></div>${dsInvoiceTab()}</div>`};
+ return`<div class="ds-screen ds-screen-docs"><div class="pagehead ds-pagehead"><div class="ds-pagehead-title"><h1>Tax Invoice</h1><p>Tally-style A4 tax invoice • ${n} saved</p></div><div class="ds-pagehead-acts"><button class="btn b" onclick="Doc.invoiceDemo()">${I('printer',15)} Demo invoice</button><button class="btn o" onclick="go('a4templates')">${I('file',15)} A4 Studio</button></div></div>${dsInvoiceTab()}</div>`};
 AFTER.taxinvoice=()=>dsPreview();
 
 /* STEP 4: real Quotation manager with A4 preview, print / PDF and conversion. */
 V.quotation=()=>{dsEnsure();DS.tab='quote';const n=StudioStore.allQuotes().length;
- return`<div class="ds-screen"><div class="pagehead"><div><h1>Quotation</h1><p>Price estimates &amp; A4 quotes • ${n} saved</p></div><span class="acts"><button class="btn o sm" onclick="DS.quo=dsNewQuote();render()">${I('plus',15)} New</button><button class="btn o sm" onclick="go('taxinvoice')">${I('file',15)} Tax Invoice</button></span></div>${dsQuoteTab()}</div>`};
+ return`<div class="ds-screen ds-screen-docs"><div class="pagehead ds-pagehead"><div class="ds-pagehead-title"><h1>Quotation</h1><p>Price estimates &amp; A4 quotes • ${n} saved</p></div><div class="ds-pagehead-acts"><button class="btn o" onclick="DS.quo=dsNewQuote();render()">${I('plus',15)} New</button><button class="btn o" onclick="go('taxinvoice')">${I('file',15)} Tax Invoice</button></div></div>${dsQuoteTab()}</div>`};
 AFTER.quotation=()=>dsPreview();

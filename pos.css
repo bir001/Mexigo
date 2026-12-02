@@ -570,33 +570,47 @@ body.calcmode{padding-bottom:120px}
 
 /* STEP 3B: tax invoice form + scaled Tally preview */
 .ds-screen{padding-bottom:115px}
+.ds-screen-docs{padding-bottom:120px}
+.ds-pagehead{display:block}
+.ds-pagehead-title h1{margin:0}
+.ds-pagehead-title p{margin:2px 0 0}
+.ds-pagehead-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.ds-pagehead-acts .btn{width:100%;height:44px;min-height:44px;padding:0 14px;font-size:14px;white-space:nowrap}
+.ds-form .fg{gap:12px}
+.ds-form .lb{display:block;margin:0 0 6px;font-size:12px;font-weight:700;color:var(--mut)}
+.ds-form input:not([type=checkbox]),.ds-form select{width:100%;height:46px;min-height:46px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px}
+.ds-form textarea{width:100%;min-height:86px;margin:0;padding:12px 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px;line-height:1.45;resize:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.ds-form input[type=checkbox]{width:18px;height:18px;min-height:18px;margin:0;padding:0;border-radius:4px}
+.ds-actions{display:flex;flex-direction:column;gap:10px;margin-top:12px}
+.ds-actions .btn{width:100%;white-space:nowrap}
+.ds-actions .ds-save{height:50px;min-height:50px;font-size:15px}
+.ds-actions-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ds-actions-grid .btn,.ds-actions > .btn:not(.ds-save){height:46px;min-height:46px;padding:0 8px;font-size:14px}
+.ds-actions-grid .btn{gap:6px}
+@media(max-width:359px){.ds-pagehead-acts .btn{padding:0 10px;font-size:13.5px}.ds-actions-grid .btn{padding:0 6px;font-size:13px;gap:4px}}
 .ds-check label{display:flex;align-items:center;gap:8px;margin:0;font-size:12.5px;color:var(--ink)}
 .ds-check input{width:18px;height:18px;margin:0}
 .ds-bankline{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;margin:8px 0;border:1px solid var(--ln);border-radius:14px;background:var(--sf)}
 .ds-bankline b{display:block;font-size:12.5px;color:var(--ink)}
 .ds-bankline small{display:block;color:var(--mut);font-size:11.5px;margin-top:2px}
-.ds-inv-list{display:flex;flex-direction:column;gap:8px}
-.ds-inv-item{display:grid;grid-template-columns:minmax(150px,1.7fr) 92px 66px 88px 70px 70px 92px 76px;gap:6px;align-items:end;padding:8px;border:1px solid var(--ln);border-radius:12px;background:var(--sf)}
-.ds-inv-item label{display:block;margin:0 0 3px;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--mut)}
-.ds-inv-item input{margin:0;padding:9px 8px;border-radius:10px;font-size:12.5px;min-width:0}
-.ds-inv-amt b{display:flex;align-items:center;justify-content:flex-end;min-height:38px;font:700 12.5px Sora;color:var(--ink);white-space:nowrap}
-.ds-inv-btns{display:flex;gap:4px;justify-content:flex-end}
-.ds-inv-btns button{width:32px;height:38px;border-radius:10px;border:1px solid var(--ln);background:var(--bg);color:var(--mut);display:grid;place-items:center;padding:0}
+.ds-inv-list{display:flex;flex-direction:column;gap:10px}
+.ds-inv-item{display:block;padding:0;border:1px solid var(--ln);border-radius:14px;background:var(--sf);overflow:hidden}
+.ds-inv-top{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;background:var(--bg2);border-bottom:1px solid var(--ln)}
+.ds-inv-idx{font:700 12px Sora;color:var(--ink);letter-spacing:.02em}
+.ds-inv-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px}
+.ds-inv-cell{min-width:0}
+.ds-inv-name{grid-column:1/-1}
+.ds-inv-item label{display:block;margin:0 0 6px;font-size:12px;font-weight:700;color:var(--mut);text-transform:none;letter-spacing:0}
+.ds-inv-item input{width:100%;height:46px;min-height:46px;margin:0;padding:0 12px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px}
+.ds-inv-amt b{display:flex;align-items:center;justify-content:flex-end;height:46px;min-height:46px;padding:0 12px;border:1.5px solid var(--ln);border-radius:14px;background:var(--bg2);font:700 14px Sora;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds-inv-btns{display:flex;gap:6px;justify-content:flex-end;flex:none}
+.ds-inv-btns button{width:36px;height:36px;min-height:36px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--mut);display:grid;place-items:center;padding:0}
 .ds-inv-btns button.del{color:var(--bad)}
 .ds-a4-wrap{position:relative;overflow:hidden;padding:0;background:var(--sf);border:1px solid var(--ln);border-radius:12px;max-height:none}
 .ds-a4-frame{display:block;border:0;background:#fff;transform-origin:top left}
 .doc-reg-row.tap{cursor:pointer}
 .doc-reg-acts button.doc-reg-paid{width:auto;min-width:58px;padding:0 8px;font:700 10.5px Sora;letter-spacing:.02em;text-transform:uppercase;color:var(--bad)}
 .doc-reg-acts button.doc-reg-paid.on{color:var(--ok)}
-@media(max-width:767px){
- .ds-inv-item{grid-template-columns:1fr 1fr;gap:8px;padding:10px}
- .ds-inv-item .ds-inv-name{grid-column:1/-1}
- .ds-inv-amt{grid-column:1/-1}
- .ds-inv-amt b{justify-content:flex-start;min-height:0}
- .ds-inv-btns{grid-column:1/-1;justify-content:flex-end}
- .ds-inv-btns button{height:34px}
-}
-
 /* A4 print-only additions: white paper + black ink */
 .a4-tally-table th,.a4-tally-table td{font-size:2.25mm;padding:1.25mm 1mm}
 .a4-bank{border:1px solid #000;padding:2.5mm 3mm;margin-bottom:3mm;background:#fff;color:#000}

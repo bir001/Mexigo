@@ -7,6 +7,8 @@
 > Step 3C: Home Quick Access now opens Tax Invoice (`#taxinvoice`) and Quotation (`#quotation`) as separate routes; the generic A4 Templates tile was removed.
 >
 > Step 4: `#quotation` is now a real Quotation Manager — `Doc.quotationHTML` renders a Tally-style A4 quotation (shared A4 CSS with the invoice, Quote No./date/valid-till, party, items, totals, words, terms, bank/UPI QR, signature), the form reuses the invoice stacked item cards with a scaled iframe preview, quotes are saved additively in `mx_studio_v1` on a separate `QT-0001` series, and Convert to Tax Invoice opens a pre-filled unsaved invoice.
+>
+> Step 4-FIX: Tax Invoice and Quotation pages now use a stacked header (title/subtitle, then equal-width action buttons), 2-column item cards with header duplicate/delete buttons, 3-row textareas for addresses/terms/notes, 46px inputs/selects, grouped Save/Print/PDF actions, and 120px bottom padding. No data, logic, or A4 print layout changed.
 
 Repo: `github.com/bir001/Mexigo` · Static PWA (no build step) · Vanilla HTML/CSS/JS · Firebase 10.12.2 compat SDK.
 
