@@ -3,6 +3,8 @@
 > Status: **Phases 1–5 implemented. Phase 6 Part A (feature permissions & admin control) implemented. Polish Batch 2 (Tally A4 studio, challan/e-way, credit notes, party khata) implemented.** Local-first is mandatory: **LocalStorage / IndexedDB is the source of truth**, cloud is a sync layer on top. Firebase flag sync / rules changes remain for Phase 6 Part B.
 >
 > Step 3B: the `#a4templates` Tax Invoice tab now renders `Doc.invoiceHTML` in a scaled A4 iframe (794px, CSS transform) with a buyer-state/GST% form and a `mx_studio_v1` register (paid toggle, duplicate, delete). Print/PDF reuse the exact preview HTML in a hidden iframe.
+>
+> Step 3C: Home Quick Access now opens Tax Invoice (`#taxinvoice`) and Quotation (`#quotation`) as separate routes; the generic A4 Templates tile was removed and `#quotation` is a placeholder until Step 4.
 
 Repo: `github.com/bir001/Mexigo` · Static PWA (no build step) · Vanilla HTML/CSS/JS · Firebase 10.12.2 compat SDK.
 

@@ -552,5 +552,10 @@ V.creditnote=()=>{dsEnsure();const bills=DB.d.bills.filter(b=>!b.cancelled).slic
 
 function dsBillPick(id){const old=DS.cn||{},fresh=dsNewCredit(id);DS.cn=Object.assign(fresh,{no:old.no||fresh.no,date:old.date||fresh.date,reason:old.reason||fresh.reason,notes:old.notes||fresh.notes});render()}
 
-/* The old quotation route now opens the dedicated Quotation tab. */
-V.quotation=()=>{dsEnsure();DS.tab='quote';return V.a4templates()};
+/* STEP 3C: Home opens Tax Invoice and Quotation as separate routes. */
+V.taxinvoice=()=>{dsEnsure();DS.tab='invoice';const n=StudioStore.all().length;
+ return`<div class="ds-screen"><div class="pagehead"><div><h1>Tax Invoice</h1><p>Tally-style A4 tax invoice • ${n} saved</p></div><span class="acts"><button class="btn b sm" onclick="Doc.invoiceDemo()">${I('printer',15)} Demo invoice</button><button class="btn o sm" onclick="go('a4templates')">${I('file',15)} A4 Studio</button></span></div>${dsInvoiceTab()}</div>`};
+AFTER.taxinvoice=()=>dsPreview();
+
+/* Real quotation builder arrives in Step 4; this route is intentionally a placeholder. */
+V.quotation=()=>`<div class="ds-screen"><div class="pagehead"><div><h1>Quotation</h1><p>Price estimates &amp; A4 quotes</p></div></div><div class="panel card" style="text-align:center;padding:30px 18px"><span class="hd-ic" style="margin:0 auto">${I('file',24)}</span><h3 style="margin:12px 0 4px">Quotation coming in next update</h3><p class="muted" style="margin:0">The full quotation builder with print and PDF will be added in the next update.</p></div></div>`;

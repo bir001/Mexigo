@@ -52,7 +52,8 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('users','Customers',"go('customers')")}
   ${homeTile('truck','Suppliers',"go('suppliers')")}
   ${homeTile('chart','Reports',"go('reports')")}
-  ${homeTile('file','A4 Templates',"MexigoAccess.go('a4templates','allowA4Templates')")}
+  ${homeTile('file','Tax Invoice',"MexigoAccess.go('taxinvoice','allowA4Templates')")}
+  ${homeTile('list','Quotation',"MexigoAccess.go('quotation','allowA4Templates')")}
   ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
   ${homeTile('printer','Printers',"go('settings')")}
   ${homeTile('store','Stock',"go('stock')")}
