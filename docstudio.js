@@ -113,6 +113,151 @@ function dsCreditHtml(d){const s=DB.d.set||{},t=dsCreditTotals(d.items),items=(d
 
 function dsHtmlFor(kind,d){return kind==='inv'?dsInvHtml(d):kind==='quo'?dsQuoteHtml(d):kind==='chal'?dsChallanHtml(d):dsCreditHtml(d)}
 
+/* ---------- STEP 3A: standalone Tally-style A4 tax invoice renderer ----------
+   Doc.invoiceHTML(inv, shop, qrSvg) returns one complete A4 HTML document.
+   The UPI QR is generated asynchronously by Barcode.qrSvg() and passed in as
+   the optional qrSvg string, so this renderer itself stays synchronous. */
+const IN_STATE_NAMES={'01':'Jammu & Kashmir','02':'Himachal Pradesh','03':'Punjab','04':'Chandigarh','05':'Uttarakhand','06':'Haryana','07':'Delhi','08':'Rajasthan','09':'Uttar Pradesh','10':'Bihar','11':'Sikkim','12':'Arunachal Pradesh','13':'Nagaland','14':'Manipur','15':'Mizoram','16':'Tripura','17':'Meghalaya','18':'Assam','19':'West Bengal','20':'Jharkhand','21':'Odisha','22':'Chhattisgarh','23':'Madhya Pradesh','24':'Gujarat','26':'Dadra & Nagar Haveli and Daman & Diu','27':'Maharashtra','29':'Karnataka','30':'Goa','31':'Lakshadweep','32':'Kerala','33':'Tamil Nadu','34':'Puducherry','35':'Andaman & Nicobar Islands','36':'Telangana','37':'Andhra Pradesh','38':'Ladakh','97':'Other Territory'};
+
+function rupeesInWords(n){
+ const one=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],
+  ten=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'],
+  two=x=>x<20?one[x]:ten[Math.floor(x/10)]+(x%10?' '+one[x%10]:''),
+  three=x=>{const h=Math.floor(x/100),r=x%100;return(h?one[h]+' Hundred'+(r?' ':''):'')+(r?two(r):'')};
+ const val=Math.round((Math.abs(+n)||0)*100)/100,rs=Math.floor(val),ps=Math.round((val-rs)*100),out=[];
+ const cr=Math.floor(rs/1e7),lk=Math.floor((rs%1e7)/1e5),th=Math.floor((rs%1e5)/1e3),hd=rs%1e3;
+ if(cr)out.push(three(cr)+' Crore');if(lk)out.push(two(lk)+' Lakh');if(th)out.push(two(th)+' Thousand');if(hd)out.push(three(hd));
+ return 'INR '+(out.join(' ')||'Zero')+(ps?' and '+two(ps)+' Paise':'')+' Only';
+}
+
+const Doc={
+ rupeesInWords,
+ _n(v){const x=Math.round((+v||0)*100)/100;return x.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2})},
+ _amt(v){return '₹'+this._n(v)},
+ _date(v){try{return dsDateF(dsDateT(v))}catch(e){return String(v||'—')}},
+ _nl(v){return esc(v||'').replace(/\n/g,'<br>')},
+ _stateCode(v){
+  if(v===undefined||v===null)return'';
+  if(typeof v==='number')return String(v).padStart(2,'0');
+  const s=String(v).trim();if(!s)return'';
+  if(/^\d{1,2}$/.test(s))return s.padStart(2,'0');
+  const m=s.match(/(?:^|\D)(\d{2})(?:\D|$)/);if(m)return m[1];
+  const k=Object.keys(IN_STATE_NAMES).find(c=>IN_STATE_NAMES[c].toLowerCase()===s.toLowerCase());
+  return k||''
+ },
+ _gstState(g){const m=String(g||'').match(/^(\d{2})/);return m?m[1]:''},
+ _stateLabel(code,fallback){const name=IN_STATE_NAMES[code]||fallback||'';return code?(name?name+' ('+code+')':'State code '+code):(name||'—')},
+ _calc(inv,shop){
+  inv=inv||{};shop=shop||{};
+  const shopCode=this._stateCode(shop.stateCode||shop.state||shop.gstStateCode)||this._gstState(shop.gstin);
+  const posCode=this._stateCode(inv.pos||inv.placeOfSupply)||shopCode;
+  const inter=!!(posCode&&shopCode&&posCode!==shopCode);
+  const items=[],groups={},r2=x=>Math.round((+x||0)*100)/100;
+  (inv.items||[]).forEach(i=>{
+   const qty=+i.qty||0,rate=+i.rate||0;
+   if(!qty&&!rate&&!String(i.name||'').trim())return;
+   const discPct=Math.max(0,+((i.discPct!==undefined&&i.discPct!==null)?i.discPct:(i.disc||0)));
+   const gst=+((i.gst!==undefined&&i.gst!==null)?i.gst:((+i.cgst||0)+(+i.sgst||0)+(+i.igst||0)));
+   const gross=qty*rate,disc=gross*discPct/100,taxable=Math.max(0,gross-disc),tax=taxable*gst/100;
+   const it={name:i.name||'Item',hsn:i.hsn||'',unit:i.unit||'PCS',qty,rate,discPct,gst,taxable,tax,amount:r2(taxable+tax),
+    cgst:inter?0:r2(tax/2),sgst:inter?0:r2(tax/2),igst:inter?r2(tax):0};
+   items.push(it);
+   const key=(it.hsn||'—')+'|'+gst,g=groups[key]||(groups[key]={hsn:it.hsn||'—',gst,taxable:0,tax:0,cgst:0,sgst:0,igst:0});
+   g.taxable+=taxable;g.tax+=tax;g.cgst+=it.cgst;g.sgst+=it.sgst;g.igst+=it.igst;
+  });
+  const groupList=Object.values(groups),raw=r2(items.reduce((a,i)=>a+i.amount,0)),grand=Math.round(raw);
+  return{inter,shopCode,posCode,items,groupList,raw,grand,roundOff:r2(grand-raw),
+   qty:r2(items.reduce((a,i)=>a+i.qty,0)),taxable:r2(items.reduce((a,i)=>a+i.taxable,0)),
+   cgst:r2(items.reduce((a,i)=>a+i.cgst,0)),sgst:r2(items.reduce((a,i)=>a+i.sgst,0)),igst:r2(items.reduce((a,i)=>a+i.igst,0)),
+   taxTotal:r2(items.reduce((a,i)=>a+i.tax,0))}
+ },
+ invoiceHTML(inv,shop,qr){
+  inv=inv||{};shop=shop||{};const c=this._calc(inv,shop),s=shop;
+  const shopState=this._stateLabel(c.shopCode,s.state||''),posState=this._stateLabel(c.posCode||c.shopCode,s.state||'');
+  const pct=v=>String(Math.round((+v||0)*100)/100);
+  const meta=[['Invoice No.',inv.no||'—'],['Dated',this._date(inv.date)],['Delivery Note',inv.deliveryNote||'—'],['Mode/Terms of Payment',inv.pay||inv.mode||'—'],["Buyer's Order No.",inv.orderNo||'—'],['Dispatch through',inv.dispatch||'—'],['Destination',inv.destination||inv.pos||'—']];
+  const rows=c.items.map((i,k)=>`<tr><td class="c">${k+1}</td><td><b>${esc(i.name)}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${this._n(i.qty)}</td><td class="r">${this._n(i.rate)}</td><td class="c">${esc(i.unit)}</td><td class="r">${i.discPct?pct(i.discPct)+'%':'—'}</td><td class="r">${this._n(i.amount)}</td></tr>`).join('')||`<tr><td colspan="8" class="c">No items</td></tr>`;
+  const taxRows=c.groupList.filter(g=>+g.gst>0).map(g=>c.inter
+   ?`<tr class="taxrow"><td colspan="7" class="r">IGST @ ${pct(g.gst)}%</td><td class="r">${this._n(g.igst)}</td></tr>`
+   :`<tr class="taxrow"><td colspan="7" class="r">CGST @ ${pct(g.gst/2)}%</td><td class="r">${this._n(g.cgst)}</td></tr><tr class="taxrow"><td colspan="7" class="r">SGST @ ${pct(g.gst/2)}%</td><td class="r">${this._n(g.sgst)}</td></tr>`).join('');
+  const hsnHead=c.inter?'<th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">IGST Rate</th><th class="r">IGST Amount</th><th class="r">Total Tax</th>':'<th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">CGST Rate</th><th class="r">CGST Amount</th><th class="r">SGST Rate</th><th class="r">SGST Amount</th><th class="r">Total Tax</th>';
+  const hsnRows=c.groupList.map(g=>c.inter
+   ?`<tr><td class="c">${esc(g.hsn)}</td><td class="r">${this._n(g.taxable)}</td><td class="r">${pct(g.gst)}%</td><td class="r">${this._n(g.igst)}</td><td class="r">${this._n(g.tax)}</td></tr>`
+   :`<tr><td class="c">${esc(g.hsn)}</td><td class="r">${this._n(g.taxable)}</td><td class="r">${pct(g.gst/2)}%</td><td class="r">${this._n(g.cgst)}</td><td class="r">${pct(g.gst/2)}%</td><td class="r">${this._n(g.sgst)}</td><td class="r">${this._n(g.tax)}</td></tr>`).join('')||`<tr><td colspan="7" class="c">—</td></tr>`;
+  const hsnTotal=c.inter
+   ?`<tr class="totalrow"><td>Total</td><td class="r">${this._n(c.taxable)}</td><td></td><td class="r">${this._n(c.igst)}</td><td class="r">${this._n(c.taxTotal)}</td></tr>`
+   :`<tr class="totalrow"><td>Total</td><td class="r">${this._n(c.taxable)}</td><td></td><td class="r">${this._n(c.cgst)}</td><td></td><td class="r">${this._n(c.sgst)}</td><td class="r">${this._n(c.taxTotal)}</td></tr>`;
+  const upiId=inv.upiId||s.upiId||'';
+  const upiBlock=upiId?`<div class="upiwrap"><div class="cap">UPI QR</div>${qr?`<div class="qrsvg">${qr}</div>`:''}<div class="upiid">${esc(upiId)}${c.grand?' • '+this._amt(c.grand):''}</div></div>`:'';
+  const bank=[['Bank',inv.bankName||s.bankName||'—'],['A/c No.',inv.bankAcc||s.bankAcc||'—'],['IFSC',inv.bankIfsc||s.bankIfsc||'—'],['Branch',inv.bankBranch||s.bankBranch||'—']];
+  const decl=s.declaration||'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
+  const terms=inv.terms||s.terms||'Goods once sold will not be taken back. Subject to local jurisdiction.';
+  return`<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${esc(inv.no?'Tax Invoice '+inv.no:'Tax Invoice')}</title><style>
+@page{size:A4;margin:8mm}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff;color:#000}
+body{font:11px Arial,Helvetica,sans-serif;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{width:194mm;margin:0 auto}
+table{width:100%;border-collapse:collapse}
+th,td{border:1px solid #000;padding:3px 4px;vertical-align:top;font-size:11px}
+thead{display:table-header-group}
+tr{page-break-inside:avoid}
+.box{border:1px solid #000;margin-top:-1px}
+.box:first-child{margin-top:0}
+.two{display:flex;align-items:stretch}
+.two>.cell{width:50%}
+.two>.cell+.cell{border-left:1px solid #000}
+.cell{padding:4px 6px}
+.title{position:relative;text-align:center;padding:6px 4px}
+.title h1{margin:0;font-size:17px;letter-spacing:.12em}
+.title .orig{position:absolute;right:5px;top:5px;font-size:9px;font-weight:700}
+.shopname{font-size:14px;font-weight:700;margin-bottom:2px}
+.meta td{padding:2px 4px}.meta .mk{width:44%;font-weight:600}
+.subbox{padding:3px 0}.subbox+.subbox{border-top:1px solid #000;margin-top:3px;padding-top:4px}
+.cap{font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:2px}
+.r{text-align:right}.c{text-align:center}
+.items th{font-size:10px;text-transform:uppercase}
+.taxrow td{font-size:10.5px}
+.totalrow td{font-weight:700}
+.words{padding:4px 6px}
+.words span{display:block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:1px}
+.words b{font-size:11px}
+.hsn .totalrow td{font-weight:700}
+.taxwords{border:1px solid #000;border-top:0;padding:4px 6px}
+.upiwrap{margin-top:4px}
+.qrsvg{width:26mm;height:26mm;padding:1mm;border:1px solid #000;background:#fff}
+.qrsvg svg{display:block;width:100%;height:100%}
+.upiid{font-size:9.5px;margin-top:1px}
+.sign .signspace{height:24mm}
+.sign .for{text-align:right;font-weight:700}
+.sign .sig{text-align:right;margin-top:2mm}
+.last{text-align:center;font-size:10px;margin-top:4px;padding:2px 0}
+</style></head><body><div class="page">
+<div class="box title"><h1>TAX INVOICE</h1><div class="orig">(ORIGINAL FOR RECIPIENT)</div></div>
+<div class="box two"><div class="cell"><div class="shopname">${esc(s.name||'My Shop')}</div><div>${this._nl(s.addr)}</div><div>GSTIN: <b>${esc(s.gstin||'—')}</b></div><div>State: ${esc(shopState)}</div><div>${s.phone?'Phone: '+esc(s.phone):''}${s.phone&&s.email?' · ':''}${s.email?'Email: '+esc(s.email):''}</div></div><div class="cell"><table class="meta">${meta.map(([k,v])=>`<tr><td class="mk">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div></div>
+<div class="box two"><div class="cell"><div class="subbox"><div class="cap">Consignee (Ship to)</div><b>${esc(inv.consignee||inv.party||'—')}</b><div>${this._nl(inv.shipAddr||inv.addr)}</div><div>GSTIN: ${esc(inv.consigneeGstin||inv.gstin||'—')}</div><div>State: ${esc(inv.shipState?this._stateLabel(this._stateCode(inv.shipState),s.state||''):posState)}</div></div><div class="subbox"><div class="cap">Buyer (Bill to)</div><b>${esc(inv.party||'—')}</b><div>${this._nl(inv.addr)}</div><div>GSTIN: ${esc(inv.gstin||'—')}</div><div>State: ${esc(posState)}</div></div><div class="cap" style="margin-top:4px">Place of Supply</div><div>${esc(posState)}</div></div><div class="cell"><div class="cap">Terms of Delivery</div><div>${this._nl(inv.deliveryTerms||s.deliveryTerms||'As per agreed terms.')}</div></div></div>
+<table class="items"><thead><tr><th class="c">Sl</th><th>Description of Goods</th><th>HSN/SAC</th><th class="r">Quantity</th><th class="r">Rate</th><th class="c">per</th><th class="r">Disc %</th><th class="r">Amount</th></tr></thead><tbody>${rows}${taxRows}<tr class="taxrow"><td colspan="7" class="r">Round Off</td><td class="r">${this._n(c.roundOff)}</td></tr><tr class="totalrow"><td colspan="3" class="r">Total</td><td class="r">${this._n(c.qty)}</td><td colspan="3"></td><td class="r">${this._n(c.grand)}</td></tr></tbody></table>
+<div class="box words"><span>Amount Chargeable (in words)</span><b>${esc(rupeesInWords(c.grand))}</b></div>
+<div class="box hsn"><div class="cell"><div class="cap">HSN / SAC Tax Summary</div><table><thead><tr>${hsnHead}</tr></thead><tbody>${hsnRows}${hsnTotal}</tbody></table></div><div class="taxwords"><span>Tax Amount (in words)</span><b>${esc(rupeesInWords(c.taxTotal))}</b></div></div>
+<div class="box two"><div class="cell"><div class="cap">Company's Bank Details</div>${bank.map(([k,v])=>`<div>${esc(k)}: <b>${esc(v)}</b></div>`).join('')}${upiBlock}<div class="cap" style="margin-top:5px">Declaration</div><div>${this._nl(decl)}</div><div class="cap" style="margin-top:5px">Terms &amp; Conditions</div><div>${this._nl(terms)}</div></div><div class="cell sign"><div class="for">for ${esc(s.name||'My Shop')}</div><div class="signspace"></div><div class="sig">Authorised Signatory</div></div></div>
+<div class="last">This is a Computer Generated Invoice</div>
+</div></body></html>`;
+ },
+ async invoiceDemo(){
+  const s=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{};
+  const shop={name:s.name||'Shree Ganesh Traders',addr:s.addr||'12, Ring Road, Ahmedabad, Gujarat 380001',gstin:s.gstin||'24ABCDE1234F1Z5',stateCode:s.stateCode||this._stateCode(s.gstin)||'24',state:s.state||'Gujarat',phone:s.phone||'+91 98765 43210',email:s.email||'accounts@shreeganesh.example',bankName:s.bankName||'State Bank of India',bankAcc:s.bankAcc||'32123456789',bankIfsc:s.bankIfsc||'SBIN0001234',bankBranch:s.bankBranch||'Ring Road, Ahmedabad',upiId:s.upiId||'shreeganesh@upi',terms:s.terms||'Goods once sold will not be taken back. Subject to Ahmedabad jurisdiction.',declaration:'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.'};
+  const inv={no:'INV-0001',date:dsDateISO(),party:'Ramesh Patel',addr:'45, Ashram Road, Ahmedabad, Gujarat 380009',gstin:'24AAAPR1234B1Z2',pos:'24',pay:'Credit',terms:'Payment due within 15 days.',items:[{name:'Basmati Rice 5kg',hsn:'1006',qty:2,rate:500,unit:'PCS',gst:5},{name:'Sunflower Oil 1L',hsn:'1512',qty:3,rate:180,unit:'PCS',gst:12},{name:'Detergent Powder 1kg',hsn:'3402',qty:4,rate:120,unit:'PCS',gst:18}]};
+  const w=window.open('','_blank');
+  if(!w)return toast('Allow pop-ups to open the demo invoice');
+  w.document.write('<p style="font:14px Arial;padding:20px">Preparing demo invoice…</p>');
+  let qr='';
+  try{if(shop.upiId&&typeof Barcode!=='undefined'&&Barcode.qrSvg){const t=this._calc(inv,shop).grand;const uri='upi://pay?pa='+encodeURIComponent(shop.upiId)+'&pn='+encodeURIComponent(shop.name)+'&am='+(+t||0).toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Invoice '+inv.no);qr=await Barcode.qrSvg(uri)}}catch(e){}
+  const html=this.invoiceHTML(inv,shop,qr);
+  w.document.open();w.document.write(html);w.document.close();w.focus();
+  setTimeout(()=>{try{w.print()}catch(e){}},500)
+ }
+};
+
 /* ---------- builder refresh ---------- */
 function dsTotalsBox(kind){const d=dsState(kind);if(!d)return'';
  if(kind==='inv'){const t=dsTotals(d.items);return`<span>Taxable <b>${inr(t.taxable)}</b></span><span>CGST <b>${inr(t.cgst)}</b></span><span>SGST <b>${inr(t.sgst)}</b></span>${t.igst?`<span>IGST <b>${inr(t.igst)}</b></span>`:''}<span class="tt">Total <b>${inr(t.total)}</b></span>`}
@@ -266,7 +411,7 @@ async function dsPrint(kind,id){let d=id?DocStore.get(kind,id):dsState(kind);if(
 
 /* ---------- page routes ---------- */
 V.a4templates=()=>{dsEnsure();const invN=(DocStore.load().invoices||[]).length,quoN=(DocStore.load().quotes||[]).length;
- return`<div class="pagehead"><div><h1>A4 Document Studio</h1><p>Tally-style tax invoices, quotations &amp; history registers</p></div><button class="btn o sm" onclick="go('settings')">${I('sliders',15)} Settings</button></div>
+ return`<div class="pagehead"><div><h1>A4 Document Studio</h1><p>Tally-style tax invoices, quotations &amp; history registers</p></div><span class="acts"><button class="btn b sm" onclick="Doc.invoiceDemo()">${I('printer',15)} Demo invoice</button><button class="btn o sm" onclick="go('settings')">${I('sliders',15)} Settings</button></span></div>
  <div class="seg dstabs"><button class="${DS.tab==='invoice'?'on':''}" onclick="DS.tab='invoice';render()">Tax Invoices <small>Tally style • ${invN}</small></button><button class="${DS.tab==='quote'?'on':''}" onclick="DS.tab='quote';render()">Quotations / Estimates <small>${quoN} saved</small></button></div>
  ${DS.tab==='invoice'?dsInvoiceTab():dsQuoteTab()}`};
 
