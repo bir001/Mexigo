@@ -11,6 +11,8 @@
 > Step 4-FIX: Tax Invoice and Quotation pages now use a stacked header (title/subtitle, then equal-width action buttons), 2-column item cards with header duplicate/delete buttons, 3-row textareas for addresses/terms/notes, 46px inputs/selects, grouped Save/Print/PDF actions, and 120px bottom padding. No data, logic, or A4 print layout changed.
 >
 > Home polish: CREATE and QUICK ACCESS now sit inside single rounded cards (one per section) with a 4-column borderless tile grid, centered 2-line labels, equal tile heights, and a 760px centered card width. Home gets 120px bottom padding; the overview card and chart are unchanged.
+>
+> Bills history: the bottom-nav Bills item now opens `#bills`, a 900px history screen with Sales / Purchases / Quotations / More tabs, a search + period + Total/Pending card, status chips, saved rows that reopen the existing bill/quote/purchase view, a context-aware floating create button, and a More card of existing tool shortcuts. It reads the existing `DB.d.bills`, `DB.d.buys` and `mx_studio_v1` quotes; the POS `#billing` route and the centre New Bill FAB are unchanged. The duplicate Quotation tile was removed from Home Quick Access.
 
 Repo: `github.com/bir001/Mexigo` · Static PWA (no build step) · Vanilla HTML/CSS/JS · Firebase 10.12.2 compat SDK.
 

@@ -53,7 +53,6 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('truck','Suppliers',"go('suppliers')")}
   ${homeTile('chart','Reports',"go('reports')")}
   ${homeTile('file','Tax Invoice',"MexigoAccess.go('taxinvoice','allowA4Templates')")}
-  ${homeTile('list','Quotation',"MexigoAccess.go('quotation','allowA4Templates')")}
   ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
   ${homeTile('printer','Printers',"go('settings')")}
   ${homeTile('store','Stock',"go('stock')")}
@@ -64,17 +63,91 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   <div class="hd-axis"><span>${inr(0)}</span><span>${inr(max)}</span></div>
  </div>
  ${low.length?`<div class="hd-alert" onclick="go('stock')"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`:''}</div>`};
-let BR='today',BF='',BT='',BS='all';
 const retAmt=b=>DB.d.rets.filter(x=>x.billId===b.id).reduce((s,x)=>s+x.amt,0);
-V.bills=()=>{const D=DB.d,t0=sod(Date.now()),M={all:[0,1e15],today:[t0,1e15],week:[t0-6*864e5,1e15],month:[t0-29*864e5,1e15],custom:[BF?sod(BF):0,BT?sod(BT)+864e5-1:1e15]},sp=M[BR],ret=b=>!b.cancelled&&retAmt(b)>0;
- const all=D.bills.filter(b=>inSpan(b.t,sp)),l=all.filter(b=>BS==='all'||(BS==='cancelled'&&b.cancelled)||(BS==='returned'&&ret(b))||(BS==='paid'&&!b.cancelled&&!ret(b)));
- const ok=all.filter(b=>!b.cancelled),net=ok.reduce((s,b)=>s+b.total-retAmt(b),0),can=all.filter(b=>b.cancelled),rt=ok.reduce((s,b)=>s+retAmt(b),0);
- return `<div class="pagehead"><div><h1>All Bills</h1><p>${l.length} of ${all.length} bills</p></div></div>
- <div class="seg">${[['today','Today'],['week','7 Days'],['month','30 Days'],['all','All'],['custom','Custom']].map(r=>`<button class="${BR===r[0]?'on':''}" onclick="BR='${r[0]}';render()">${r[1]}</button>`).join('')}</div>
- ${BR==='custom'?`<div class="fg"><div><label class="lb">From</label><input type="date" value="${BF}" onchange="BF=this.value;render()"></div><div><label class="lb">To</label><input type="date" value="${BT}" onchange="BT=this.value;render()"></div></div>`:''}
- <div class="bsum"><div><small>Net sales</small><b>${inr(net)}</b></div><div><small>Cancelled (${can.length})</small><b class="danger">${inr(can.reduce((s,b)=>s+b.total,0))}</b></div><div><small>Returned</small><b>${inr(rt)}</b></div></div>
- <div class="chips">${[['all','All'],['paid','Paid'],['cancelled','Cancelled'],['returned','Returned']].map(x=>`<button class="${BS===x[0]?'on':''}" onclick="BS='${x[0]}';render()">${x[1]}</button>`).join('')}</div>
- <div class="list">${l.map(b=>{const ra=retAmt(b);return `<div class="card li" onclick="billView('${b.id}')"><div class="fl"><h4>#${b.no} ${b.cust?'• '+esc(b.cust):b.note?'• '+esc(b.note):''}</h4><small class="muted">${fmtD(b.t)} • ${b.pay}</small></div><div style="text-align:right"><b style="${b.cancelled?'text-decoration:line-through;color:var(--bad)':''}">${inr(b.total)}</b><br>${b.cancelled?'<span class="tg c">CANCELLED</span>':ra>0?`<span class="tg r">RETURNED ${inr(ra)}</span>`:'<span class="tg k">PAID</span>'}</div></div>`}).join('')||'<div class="emptybox">No bills for this filter</div>'}</div>`};
+/* ---- Bills history: Sales / Purchases / Quotations / More ---- */
+let BLT='sales',BLP='all',BLQ='',BLF='all';
+const BL_TABS=[['sales','Sales'],['purchases','Purchases'],['quotations','Quotations'],['more','More']];
+const BL_FILTERS={
+ sales:[['all','All'],['paid','Paid'],['pending','Pending'],['cancelled','Cancelled'],['drafts','Drafts']],
+ purchases:[['all','All'],['paid','Paid'],['pending','Pending']],
+ quotations:[['all','All'],['open','Open'],['closed','Closed'],['cancelled','Cancelled'],['drafts','Drafts']]
+};
+function blSpan(){const d=new Date();d.setHours(0,0,0,0);if(BLP==='all')return[0,1e15];
+ if(BLP==='month')return[new Date(d.getFullYear(),d.getMonth(),1).getTime(),1e15];
+ if(BLP==='year')return[new Date(d.getFullYear(),0,1).getTime(),1e15];
+ return[d.getTime(),1e15]}
+function blTime(x){return +x.t||+x.updated||(typeof dsDateT==='function'?dsDateT(x.date):0)||0}
+function blIn(t){const s=blSpan();t=+t||0;return t>=s[0]&&t<=s[1]}
+const blMatch=(q,...vals)=>!q||vals.some(v=>String(v||'').toLowerCase().includes(q));
+function blQuoteAmt(q){try{if(typeof dsInvTotals==='function')return dsInvTotals(q).grand}catch(e){}return +q.total||0}
+function blQuoteState(q){const st=String(q.status||'draft').toLowerCase();if(st==='accepted')return'closed';if(st==='expired')return'cancelled';if(st==='sent')return'open';return'draft'}
+function blPurchasePaid(p){return !p.supId}
+function blSalesMatch(b){if(BLF==='all')return true;if(BLF==='cancelled')return !!b.cancelled;
+ if(BLF==='pending')return !b.cancelled&&b.pay==='Credit';if(BLF==='paid')return !b.cancelled&&b.pay!=='Credit';return false}
+function blPurchaseMatch(p){if(BLF==='all')return true;if(BLF==='paid')return blPurchasePaid(p);if(BLF==='pending')return !blPurchasePaid(p);return false}
+function blQuoteMatch(q){if(BLF==='all')return true;const st=blQuoteState(q);return BLF==='drafts'?st==='draft':st===BLF}
+function blData(){const q=BLQ.trim().toLowerCase(),D=DB.d;let base=[],total=0,pending=0;
+ if(BLT==='sales'){
+  base=D.bills.filter(b=>blIn(b.t)&&blMatch(q,b.cust,b.no,b.note)).sort((a,b)=>b.t-a.t);
+  total=base.filter(b=>!b.cancelled).reduce((s,b)=>s+b.total-retAmt(b),0);
+  pending=base.filter(b=>!b.cancelled&&b.pay==='Credit').reduce((s,b)=>s+b.total-retAmt(b),0);
+ }else if(BLT==='purchases'){
+  base=D.buys.filter(p=>blIn(p.t)&&blMatch(q,p.sup,p.name,p.note,p.id)).sort((a,b)=>b.t-a.t);
+  total=base.reduce((s,p)=>s+(+p.qty||0)*(+p.cost||0),0);
+  pending=base.filter(p=>!blPurchasePaid(p)).reduce((s,p)=>s+(+p.qty||0)*(+p.cost||0),0);
+ }else if(BLT==='quotations'){
+  base=(typeof StudioStore!=='undefined'?StudioStore.allQuotes():[]).filter(x=>blIn(blTime(x))&&blMatch(q,x.party,x.no,x.phone)).sort((a,b)=>blTime(b)-blTime(a));
+  total=base.reduce((s,x)=>s+blQuoteAmt(x),0);
+  pending=base.filter(x=>['open','draft'].includes(blQuoteState(x))).reduce((s,x)=>s+blQuoteAmt(x),0);
+ }
+ return {base,total,pending}}
+function blSumHTML(d){return `<div><small>Total Amount</small><b>${inr(d.total)}</b></div><div><small>Pending</small><b>${inr(d.pending)}</b></div>`}
+function blSalesRow(b){const ra=retAmt(b),cancelled=!!b.cancelled,pending=!cancelled&&b.pay==='Credit';
+ const badge=cancelled?'<span class="bl-badge bad">Cancelled</span>':pending?'<span class="bl-badge low">Pending</span>':'<span class="bl-badge ok">Paid</span>';
+ return `<div class="bl-row" onclick="billView('${b.id}')"><div class="fl"><h4>${esc(b.cust||b.note||'Walk-in Customer')}</h4><small>#${esc(b.no)} • ${fmtD(b.t)}${b.pay?' • '+esc(b.pay):''}</small></div><div class="bl-amt"><b>${inr(b.total-ra)}</b>${badge}</div></div>`}
+function blPurchaseRow(p){const paid=blPurchasePaid(p),amt=(+p.qty||0)*(+p.cost||0),pno=p.note||('PUR-'+String(p.id||'').slice(-6).toUpperCase());
+ return `<div class="bl-row" onclick="blPurchaseView('${p.id}')"><div class="fl"><h4>${esc(p.sup||'Cash Supplier')}</h4><small>${esc(pno)} • ${fmtD(p.t)} • ${esc(p.name)} × ${p.qty}</small></div><div class="bl-amt"><b>${inr(amt)}</b><span class="bl-badge ${paid?'ok':'low'}">${paid?'Paid':'Pending'}</span></div></div>`}
+function blQuoteRow(q){const st=blQuoteState(q),meta={open:['Open','info'],closed:['Closed','ok'],cancelled:['Cancelled','bad'],draft:['Draft','mut']}[st];
+ return `<div class="bl-row" onclick="dsOpen('quo','${q.id}')"><div class="fl"><h4>${esc(q.party||'Walk-in Customer')}</h4><small>${esc(q.no||'—')} • ${fmtD(blTime(q)||Date.now())}</small></div><div class="bl-amt"><b>${inr(blQuoteAmt(q))}</b><span class="bl-badge ${meta[1]}">${meta[0]}</span></div></div>`}
+function blEmpty(d){const has=d&&d.base&&d.base.length>0,cfg={
+ sales:['No bills yet','Save your first bill and it will appear here.','newBillGo()','Create Bill'],
+ purchases:['No purchases yet','Add a purchase from Inventory to see it here.','buyForm()','Add Purchase'],
+ quotations:['No quotations yet','Create a quotation and it will appear here.',"MexigoAccess.go('quotation','allowA4Templates')",'Create Quotation']}[BLT]||['Nothing here yet','Try another filter.','render()','Refresh'];
+ const title=has?'Nothing for this filter':cfg[0],msg=has?'Try another status or period.':cfg[1],act=has?"BLF='all';render()":cfg[2],label=has?'Show All':cfg[3];
+ return `<div class="bl-empty"><div class="bl-empty-ic">${I(BLT==='sales'?'receipt':BLT==='purchases'?'truck':'file',26)}</div><b>${title}</b><p>${msg}</p><button class="btn b" onclick="${act}">${label}</button></div>`}
+function blListHTML(d){let rows=[];
+ if(BLT==='sales')rows=d.base.filter(blSalesMatch).map(blSalesRow);
+ else if(BLT==='purchases')rows=d.base.filter(blPurchaseMatch).map(blPurchaseRow);
+ else if(BLT==='quotations')rows=d.base.filter(blQuoteMatch).map(blQuoteRow);
+ return rows.length?rows.join(''):blEmpty(d)}
+function blRefresh(){const d=blData(),s=$('#blSum'),l=$('#blList');if(s)s.innerHTML=blSumHTML(d);if(l)l.innerHTML=blListHTML(d)}
+function blTabs(){return `<div class="bl-tabs">${BL_TABS.map(t=>`<button class="${BLT===t[0]?'on':''}" onclick="BLT='${t[0]}';BLF='all';render()">${t[1]}</button>`).join('')}</div>`}
+function blFab(){if(BLT==='more')return '';
+ const act=BLT==='sales'?'newBillGo()':BLT==='purchases'?'buyForm()':"MexigoAccess.go('quotation','allowA4Templates')";
+ const lab=BLT==='sales'?'New Bill':BLT==='purchases'?'New Purchase':'New Quotation';
+ return `<button class="bl-fab" onclick="${act}" aria-label="${lab}">${I('plus',28)}</button>`}
+function blPurchaseView(id){const p=DB.d.buys.find(x=>x.id===id);if(!p)return toast('Purchase not found');const amt=(+p.qty||0)*(+p.cost||0),pno=p.note||('PUR-'+String(p.id||'').slice(-6).toUpperCase());
+ openSheet(`<h3>Purchase • ${esc(p.name)}</h3><p class="mut">${esc(pno)} • ${esc(p.sup||'Cash Supplier')} • ${fmtD(p.t)}</p>
+ <div class="ln"><span>Quantity</span><b>${p.qty}</b></div><div class="ln"><span>Cost / unit</span><b>${inr(p.cost)}</b></div><div class="ln tt"><span>Total</span><b>${inr(amt)}</b></div>
+ ${p.note?`<p class="lb" style="margin-top:12px">Note</p><p>${esc(p.note)}</p>`:''}
+ <div class="acts"><button class="btn o" onclick="Print.a4('purchase','${p.id}')">A4 Purchase Bill</button><button class="btn o" onclick="closeAll()">Close</button></div>`)}
+function blMore(){const tile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span class="hd-ic">${I(ic,21)}</span><span>${label}</span></button>`;
+ return `<div class="bl-card bl-more">
+  <div class="bl-more-sec">Sales &amp; Orders</div><div class="hd-grid">${tile('undo','Credit Notes',"go('creditnote')")}</div>
+  <div class="bl-more-sec">Purchases</div><div class="hd-grid">${tile('truck','Purchase','buyForm()')}</div>
+  <div class="bl-more-sec">Compliance</div><div class="hd-grid">${tile('list','Challan',"go('challan')")}</div>
+  <div class="bl-more-sec">Finance &amp; Tools</div><div class="hd-grid">${tile('store','Stock',"go('stock')")}</div>
+ </div>`}
+V.bills=()=>{const d=blData();
+ return `<div class="bl-wrap">${blTabs()}
+ ${BLT==='more'?blMore():`<div class="bl-card">
+  <div class="bl-filters"><div class="bl-search">${I('search',18)}<input id="blSearch" value="${esc(BLQ)}" placeholder="Search party / bill no." oninput="BLQ=this.value;blRefresh()"></div>
+  <div class="bl-period"><select onchange="BLP=this.value;blRefresh()">${[['today','Today'],['month','This Month'],['year','This Year'],['all','All']].map(p=>`<option value="${p[0]}" ${BLP===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select></div></div>
+  <div class="bl-sum" id="blSum">${blSumHTML(d)}</div>
+ </div>
+ <div class="bl-chips">${BL_FILTERS[BLT].map(f=>`<button class="${BLF===f[0]?'on':''}" onclick="BLF='${f[0]}';render()">${f[1]}</button>`).join('')}</div>
+ <div class="bl-list" id="blList">${blListHTML(d)}</div>`}
+ ${blFab()}</div>`};
 function billView(id){const b=DB.d.bills.find(x=>x.id===id);openSheet(`<h3>Bill #${b.no}</h3><p class="mut">${b.cust?esc(b.cust)+(b.phone?' • '+esc(b.phone):'')+' • ':''}${b.disc?'Discount '+inr(b.disc):''}</p>${b.items.map(i=>`<div class="ln"><span>${esc(i.name)} × ${i.qty}${i.rq?' (ret '+i.rq+')':''}</span><b>${inr(i.qty*i.price)}</b></div>`).join('')}<div class="ln tt"><span>Total (${b.pay})</span><b>${inr(b.total)}</b></div>
  <p class="lb" style="margin-top:12px">Print in format</p><div class="acts" style="margin-top:0">${Object.keys(FMT).filter(f=>f!=='custom').map(f=>`<button class="btn sm ${DB.d.set.paper===f?'b':'o'}" onclick="Print.as('${f}','${id}')">${FMT[f]}</button>`).join('')}</div><div class="acts"><button class="btn o" onclick="Print.a4('invoice','${id}')">A4 Invoice</button><button class="btn o" onclick="Print.a4('quotation','${id}')">A4 Quote</button></div><div class="acts">${b.cancelled?'':`<button class="btn o" onclick="retForm('${id}')">Return</button>`}${b.cancelled?'':`<button class="btn o danger" onclick="billCancel('${id}')">Cancel</button>`}</div>`)}
 function billCancel(id){Dlg.confirm('Cancel this bill? Stock will be restored.',()=>billCancelDo(id),{yes:'Cancel bill',danger:1})}
