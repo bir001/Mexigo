@@ -1,5 +1,5 @@
 /* Mexigo POS components (Nanu Cart theme) */
-body{padding-bottom:130px}main{max-width:980px;padding-bottom:26px}
+body{padding-bottom:0}main{max-width:980px;padding-bottom:26px}
 .logo-mark{width:35px;height:35px;border-radius:12px;background:var(--grad);color:#fff;display:grid;place-items:center;font:800 17px Sora}.logo span{color:var(--b)}
 .pagehead{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:18px 0 14px}.pagehead h1{font-size:clamp(22px,5vw,28px)}.pagehead p{font-size:13px;color:var(--mut)}
 .stats{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}.stat{padding:16px;border-radius:21px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh)}.stat small{color:var(--mut);font-size:12px}.stat strong{display:block;font:700 21px Sora;margin:6px 0 0}
@@ -35,7 +35,7 @@ body{padding-bottom:130px}main{max-width:980px;padding-bottom:26px}
 /* ---- v3: themes, POS tiles, sticky checkout, nav, install, splash ---- */
 [data-theme=emerald]{--bg:#EAF8F0;--bg2:#D6F1E2;--sf2:#F2FBF6;--ink:#06281A;--mut:#4A7A62;--ln:#C8E8D6;--b:#12A150;--b2:#0A6B36;--foot:#04271A;--hero:linear-gradient(135deg,#04331E 0%,#0A7A3F 58%,#2FCB7A 100%);--sh:0 10px 30px rgba(4,90,50,.12)}
 [data-theme=rose]{--bg:#FFEFF5;--bg2:#FFDDE9;--sf2:#FFF6F9;--ink:#3A0A1E;--mut:#92506A;--ln:#F7D2E0;--b:#E11D69;--b2:#A3124B;--foot:#35091B;--hero:linear-gradient(135deg,#430A21 0%,#B3134F 58%,#FF5C94 100%);--sh:0 10px 30px rgba(160,20,80,.12)}
-body.posmode{padding-bottom:168px}body.posmode #toast{bottom:190px}
+body.posmode{padding-bottom:0}body.posmode #toast{bottom:190px}
 .i{display:block;flex:none}.ib .i{margin:auto}
 nav a.fab span.lab{display:block;position:absolute;top:calc(100% + 3px);left:50%;transform:translateX(-50%);font-size:10.5px;font-weight:700;color:var(--b);white-space:nowrap}
 nav{margin-bottom:8px}nav a.fab{margin-bottom:12px}
@@ -49,7 +49,7 @@ nav{margin-bottom:8px}nav a.fab{margin-bottom:12px}
 .ps{display:flex;justify-content:space-between;align-items:center;gap:4px;min-height:26px}.stk{font-size:11px;font-weight:600;color:var(--mut)}.stk.low{color:#c27a00}
 .qb{display:inline-flex;align-items:center;gap:3px;background:var(--grad);color:#fff;border-radius:99px;padding:5px 10px;font:700 12px Sora}
 .chk{position:fixed;left:0;right:0;bottom:0;z-index:45;display:none;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--ln);box-shadow:0 -10px 30px rgba(16,42,120,.12)}
-body.posmode .chk{display:block}.chk-in{max-width:980px;margin:0 auto}
+body.posmode .chk{display:block;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--ln);border-bottom:0}.chk-in{max-width:980px;margin:0 auto}
 .pays{display:flex;gap:6px;margin-bottom:8px}.pays button{flex:1;padding:9px 4px;border-radius:12px;border:1.5px solid var(--ln);background:var(--sf);font-weight:700;font-size:12.5px;color:var(--ink)}.pays button.on{background:var(--grad);color:#fff;border-color:transparent}
 .pays .fmt{flex:1.5;display:flex;align-items:center;justify-content:center;gap:5px;color:var(--b);border-style:dashed}
 .chk-row{display:flex;gap:8px;align-items:stretch}.chk-row .btn{padding:0 16px;min-height:52px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:16px}
@@ -174,7 +174,7 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 /* ---- v10: balanced spacing, header printer status, editor ---- */
 header{padding:10px 14px;gap:10px}header .hr{display:flex;align-items:center;gap:8px}header .logo{flex:1;justify-content:center}
 .ib{width:46px;height:46px;flex:none}
-main{padding:6px 16px 0}.pagehead{margin:20px 0 18px}.pagehead h1{line-height:1.15}
+main{padding:6px 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 24px)}.pagehead{margin:20px 0 18px}.pagehead h1{line-height:1.15}
 .panel{padding:20px 18px;margin:0 0 16px}.panel h3{margin-bottom:14px}.lb{margin:0 0 7px}.fg{gap:0 14px}
 .list .card.li,.list>.card{margin-bottom:10px}.acts{gap:10px;margin-top:14px}.seg{gap:8px;margin:6px 0 14px}.stats{gap:12px}.quick{gap:12px}.quick button{padding:16px}
 .hero2{margin-bottom:16px}.chips{margin:2px 0 14px}.agrp+.agt{margin-top:22px}
@@ -239,7 +239,7 @@ header>.ib,header .hr{position:relative;z-index:2}
 .hd-hero .hrow{margin-bottom:12px}
 .hd-link{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:999px;background:color-mix(in srgb,var(--gold) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 26%,transparent);color:inherit;font-weight:700;font-size:12.5px;line-height:1}
 .hd-link:active{transform:scale(.97)}
-.hd-home{padding-bottom:120px}
+.hd-home{padding-bottom:0}
 .hd-sec{display:flex;justify-content:space-between;align-items:baseline;margin:20px 4px 10px;font:700 12px Sora;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
 .hd-sec a{text-transform:none;letter-spacing:0;font:700 12.5px 'Plus Jakarta Sans';color:var(--b);cursor:pointer}
 .hd-card{background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh);border-radius:20px;padding:14px 8px;max-width:760px;margin:0 auto}
@@ -310,7 +310,7 @@ header>.ib,header .hr{position:relative;z-index:2}
 .calc-sum small{color:var(--mut);font-size:11px}
 .calc-sum b{font:800 20px Sora;line-height:1.1}
 body.calcmode nav{display:none!important}
-body.calcmode{padding-bottom:120px}
+body.calcmode{padding-bottom:0}
 @media(max-width:520px){.calcbar .btn{font-size:12.5px;padding:0 10px}.calc-sum b{font-size:18px}}
 
 /* ===== PHASE 2: UPI QR SETUP (app UI uses theme variables) ===== */
@@ -571,8 +571,8 @@ body.calcmode{padding-bottom:120px}
 @media(max-width:520px){.tally-kpis{grid-template-columns:1fr}.tally-kpi:first-child{grid-column:auto}.ds-form{padding:13px}.ds-reg-head{flex-direction:column}.ds-reg-head .sf{max-width:none;width:100%}.doc-reg-row{flex-wrap:wrap}.doc-reg-amt{margin-left:auto}.doc-reg-acts{width:100%;justify-content:flex-end}.ds-mini-totals .tt{margin-left:0;width:100%}.a4-live{padding:6px}}
 
 /* STEP 3B: tax invoice form + scaled Tally preview */
-.ds-screen{padding-bottom:115px}
-.ds-screen-docs{padding-bottom:120px}
+.ds-screen{padding-bottom:0}
+.ds-screen-docs{padding-bottom:0}
 .ds-pagehead{display:block}
 .ds-pagehead-title h1{margin:0}
 .ds-pagehead-title p{margin:2px 0 0}
@@ -664,7 +664,7 @@ body.calcmode{padding-bottom:120px}
 @media(max-width:360px){.ldtools{grid-template-columns:repeat(4,minmax(0,1fr))}}
 
 /* ===== Bills history (Sales / Purchases / Quotations / More) ===== */
-.bl-wrap{max-width:900px;margin:0 auto;padding-bottom:120px}
+.bl-wrap{max-width:900px;margin:0 auto;padding-bottom:0}
 .bl-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--ln);margin:0 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .bl-tabs::-webkit-scrollbar{display:none}
 .bl-tabs button{position:relative;flex:none;padding:12px 14px;background:transparent;border:0;border-radius:0;color:var(--mut);font:700 14px 'Plus Jakarta Sans';white-space:nowrap;line-height:1.2}
