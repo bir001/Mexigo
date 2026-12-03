@@ -78,7 +78,7 @@ const MexigoAccess={
    Settings (UPI + printer calibration) and custom label templates live in users/{uid}.
    One debounced write per change burst, skipped entirely when the payload hash matches
    the last successful write, so Firestore Free Tier write counts stay low. */
-const PREF_SET_KEYS=['name','addr','phone','gstin','head','hdr','foot','terms','pay','paper','font','margin','copies','tpl','gst','logo','bcOn','kotOn','conn','pname','style','cw','upiId','upiName','upiQr','studioPaid','studioUnit','studioSnap','lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay','lpCalW','lpCalH'];
+const PREF_SET_KEYS=['name','addr','phone','gstin','head','hdr','foot','terms','pay','paper','font','margin','a4Margin','a5Margin','copies','tpl','gst','logo','bcOn','kotOn','conn','pname','style','cw','upiId','upiName','upiQr','studioPaid','studioUnit','studioSnap','lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay','lpCalW','lpCalH'];
 const CloudPrefs={
  KEY:'mx_prefs_v1',V:1,DELAY:2500,GAP:15000,MAX:700000,
  _t:null,_busy:false,_again:false,_last:0,_online:false,_warned:false,_armed:false,

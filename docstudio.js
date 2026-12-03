@@ -172,11 +172,8 @@ function dsA4CssText(){if(dsA4Css!=null)return Promise.resolve(dsA4Css);
   dsA4Css=Array.prototype.map.call(s.cssRules,r=>r.cssText).join('\n');return Promise.resolve(dsA4Css)}}catch(e){}
  if(!dsA4CssP){const u=new URL('pos.css',document.baseURI).href;dsA4CssP=fetch(u).then(r=>r.ok?r.text():'').catch(()=>'').then(t=>dsA4Css=t)}return dsA4CssP}
 async function dsA4PreviewDoc(body){const href=new URL('pos.css',document.baseURI).href,css=await dsA4CssText(),styles=css?`<style>${css}</style>`:`<link rel="stylesheet" href="${href}">`;return`<!doctype html><html><head><meta charset="utf-8">${styles}<style>*{box-sizing:border-box;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`}
-/* STEP 9B: equal screen-only paper margin for every A4 live preview.
-   Injected only into the preview iframe document, so @media print and the
-   Print.raw() / dsPrintHtml() paths keep their existing margins. */
-const DS_PREVIEW_PAD='9mm';
-function dsPreviewPadCss(){return `<style id="dsPreviewPad">@media screen{.page{width:auto;margin:0;padding:${DS_PREVIEW_PAD}}.rc.a4doc{padding:${DS_PREVIEW_PAD}}}</style>`}
+/* STEP 9: the live preview uses exactly the same paper margin as Print/PDF. */
+function dsPreviewPadCss(){const mm=docMarginMm('A4');return `<style id="dsPreviewPad">@media screen{html,body{margin:0;padding:0;background:#fff}.page{width:210mm;margin:0 auto;padding:${mm}mm;box-sizing:border-box}.rc.a4doc{width:210mm;margin:0 auto;padding:${mm}mm;box-sizing:border-box}}</style>`}
 function dsPreviewPad(html){return String(html||'').replace('</head>',dsPreviewPadCss()+'</head>')}
 
 /* ---------- STEP 3A: standalone Tally-style A4 tax invoice renderer ----------
@@ -198,22 +195,22 @@ function rupeesInWords(n){
 
 /* Shared A4 page CSS for the Tally-style invoice and quotation renderers.
    White paper and black ink are intentional inside the print document. */
-const A4_CSS=`@page{size:A4;margin:8mm}
+const A4_CSS=`@page{size:A4;margin:0}
 *{box-sizing:border-box}
 html,body{margin:0;padding:0;background:#fff;color:#000}
 body{font:11px Arial,Helvetica,sans-serif;line-height:1.35;-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.page{width:194mm;margin:0 auto}
-table{width:100%;border-collapse:collapse}
-th,td{border:1px solid #000;padding:3px 4px;vertical-align:top;font-size:11px}
+.page{width:210mm;margin:0 auto}
+table{width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{border:1px solid #000;padding:2px 4px;vertical-align:top;font-size:11px;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
 thead{display:table-header-group}
-tr{page-break-inside:avoid}
+tr{page-break-inside:avoid;break-inside:avoid}
 .box{border:1px solid #000;margin-top:-1px}
 .box:first-child{margin-top:0}
 .two{display:flex;align-items:stretch}
 .two>.cell{width:50%}
 .two>.cell+.cell{border-left:1px solid #000}
-.cell{padding:4px 6px}
-.title{position:relative;text-align:center;padding:6px 4px}
+.cell{padding:3px 6px}
+.title{position:relative;text-align:center;padding:4px 4px}
 .title h1{margin:0;font-size:17px;letter-spacing:.12em}
 .title .orig{position:absolute;right:5px;top:5px;font-size:9px;font-weight:700}
 .shopname{font-size:14px;font-weight:700;margin-bottom:2px}
@@ -224,7 +221,7 @@ tr{page-break-inside:avoid}
 .items th{font-size:10px;text-transform:uppercase}
 .taxrow td{font-size:10.5px}
 .totalrow td{font-weight:700}
-.words{padding:4px 6px}
+.words{padding:3px 6px}
 .words span{display:block;font-size:9.5px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;margin-bottom:1px}
 .words b{font-size:11px}
 .hsn .totalrow td{font-weight:700}
@@ -236,7 +233,7 @@ tr{page-break-inside:avoid}
 .sign .signspace{height:24mm}
 .sign .for{text-align:right;font-weight:700}
 .sign .sig{text-align:right;margin-top:2mm}
-.last{text-align:center;font-size:10px;margin-top:4px;padding:2px 0}`;
+.last{text-align:center;font-size:10px;margin-top:2px;padding:2px 0}`;
 const A4_QUOTE_CSS=`
 .shoplogo{max-height:14mm;max-width:40mm;object-fit:contain;display:block;margin-bottom:2mm}
 .qhead{text-align:center;padding:1px 4px 5px}
@@ -316,7 +313,7 @@ const Doc={
   const bank=[['Bank',inv.bankName||s.bankName||'—'],['A/c No.',inv.bankAcc||s.bankAcc||'—'],['IFSC',inv.bankIfsc||s.bankIfsc||'—'],['Branch',inv.bankBranch||s.bankBranch||'—']];
   const decl=s.declaration||'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
   const terms=inv.terms||s.terms||'Goods once sold will not be taken back. Subject to local jurisdiction.';
-  return`<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(inv.no?'Tax Invoice '+inv.no:'Tax Invoice')}</title><style>${A4_CSS}</style></head><body><div class="page">
+  return`<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(inv.no?'Tax Invoice '+inv.no:'Tax Invoice')}</title><style>${A4_CSS}${docPrintCss('A4')}</style></head><body><div class="page">
 <div class="box title"><h1>TAX INVOICE</h1><div class="orig">(ORIGINAL FOR RECIPIENT)</div></div>
 <div class="box two"><div class="cell"><div class="shopname">${esc(s.name||'My Shop')}</div><div>${this._nl(s.addr)}</div><div>GSTIN: <b>${esc(s.gstin||'—')}</b></div><div>State: ${esc(shopState)}</div><div>${s.phone?'Phone: '+esc(s.phone):''}${s.phone&&s.email?' · ':''}${s.email?'Email: '+esc(s.email):''}</div></div><div class="cell"><table class="meta">${meta.map(([k,v])=>`<tr><td class="mk">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div></div>
 <div class="box two"><div class="cell"><div class="subbox"><div class="cap">Consignee (Ship to)</div><b>${esc(shipName)}</b><div>${this._nl(shipAddr)}</div><div>GSTIN: ${esc(shipGstin||'—')}</div><div>State: ${esc(shipState)}</div></div><div class="subbox"><div class="cap">Buyer (Bill to)</div><b>${esc(inv.party||'—')}</b><div>${this._nl(inv.addr)}</div><div>GSTIN: ${esc(inv.gstin||'—')}</div><div>State: ${esc(posState)}</div></div><div class="cap" style="margin-top:4px">Place of Supply</div><div>${esc(posState)}</div></div><div class="cell"><div class="cap">Terms of Delivery</div><div>${this._nl(inv.deliveryTerms||s.deliveryTerms||'As per agreed terms.')}</div></div></div>
@@ -343,7 +340,7 @@ const Doc={
   const note=q.note?`<div class="cap qnote">Notes</div><div>${this._nl(q.note)}</div>`:'';
   const logo=s.logo?`<img class="shoplogo" src="${esc(s.logo)}" alt="">`:'';
   const meta=[['Quotation No.',q.no||'—'],['Date',this._date(q.date)],['Valid Till',this._date(q.valid)],['Place of Supply',posState]];
-  return`<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(q.no?'Quotation '+q.no:'Quotation')}</title><style>${A4_CSS}${A4_QUOTE_CSS}</style></head><body><div class="page">
+  return`<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(q.no?'Quotation '+q.no:'Quotation')}</title><style>${A4_CSS}${A4_QUOTE_CSS}${docPrintCss('A4')}</style></head><body><div class="page">
  <div class="box two"><div class="cell">${logo}<div class="shopname">${esc(s.name||'My Shop')}</div><div>${this._nl(s.addr)}</div><div>GSTIN: <b>${esc(s.gstin||'—')}</b></div><div>State: ${esc(shopState)}</div><div>${s.phone?'Phone: '+esc(s.phone):''}${s.phone&&s.email?' · ':''}${s.email?'Email: '+esc(s.email):''}</div></div><div class="cell"><div class="qhead"><h1>QUOTATION</h1><p>Price Estimate • Not a Tax Invoice</p></div><table class="meta">${meta.map(([k,v])=>`<tr><td class="mk">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div></div>
  <div class="box two"><div class="cell"><div class="cap">Quotation For</div><b>${esc(q.party||'—')}</b><div>${this._nl(q.addr)}</div>${q.gstin?'<div>GSTIN: '+esc(q.gstin)+'</div>':''}${q.phone?'<div>Mobile: '+esc(q.phone)+'</div>':''}<div>Place of Supply: ${esc(posState)}</div></div><div class="cell"><div class="cap">Validity</div><div>Quotation Date: <b>${esc(this._date(q.date))}</b></div><div>Valid Till: <b>${esc(this._date(q.valid))}</b></div><div>Payment Terms: As per agreed terms.</div><div>This is an estimate, not a tax invoice.</div></div></div>
  <table class="items"><thead><tr><th class="c">Sl</th><th>Item / Description</th><th>HSN/SAC</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Disc %</th><th class="r">GST %</th><th class="r">Amount</th></tr></thead><tbody>${rows}</tbody></table>

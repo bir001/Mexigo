@@ -10,6 +10,49 @@ const Paper={
  label(){const s=DB.d.set;return FMT[s.paper]+(s.paper==='custom'?' '+this.mm()+'mm':'')}
 };
 const SAMPLE={no:101,t:Date.now(),cust:'Ravi',phone:'',items:[{name:'Rice 1kg',qty:1,price:60,gst:5},{name:'Biscuit Pack',qty:2,price:10,gst:12},{name:'Cold Drink',qty:3,price:40,gst:18}],sub:200,disc:0,tax:16.4,total:216,pay:'Cash'};
+/* STEP 9: shared A4/A5 paper geometry. Thermal rolls keep using s.margin. */
+const DOC_MARGIN_DEF={A4:12,A5:8};
+function docMarginMm(size){
+ const sz=String(size||'A4').toUpperCase()==='A5'?'A5':'A4',key=sz==='A5'?'a5Margin':'a4Margin';
+ const s=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{},v=+s[key];
+ return Number.isFinite(v)&&v>=0?Math.min(40,v):DOC_MARGIN_DEF[sz];
+}
+function docPrintCss(size,marginMm,printOnly){
+ const sz=String(size||'A4').toUpperCase()==='A5'?'A5':'A4';
+ const w=sz==='A5'?148:210,h=sz==='A5'?210:297;
+ const mm=marginMm===undefined||marginMm===null?docMarginMm(sz):Math.max(0,Math.min(40,+marginMm||0));
+ const layout=`*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:#fff}
+table{width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed}
+th,td{overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
+thead{display:table-header-group}
+tr{page-break-inside:avoid;break-inside:avoid}
+.items th:nth-child(1),.items td:nth-child(1){width:6%}
+.items th:nth-child(2),.items td:nth-child(2){width:31%}
+.items th:nth-child(3),.items td:nth-child(3){width:11%}
+.items th:nth-child(4),.items td:nth-child(4){width:10%}
+.items th:nth-child(5),.items td:nth-child(5){width:12%}
+.items th:nth-child(6),.items td:nth-child(6){width:6%}
+.items th:nth-child(7),.items td:nth-child(7){width:8%}
+.items th:nth-child(8),.items td:nth-child(8){width:16%}
+.a4-table th:first-child,.a4-table td:first-child{width:7%}
+.a4-table th:nth-child(2),.a4-table td:nth-child(2){width:30%}
+.a4-table th:last-child,.a4-table td:last-child{width:14%}
+.a4-bottom,.a4-tax,.a4-grand,.a4-sign,.a4-words,.a4-terms,.sign,.totals,.box.words,.box.hsn,.a4-top,.a4-party,.a4-meta,.box.two,.box.title{page-break-inside:avoid;break-inside:avoid}
+.a4-foot,.last{page-break-inside:avoid;break-inside:avoid}`;
+ const printBlock=`@media print{@page{size:${sz};margin:${mm}mm}
+.page,.doc-sheet,.pg,.rc.a4doc{width:auto;min-height:0;padding:0;margin:0}
+${layout}}`;
+ if(printOnly)return printBlock;
+ return `@page{size:${sz};margin:0}
+.page,.doc-sheet,.pg{width:${w}mm;min-height:${h}mm;margin:0 auto;padding:${mm}mm;box-sizing:border-box}
+.pg{page-break-after:always;break-after:page}
+.pg:last-child{page-break-after:auto;break-after:auto}
+.rc.a4doc{width:${w}mm;min-height:${h}mm;margin:0 auto;padding:${mm}mm;box-sizing:border-box}
+${layout}
+${printBlock}
+`;
+}
 const Print={busy:0,
  /* ---- neutral line model: text | LR | hr | cols ---- */
  model(b,kot,sym,tpl){const s=DB.d.set,tp=tpl||s.tpl,m=[],T=(t,al=0,bd=0,sz=0)=>m.push({t:String(t),al,bd,sz}),LR=(l,r,bd=0,sz=0,fill)=>m.push({l:String(l),r:String(r),bd,sz,fill}),H=()=>m.push({hr:1}),C=(c,bd=0)=>m.push({cols:c.map(x=>({t:String(x[0]),w:x[1],a:x[2]})),bd}),f=x=>(+x).toFixed(2);
@@ -89,10 +132,12 @@ const Print={busy:0,
   const upi=kot?'':await this.upiBlock(b);
   return `<div class="rc" style="width:${Paper.mm()}mm;font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}${rows}${upi}</div>`},
  raw(h,size,margin){const css=`body{margin:0;font-family:monospace}.pg{page-break-after:always}`;
+  const sz=String(size||'').toUpperCase(),isDoc=sz==='A4'||sz==='A5',docCss=isDoc?docPrintCss(sz):'',page=`@page{size:${size};margin:${isDoc?0:margin}mm}`;
   if(Native.on){const rules=[...document.styleSheets].flatMap(sh=>{try{return[...sh.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/^\.(rc|lbl|a4)/.test(r.selectorText)).map(r=>r.cssText).join('');
-   return Native.raw('printHtml',`<html><head><meta name="viewport" content="width=device-width"><style>@page{size:${size};margin:${margin}mm}${css}${rules}</style></head><body>${h}</body></html>`,size)}
+   return Native.raw('printHtml',`<html><head><meta name="viewport" content="width=device-width"><style>${page}${css}${rules}${docCss}</style></head><body>${h}</body></html>`,size)}
   let st=$('#pgstyle');if(!st){st=document.createElement('style');st.id='pgstyle';document.head.appendChild(st)}
-  st.textContent=`@page{size:${size};margin:${margin}mm}`;$('#printarea').innerHTML=h;setTimeout(()=>window.print(),150)},
+  /* Keep screen untouched: document geometry only exists while printing. */
+  st.textContent=page+(isDoc?docPrintCss(sz,undefined,true):'');$('#printarea').innerHTML=h;setTimeout(()=>window.print(),150)},
  async sys(b,kot){const s=DB.d.set,n=kot?1:Math.max(1,+s.copies||1),h=await this.html(b,kot);
   this.raw(Array(n).fill(`<div class="pg">${h}</div>`).join(''),Paper.sheet()?s.paper.toUpperCase():Paper.mm()+'mm auto',s.margin)},
  async run(b,kot){const s=DB.d.set;

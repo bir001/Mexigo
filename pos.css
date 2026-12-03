@@ -397,7 +397,7 @@ body.calcmode{padding-bottom:0}
 .rc .upi-t small{display:block;font-size:.85em}
 
 /* ===== PHASE 2: A4 DOCUMENTS (print layout only: white paper / black ink) ===== */
-.rc.a4doc{width:210mm;min-height:297mm;margin:0 auto;padding:12mm 12mm 10mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;box-shadow:none;border:0}
+.rc.a4doc{width:210mm;min-height:297mm;margin:0 auto;padding:12mm;background:#fff;color:#000;font-family:Arial,Helvetica,sans-serif;font-size:10.5px;line-height:1.35;box-shadow:none;border:0;box-sizing:border-box}
 .rc.a4doc *{box-sizing:border-box}
 .rc.a4doc h1,.rc.a4doc h4,.rc.a4doc b{font-family:Arial,Helvetica,sans-serif;letter-spacing:0}
 .a4-top{display:flex;justify-content:space-between;gap:10mm;border-bottom:2px solid #000;padding-bottom:4mm}
@@ -423,9 +423,12 @@ body.calcmode{padding-bottom:0}
 .a4-party h4{font-size:2.4mm;margin:0 0 1.5mm;text-transform:uppercase;letter-spacing:.08em;color:#000}
 .a4-party b{display:block;font-size:3.6mm;margin-bottom:1mm}
 .a4-party p{font-size:2.8mm;line-height:1.45;margin:0;color:#000}
-.a4-table{width:100%;border-collapse:collapse;font-size:2.7mm;margin-bottom:4mm}
-.a4-table th{background:#fff;color:#000;border:1px solid #000;padding:2mm 1.5mm;text-align:left;font-size:2.5mm;text-transform:uppercase;letter-spacing:.03em}
-.a4-table td{border:1px solid #000;padding:1.8mm 1.5mm;vertical-align:top}
+.a4-table{width:100%;max-width:100%;border-collapse:collapse;table-layout:fixed;font-size:2.7mm;margin-bottom:4mm}
+.a4-table th{background:#fff;color:#000;border:1px solid #000;padding:2mm 1.5mm;text-align:left;font-size:2.5mm;text-transform:uppercase;letter-spacing:.03em;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
+.a4-table td{border:1px solid #000;padding:1.8mm 1.5mm;vertical-align:top;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
+.a4-table th:first-child,.a4-table td:first-child{width:7%}
+.a4-table th:nth-child(2),.a4-table td:nth-child(2){width:30%}
+.a4-table th:last-child,.a4-table td:last-child{width:14%}
 .a4-table .r{text-align:right}
 .a4-table .c{text-align:center}
 .a4-table tbody tr:nth-child(even) td{background:#fff}
@@ -456,7 +459,7 @@ body.calcmode{padding-bottom:0}
 .a4-foot{border-top:1px solid #000;margin-top:4mm;padding-top:2mm;font-size:2.4mm;color:#000;text-align:center}
 @media print{
  #printarea{background:#fff!important;color:#000!important}
- .rc.a4doc{width:auto;min-height:auto;padding:12mm 12mm 10mm;box-shadow:none;background:#fff!important;color:#000!important}
+ .rc.a4doc{width:auto;min-height:auto;padding:12mm;box-shadow:none;background:#fff!important;color:#000!important}
  .a4-table th,.a4-grand,.a4-meta td:first-child{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
 
