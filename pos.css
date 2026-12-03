@@ -18,6 +18,13 @@ body{padding-bottom:0}main{max-width:980px;padding-bottom:26px}
 @media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}.quick{grid-template-columns:repeat(4,1fr)}.pos .grid{grid-template-columns:repeat(4,1fr)}}
 .stkb{position:absolute;right:8px;top:8px;background:var(--glass);border-radius:99px;padding:3px 9px;font:700 10.5px Sora}
 .tabs{display:flex;gap:8px;overflow-x:auto;margin:14px -16px 12px;padding:2px 16px;scrollbar-width:none}.tabs button{padding:10px 16px;border-radius:14px;border:1.5px solid var(--ln);background:var(--sf);font-weight:700;font-size:13px;white-space:nowrap}.tabs .on{background:var(--grad);color:#fff;border-color:transparent}.tabs .plus{border-style:dashed;color:var(--b)}
+.tabs-row{display:flex;align-items:center;gap:8px;margin:14px -16px 12px;min-width:0}
+.tabs-row>.tabs{flex:1;min-width:0;margin:0;padding:2px 0 2px 16px}
+.tabs-acts{display:flex;gap:6px;flex:none;padding-right:16px}
+.tabs-acts button{display:flex;align-items:center;gap:5px;padding:9px 10px;border-radius:14px;border:1.5px solid var(--ln);background:var(--sf);color:var(--ink);font-weight:700;font-size:12.5px;white-space:nowrap}
+.tabs-acts .plus{border-style:dashed;color:var(--b)}.tabs-acts .fmt-chip{color:var(--b)}
+.tabs .tx{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--bg2);color:var(--mut);margin-left:6px;vertical-align:-3px}
+@media(max-width:380px){.tabs-row{gap:6px}.tabs-row>.tabs{padding-left:12px}.tabs-acts{gap:4px;padding-right:12px}.tabs-acts button{padding:8px 8px;font-size:12px}}
 .cartbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(100px + env(safe-area-inset-bottom,0px));width:min(92%,500px);z-index:39;display:flex;justify-content:space-between;align-items:center;background:var(--grad);color:#fff;padding:14px 18px;border-radius:20px;box-shadow:var(--sh2);font-weight:700;cursor:pointer}
 .cl{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px dashed var(--ln)}.cl .fl small{color:var(--mut)}
 .cl .fl h4{font-size:14px;line-height:1.25}.cl-disc{display:flex;align-items:center;gap:6px;margin-top:4px;flex-wrap:wrap}

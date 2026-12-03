@@ -1,13 +1,18 @@
 /* FAST BILLING: full-touch POS, parallel bills (tabs), sticky checkout bar */
 const newCart=()=>({id:uid(),items:[],disc:0,dtype:'amt',pay:'Cash',cname:'',cphone:'',q:'',cat:'All',note:'',view:'grid'});
+const isEmptyTab=c=>!!c&&!(c.items&&c.items.length)&&!String(c.cname||'').trim()&&!String(c.cphone||'').trim()&&!String(c.note||'').trim();
 const TAB={l:[],i:0};
 try{const s=JSON.parse(localStorage.getItem('mx_tabs'));if(s&&s.l&&s.l.length){TAB.l=s.l;TAB.i=Math.min(s.i,s.l.length-1)}}catch(e){}
 if(!TAB.l.length)TAB.l=[newCart()];
 let Cart=TAB.l[TAB.i];
 const tabSave=()=>localStorage.setItem('mx_tabs',JSON.stringify(TAB));
-function tabSet(i){TAB.i=i;Cart=TAB.l[i];tabSave();render()}
-function tabNew(){TAB.l.push(newCart());tabSet(TAB.l.length-1)}
-function tabDrop(){TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());tabSet(Math.min(TAB.i,TAB.l.length-1));closeAll()}
+function tabKeep(target){for(let i=TAB.l.length-1;i>=0;i--){if(TAB.l[i]!==target&&TAB.l.length>1&&isEmptyTab(TAB.l[i]))TAB.l.splice(i,1)}TAB.i=Math.max(0,TAB.l.indexOf(target));Cart=TAB.l[TAB.i]}
+(function(){const t=TAB.l[TAB.i]||TAB.l[0];if(!t)return;tabKeep(t);tabSave()})();
+function tabSet(i){const target=TAB.l[i]||TAB.l[0];if(!target)return;tabKeep(target);tabSave();render()}
+function tabNew(){tabKeep(Cart);if(TAB.l.length>=10){if(isEmptyTab(Cart))return tabSet(TAB.i);return toast('Maximum 10 bill tabs')}TAB.l.push(newCart());tabSet(TAB.l.length-1)}
+function tabRemove(i){const c=TAB.l[i],wasActive=i===TAB.i,active=TAB.l[TAB.i];if(!c)return;TAB.l.splice(i,1);if(!TAB.l.length)TAB.l.push(newCart());let target=wasActive?(TAB.l[Math.min(i,TAB.l.length-1)]||TAB.l[0]):active;if(!target||TAB.l.indexOf(target)<0)target=TAB.l[0];tabKeep(target);tabSave();render()}
+function tabClose(i){const c=TAB.l[i];if(!c)return;if(TAB.l.length<=1)return toast('Keep at least one bill tab');if(!isEmptyTab(c))return Dlg.confirm('Discard this bill?',()=>tabRemove(i),{yes:'Discard',danger:1});tabRemove(i)}
+function tabDrop(){tabRemove(TAB.i);closeAll()}
 const itemDiscAmt=i=>{const g=(+i.price||0)*(+i.qty||0),d=i.itemDiscount;if(!d||!g)return 0;const v=Math.max(0,+d.v||0);return Math.min(g,d.t==='amt'?v:g*v/100)};
 const itemNet=i=>(+i.price||0)*(+i.qty||0)-itemDiscAmt(i);
 function calc(items,disc,dtype){const sub=items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),idisc=items.reduce((s,i)=>s+itemDiscAmt(i),0),base=Math.max(0,sub-idisc),
@@ -15,7 +20,7 @@ function calc(items,disc,dtype){const sub=items.reduce((s,i)=>s+(+i.price||0)*(+
  tax=items.reduce((s,i)=>s+itemNet(i)*f*((+i.gst||0)/100),0),raw=sub-idisc-d+tax,total=Math.round(raw);
  return{sub,disc:d,tax,idisc,total,round:total-raw}}
 V.billing=()=>{const D=DB.d,bc=D.set.bcOn;return `<div class="pos">
- <div class="tabs">${TAB.l.map((c,i)=>{const n=c.items.reduce((s,x)=>s+x.qty,0);return `<button class="${i===TAB.i?'on':''}" onclick="tabSet(${i})">Bill ${i+1}${n?' • '+n:''}</button>`}).join('')}<button class="plus" onclick="tabNew()">${I('plus',15)} New Bill</button><button class="plus" onclick="MexigoAccess.go('fastcalc','allowCalculatorBilling')">${I('zap',15)} Fast Calc</button><button class="fmt-chip" onclick="fmtSheet()">${I('printer',14)} ${Paper.label()}</button></div>
+ <div class="tabs-row"><div class="tabs">${TAB.l.map((c,i)=>{const n=c.items.reduce((s,x)=>s+x.qty,0);return `<button class="${i===TAB.i?'on':''}" onclick="tabSet(${i})">Bill ${i+1}${n?' • '+n:''}${TAB.l.length>1?`<span class="tx" onclick="event.stopPropagation();tabClose(${i})" aria-label="Close Bill ${i+1}">${I('x',11)}</span>`:''}</button>`}).join('')}</div><div class="tabs-acts"><button class="plus" onclick="tabNew()">${I('plus',15)} New Bill</button><button class="plus" onclick="MexigoAccess.go('fastcalc','allowCalculatorBilling')">${I('zap',15)} Fast Calc</button><button class="fmt-chip" onclick="fmtSheet()">${I('printer',14)} ${Paper.label()}</button></div></div>
  <div class="srow"><div class="sf">${I('search',18)}<input id="bq" placeholder="${bc?'Search or scan barcode…':'Search items…'}" value="${esc(Cart.q)}" oninput="Cart.q=this.value;billGrid()" onkeydown="if(event.key==='Enter')scanEnter()"></div>${bc?`<button class="ib" onclick="camScan()" aria-label="Scan">${I('scan',20)}</button>`:''}<button class="ib" onclick="Cart.view=Cart.view==='list'?'grid':'list';tabSave();billGrid()" aria-label="Toggle list or grid">${I(Cart.view==='list'?'grid':'list',20)}</button></div>
  <div class="chips">${['All',...D.cats].map(c=>`<button class="${Cart.cat===c?'on':''}" onclick="Cart.cat='${esc(c)}';render()">${esc(c)}</button>`).join('')}</div>
  <div class="pgrid" id="bgrid"></div></div><div class="chk" id="cbar"></div>`};
