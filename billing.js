@@ -67,11 +67,11 @@ function saveBill(pr){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.c
  D.bills.unshift(b);DB.save();if(pr){Print.busy=1;setTimeout(()=>{Print.busy=0;cartBar()},2800)}TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());TAB.i=Math.min(TAB.i,TAB.l.length-1);Cart=TAB.l[TAB.i];tabSave();closeAll();toast('Bill #'+b.no+' saved');render();if(pr)Print.run(b)}
 
 /* ---- PHASE 2: ultra-fast calculator billing (keypad-first, additive) ---- */
-const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,round:1,cust:'',phone:'',note:'',cash:''};
+const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,round:1,cust:'',phone:'',note:'',cash:'',paper:''};
 try{const s=JSON.parse(localStorage.getItem('mx_calc_v1'));if(s&&typeof s==='object'){Object.assign(Calc,s);if(s.q!=null&&!s.qty)Calc.qty=String(s.q);if(s.a!=null&&!s.amt)Calc.amt=String(s.a);delete Calc.q;delete Calc.a}}catch(e){}
 let CALC_NM=false;
 const calcSave=()=>localStorage.setItem('mx_calc_v1',JSON.stringify(Calc));
-function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),dtype=Calc.dtype==='pct'?'pct':'amt',disc=Math.min(sub,Math.max(0,dtype==='pct'?sub*(+Calc.disc||0)/100:+Calc.disc||0)),base=sub-disc,rate=Calc.gstOn?Math.max(0,+Calc.gstRate||0):0,tax=base*rate/100,raw=base+tax,total=Calc.round?Math.round(raw):Math.round(raw*100)/100;return{sub,disc,dtype,rate,tax,raw,total,round:total-raw,count:Calc.items.reduce((s,i)=>s+(+i.qty||0),0)}}
+function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),dtype=Calc.dtype==='pct'?'pct':'amt',disc=Math.min(sub,Math.max(0,dtype==='pct'?sub*(+Calc.disc||0)/100:+Calc.disc||0)),base=sub-disc,rate=Calc.gstOn?Math.max(0,+Calc.gstRate||0):0,tax=base*rate/100,raw=base+tax,total=Calc.round?Math.round(raw):Math.round(raw*100)/100,qty=Calc.items.reduce((s,i)=>s+(+i.qty||0),0);return{sub,disc,dtype,rate,tax,raw,total,round:total-raw,lines:Calc.items.length,qty,count:qty}}
 function calcFocus(f){Calc.f=f==='a'?'a':'q';calcSave();calcUI()}
 function calcKey(k){const key=Calc.f==='a'?'amt':'qty';let v=String(Calc[key]??'');if(k==='del')v=v.slice(0,-1);else if(k==='clear')v='';else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.'}else v=(v==='0'?k:v+k);Calc[key]=v;calcSave();calcUI()}
 function calcAdd(){const q=+Calc.qty||1,a=+Calc.amt;if(!(a>0))return toast('Enter an amount');if(q<=0)return toast('Enter a quantity');
@@ -98,7 +98,8 @@ function calcListHTML(){const rows=Calc.items.map((i,k)=>{const nm=String(i.name
 function calcClear(){if(!Calc.items.length)return;Dlg.confirm('Clear all calculator items?',()=>{Calc.items=[];calcSave();calcUI()},{yes:'Clear',danger:1})}
 function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+inr(Math.abs(x));
  const qv=$('#calcQ b'),av=$('#calcA b');if(qv)qv.textContent=Calc.qty||'1';if(av)av.textContent=Calc.amt||'0';
- if(el('calcCount'))el('calcCount').textContent=t.count;
+ if(el('calcCount'))el('calcCount').textContent=t.lines;
+ if(el('calcQty'))el('calcQty').textContent=t.qty;
  if(el('calcTotal'))el('calcTotal').textContent=inr(t.total);
  if(el('calcSub'))el('calcSub').textContent=inr(t.sub);
  if(el('calcDiscRow'))el('calcDiscRow').style.display=t.disc>0?'flex':'none';
@@ -112,7 +113,7 @@ function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+i
  const q=$('#calcQ'),a=$('#calcA');if(q)q.classList.toggle('on',Calc.f==='q');if(a)a.classList.toggle('on',Calc.f==='a');
  const pr=$('#calcPayRow');if(pr)[...pr.children].forEach(b=>b.classList.toggle('on',b.dataset.pay===Calc.pay))}
 V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';if(!['Cash','UPI','Card'].includes(Calc.pay))Calc.pay='Cash';const t=calcTotals();
- return `<div class="pagehead"><div><h1>Fast Calc</h1><p>Keypad billing • Qty × Amount</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="calcClear()">Clear</button><button class="btn o sm" onclick="calcHistory()">${I('clock',15)} History</button></div></div>
+ return `<div class="pagehead"><div><h1>Fast Calc</h1><p>Keypad billing • Qty × Amount</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="calcClear()">${I('trash',14)} Clear</button><button class="btn o sm" onclick="calcHistory()">${I('clock',15)} History</button></div></div>
  <div class="calc-wrap">
   <div class="panel card calc-entry">
    <div class="calc-display">
@@ -127,7 +128,7 @@ V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';if(!['Cash','UPI','Card'].inc
    </div>
   </div>
   <div class="panel card calc-cart">
-   <div class="calc-stats"><div><small>Items</small><b id="calcCount">${t.count}</b></div><div><small>Running total</small><b id="calcTotal">${inr(t.total)}</b></div></div>
+   <div class="calc-stats"><div><small>Total Items</small><b id="calcCount">${t.lines}</b></div><div><small>Total Qty</small><b id="calcQty">${t.qty}</b></div><div><small>Total Amount</small><b id="calcTotal">${inr(t.total)}</b></div></div>
    <div class="calc-list" id="calcItems">${calcListHTML()}</div>
    <div class="ln"><span>Subtotal</span><b id="calcSub">${inr(t.sub)}</b></div>
    <div class="ln" id="calcDiscRow" style="display:${t.disc>0?'flex':'none'}"><span>Discount</span><b id="calcDisc">-${inr(t.disc)}</b></div>
@@ -138,7 +139,7 @@ V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';if(!['Cash','UPI','Card'].inc
  </div>
  <div class="calcbar">
   <div class="calcbar-in calcbar-pay"><div class="pay-row" id="calcPayRow">${['Cash','UPI','Card'].map(p=>`<button data-pay="${p}" class="${Calc.pay===p?'on':''}" onclick="calcPay('${p}')">${p}</button>`).join('')}</div></div>
-  <div class="calcbar-in"><button class="calc-sum" onclick="calcPreview()"><small>${t.count} item${t.count===1?'':'s'}</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcStore(false)">Save</button><button class="btn b" onclick="calcStore(true)">${I('printer',16)} Print</button><button class="btn b" onclick="calcPreview()">${I('file',16)} Preview</button></div>
+  <div class="calcbar-in"><button class="calc-sum" onclick="calcPreview()"><small>${t.lines} item${t.lines===1?'':'s'} • ${t.qty} qty</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcStore(false)">Save</button><button class="btn b" onclick="calcSavePrint()">${I('printer',16)} Print</button><button class="btn b" onclick="calcPreview()">${I('file',16)} Preview</button></div>
  </div>`;
 };
 function calcDetailSum(){const t=calcTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v},show=(id,on)=>{const e=$('#'+id);if(e)e.style.display=on?'flex':'none'};
@@ -176,8 +177,18 @@ function calcOptsHTML(){return `<div class="fg calc-opts">
 function calcOptsUI(){const el=$('#calcOpts');if(el)el.innerHTML=calcOptsHTML()}
 function calcPay(p){Calc.pay=p;calcSave();const r=$('#calcPayRow');if(r)[...r.children].forEach(b=>b.classList.toggle('on',b.dataset.pay===p))}
 function calcBillObj(){const t=calcTotals();return{id:'preview',no:'PREVIEW',t:Date.now(),items:Calc.items.map(i=>({...i})),sub:t.sub,disc:t.disc,dtype:t.dtype,tax:t.tax,gstRate:t.rate,gstOn:!!Calc.gstOn,total:t.total,round:t.round,pay:Calc.pay||'Cash',cust:(Calc.cust||'').trim(),phone:(Calc.phone||'').trim(),note:Calc.note,calc:true,src:'fastcalc'}}
-function calcPreview(){if(!Calc.items.length)return toast('Add at least one item');const b=calcBillObj();
- openSheet(`<h3>Bill Preview</h3><p class="mut">This is how the receipt will print</p><div class="calc-preview">${Print.calcHtml(b,Paper.sheet())}</div><div class="acts"><button class="btn o" onclick="closeAll()">Close</button><button class="btn b" onclick="closeAll();calcStore(true)">${I('printer',18)} Print</button></div>`)}
+const CALC_PAPERS=[['58','2 inch'],['80','3 inch'],['104','4 inch'],['a5','A5'],['a4','A4']];
+function calcPaper(){return Calc.paper||DB.d.set.paper}
+function calcPaperSet(p){Calc.paper=p;calcSave();calcPreview()}
+function calcPrintNow(){if(!Calc.items.length)return toast('Add at least one item');const s=DB.d.set,old=s.paper,p=calcPaper();s.paper=p;const b=calcBillObj(),restore=()=>{s.paper=old};
+ try{const r=Print.run(b);if(r&&typeof r.then==='function')r.finally(()=>setTimeout(restore,400));else setTimeout(restore,400)}catch(e){restore();throw e}}
+function calcSavePrint(){if(!Calc.items.length)return toast('Add at least one item');const s=DB.d.set,old=s.paper,p=calcPaper();calcStore(false);const b=DB.d.bills[0];if(!b)return;if(p===old)return Print.run(b);s.paper=p;
+ try{const r=Print.run(b);if(r&&typeof r.then==='function')r.finally(()=>setTimeout(()=>{s.paper=old},400));else setTimeout(()=>{s.paper=old},400)}catch(e){s.paper=old;throw e}}
+function calcPreview(){if(!Calc.items.length)return toast('Add at least one item');const b=calcBillObj(),p=calcPaper(),sheet=['a4','a5'].includes(p),lbl=(CALC_PAPERS.find(x=>x[0]===p)||[,'Receipt'])[1];
+ openSheet(`<h3>Bill Preview</h3><p class="mut">Choose paper size, then print the same receipt format</p>
+ <div class="calc-papers">${CALC_PAPERS.map(([k,l])=>`<button class="calc-paper ${p===k?'on':''}" onclick="calcPaperSet('${k}')">${l}</button>`).join('')}</div>
+ <div class="calc-preview">${Print.calcHtml(b,sheet,p)}</div>
+ <div class="acts"><button class="btn o" onclick="closeAll()">Close</button><button class="btn b" onclick="calcPrintNow()">${I('printer',18)} Print ${lbl}</button></div>`)}
 function calcStore(pr){const D=DB.d;if(!Calc.items.length)return toast('Add at least one item');const ph=(Calc.phone||'').trim(),nm=(Calc.cust||'').trim();
  let c=null;if(ph||nm){c=D.custs.find(x=>ph&&x.phone===ph)||(!ph&&D.custs.find(x=>x.name.toLowerCase()===nm.toLowerCase()));if(!c){c={id:uid(),name:nm||'Customer',phone:ph,due:0};D.custs.push(c)}}
  const b=calcBillObj();b.id=uid();b.no=D.seq++;b.t=Date.now();b.custId=c?c.id:'';b.cust=c?c.name:(nm||'');b.phone=c?c.phone:(ph||'');
@@ -190,8 +201,10 @@ function calcCheckout(){if(!Calc.items.length)return toast('Add at least one ite
  Cart.items=items;Cart.pay=Calc.pay||'Cash';Cart.cname=(Calc.cust||'').trim();Cart.cphone=(Calc.phone||'').trim();Cart.note=Calc.note||'';Cart.disc=t.disc;Cart.dtype='amt';
  tabSave();calcResetEntry();go('billing')}
 const calcBills=()=>DB.d.bills.filter(isCalcBill).sort((a,b)=>(+b.t||0)-(+a.t||0));
+function calcHistoryClear(){const list=calcBills();if(!list.length)return toast('No Fast Calc history');
+ Dlg.confirm('Clear all Fast Calc history? Normal bills will not be affected.',()=>{const ids=new Set(list.map(b=>b.id));DB.d.bills=DB.d.bills.filter(b=>!ids.has(b.id));DB.save();toast('Fast Calc history cleared');calcHistory()},{yes:'Clear',danger:1})}
 function calcHistory(){const list=calcBills();
- openSheet(`<h3>Fast Calc History</h3><p class="mut">Saved calculator entries • tap to view or reprint</p>${list.length?`<div class="bl-list">${list.map(b=>{const n=(b.items||[]).reduce((s,i)=>s+(+i.qty||0),0);return `<div class="bl-row" onclick="calcBillView('${b.id}')"><div class="fl"><h4>${fmtD(b.t)}</h4><small>${n} item${n===1?'':'s'}${b.pay?' • '+esc(b.pay):''}${b.cust?' • '+esc(b.cust):''}</small></div><div class="bl-amt"><b>${inr(b.total)}</b><span class="bl-badge info">Calc</span></div></div>`}).join('')}</div>`:`<div class="calc-empty">No Fast Calc entries yet. Tap Save on Fast Calc to keep one.</div>`}`)}
+ openSheet(`<h3>Fast Calc History</h3><p class="mut">Saved calculator entries • tap to view or reprint</p>${list.length?`<div class="calc-hist-bar"><button class="btn o sm" onclick="calcHistoryClear()">${I('trash',14)} Clear History</button></div><div class="bl-list">${list.map(b=>{const n=(b.items||[]).reduce((s,i)=>s+(+i.qty||0),0);return `<div class="bl-row" onclick="calcBillView('${b.id}')"><div class="fl"><h4>${fmtD(b.t)}</h4><small>${n} qty${b.pay?' • '+esc(b.pay):''}${b.cust?' • '+esc(b.cust):''}</small></div><div class="bl-amt"><b>${inr(b.total)}</b><span class="bl-badge info">Calc</span></div></div>`}).join('')}</div>`:`<div class="calc-empty">No Fast Calc entries yet. Tap Save on Fast Calc to keep one.</div>`}`)}
 function calcBillView(id){const b=DB.d.bills.find(x=>x.id===id);if(!b)return toast('Entry not found');const items=b.items||[];
  openSheet(`<h3>Fast Calc • ${esc(b.no)}</h3><p class="mut">${fmtD(b.t)} • ${esc(b.pay||'Cash')}${b.cust?' • '+esc(b.cust):''}</p>
  ${items.map(i=>`<div class="ln"><span>${esc(i.name)} × ${i.qty}</span><b>${inr((+i.qty||0)*(+i.price||0))}</b></div>`).join('')}

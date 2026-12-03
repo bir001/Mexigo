@@ -45,9 +45,9 @@ const Print={busy:0,
   T('Payment: '+(b.pay||'Cash'));
   H();if(s.foot)T(s.foot,1);
   return m},
- calcHtml(b,sheet){const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'',rows=this.calcModel(b,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
-  const w=sheet?(s.paper==='a5'?'max-width:520px;':''):`width:${Paper.mm()}mm;`;
-  return `<div class="rc${sheet?' a4':''}" style="${w}font-size:${s.font}px">${rows}</div>`},
+ calcHtml(b,sheet,paper){const s=DB.d.set,p=paper||s.paper,isSheet=['a4','a5'].includes(p),mm=p==='custom'?(+s.cw||80):({58:58,80:80,104:104}[p]||80),sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'',rows=this.calcModel(b,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
+  const w=isSheet?(p==='a5'?'max-width:520px;':''):`width:${mm}mm;`;
+  return `<div class="rc${isSheet?' a4':''}" style="${w}font-size:${s.font}px">${rows}</div>`},
  fmtLine(x,w,a){const ww=x.sz?Math.floor(w/2):w;
   if(x.hr)return '-'.repeat(w);
   if(x.cols){let used=0;const tot=x.cols.reduce((s,c)=>s+c.w,0),L=x.cols.length;return x.cols.map((c,i)=>{const n=i===L-1?ww-used:Math.floor(ww*c.w/tot);used+=n;let t=a(c.t);const mx=(c.a==='l'&&i<L-1)?n-1:n;if(t.length>mx)t=t.slice(0,Math.max(0,mx));const p=n-t.length;return c.a==='r'?' '.repeat(p)+t:t+' '.repeat(p)}).join('')}
