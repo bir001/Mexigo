@@ -93,7 +93,7 @@ function dsInvItem(i){i=i||{};const qty=i.qty!==undefined?+i.qty||0:1,rate=+i.ra
 function dsTotals(items){let gross=0,disc=0,taxable=0,cgst=0,sgst=0,igst=0,tax=0,total=0;(items||[]).forEach(i=>{const l=dsLine(i);gross+=l.gross;disc+=l.disc;taxable+=l.taxable;cgst+=l.cgst;sgst+=l.sgst;igst+=l.igst;tax+=l.tax;total+=l.amount});return{gross:dsNum(gross),disc:dsNum(disc),taxable:dsNum(taxable),cgst:dsNum(cgst),sgst:dsNum(sgst),igst:dsNum(igst),tax:dsNum(tax),total:dsNum(total)}}
 function dsCreditLine(i){const taxable=dsNum((+i.qty||0)*(+i.rate||0)),cgst=dsNum(taxable*(+i.cgst||0)/100),sgst=dsNum(taxable*(+i.sgst||0)/100),igst=dsNum(taxable*(+i.igst||0)/100),tax=dsNum(cgst+sgst+igst);return{taxable,cgst,sgst,igst,tax,amount:dsNum(taxable+tax)}}
 function dsCreditTotals(items){let taxable=0,cgst=0,sgst=0,igst=0,tax=0,total=0;(items||[]).forEach(i=>{const l=dsCreditLine(i);taxable+=l.taxable;cgst+=l.cgst;sgst+=l.sgst;igst+=l.igst;tax+=l.tax;total+=l.amount});return{taxable:dsNum(taxable),cgst:dsNum(cgst),sgst:dsNum(sgst),igst:dsNum(igst),tax:dsNum(tax),total:dsNum(total)}}
-function dsChallanTotals(items){let qty=0,val=0;(items||[]).forEach(i=>{qty+=(+i.qty||0);val+=dsNum((+i.qty||0)*(+i.rate||0))});return{qty:dsNum(qty),total:dsNum(val)}}
+function dsChallanTotals(items){let qty=0,val=0;(Array.isArray(items)?items:[]).forEach(i=>{if(!i)return;qty+=(+i.qty||0);val+=dsNum((+i.qty||0)*(+i.rate||0))});return{qty:dsNum(qty),total:dsNum(val)}}
 
 function dsNewInv(src){const s=DB.d.set||{},d=dsDefaults(),q=src||{},items=(q.items&&q.items.length?q.items:[dsBlankItem()]).map(i=>dsInvItem(i));
  return{id:'',no:q.no||('INV-'+dsPad(StudioStore.peek())),date:q.date||dsDateISO(),party:q.party||q.cust||'',gstin:q.gstin||'',phone:q.phone||'',addr:q.addr||q.address||'',pos:q.pos||'',state:q.state||'',sameConsignee:q.sameConsignee!==false,consignee:q.consignee||'',shipAddr:q.shipAddr||'',consigneeGstin:q.consigneeGstin||'',shipState:q.shipState||'',pay:q.pay||'Credit',note:q.note||'',paid:!!q.paid,items,
@@ -143,7 +143,7 @@ function dsQuoteHtml(d){const s=DB.d.set||{},t=dsTotals(d.items),items=(d.items|
   <div class="a4-foot">This is a computer generated quotation. • ${esc(s.foot||'Thank you! Visit again.')}</div></div>`}
 
 /* ---------- A4 HTML: delivery challan / e-way bill ---------- */
-function dsChallanHtml(d){const s=DB.d.set||{},t=dsChallanTotals(d.items),items=(d.items||[]).filter(i=>String(i.name||'').trim()||+i.qty);
+function dsChallanHtml(d){const s=DB.d.set||{},all=Array.isArray(d.items)?d.items.filter(Boolean):[],t=dsChallanTotals(all),items=all.filter(i=>String(i.name||'').trim()||+i.qty);
  const rows=items.map((i,k)=>`<tr><td class="c">${k+1}</td><td><b>${esc(i.name||'Item')}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${i.qty}</td><td class="c">${esc(i.unit||'PCS')}</td><td class="r">${inr(i.rate)}</td><td class="r"><b>${inr((+i.qty||0)*(+i.rate||0))}</b></td></tr>`).join('')||'<tr><td colspan="7" class="c">No items added</td></tr>';
  return`<div class="rc a4doc a4-challan">
   <div class="a4-top"><div class="a4-seller">${dsSeller()}</div><div class="a4-doct"><h1>DELIVERY CHALLAN</h1><p>Goods Dispatch Note • E-Way Bill</p><table class="a4-meta"><tr><td>Challan No.</td><td>${esc(d.no||'—')}</td></tr><tr><td>Challan Date</td><td>${dsDateF(dsDateT(d.date))}</td></tr><tr><td>E-Way Bill No.</td><td>${esc(d.eway||'—')}</td></tr><tr><td>Vehicle No.</td><td>${esc(d.vehicle||'—')}</td></tr></table></div></div>
@@ -166,7 +166,12 @@ function dsHtmlFor(kind,d){return kind==='inv'?dsInvHtml(d):kind==='quo'?dsQuote
 /* Preview-only wrapper: gives the challan/credit fragment the same isolated
    A4 document + scaled iframe treatment as the quotation preview. Print keeps
    using the plain dsHtmlFor() fragment through Print.raw(). */
-function dsA4PreviewDoc(body){const css=new URL('pos.css',document.baseURI).href;return`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${css}"><style>*{box-sizing:border-box;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`}
+let dsA4Css=null,dsA4CssP=null;
+function dsA4CssText(){if(dsA4Css!=null)return Promise.resolve(dsA4Css);
+ try{for(let i=0;i<document.styleSheets.length;i++){const s=document.styleSheets[i],h=s.href||'';if(h.indexOf('/pos.css')<0||!s.cssRules||!s.cssRules.length)continue;
+  dsA4Css=Array.prototype.map.call(s.cssRules,r=>r.cssText).join('\n');return Promise.resolve(dsA4Css)}}catch(e){}
+ if(!dsA4CssP){const u=new URL('pos.css',document.baseURI).href;dsA4CssP=fetch(u).then(r=>r.ok?r.text():'').catch(()=>'').then(t=>dsA4Css=t)}return dsA4CssP}
+async function dsA4PreviewDoc(body){const href=new URL('pos.css',document.baseURI).href,css=await dsA4CssText(),styles=css?`<style>${css}</style>`:`<link rel="stylesheet" href="${href}">`;return`<!doctype html><html><head><meta charset="utf-8">${styles}<style>*{box-sizing:border-box;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`}
 
 /* ---------- STEP 3A: standalone Tally-style A4 tax invoice renderer ----------
    Doc.invoiceHTML(inv, shop, qrSvg) returns one complete A4 HTML document.
@@ -390,9 +395,15 @@ async function dsQuoteHtmlFull(d,shop){const s=shop||dsShop(),upi=d.upiId||s.upi
 async function dsPreview(){const kind=dsCur(),el=$('#dsPreview');if(!el)return;const d=dsState(kind);if(!d)return;
  const my=++DS.qrToken;
  if(el.tagName==='IFRAME'){
-  const html=(kind==='inv'||kind==='quo')?(kind==='inv'?await dsInvHtmlFull(d):await dsQuoteHtmlFull(d)):dsA4PreviewDoc(dsHtmlFor(kind,d));if(my!==DS.qrToken||!el.isConnected)return;
-  el.onload=()=>{try{const h=el.contentDocument&&el.contentDocument.documentElement?el.contentDocument.documentElement.scrollHeight:0;el.dataset.h=String(Math.max(1123,+h||0))}catch(e){el.dataset.h='1123'}dsFitPreview()};
-  el.srcdoc=html;dsFitPreview();return}
+  const fast=kind==='chal'||kind==='cn';
+  if(fast&&el.dataset.dsReady==='1'&&el.dataset.dsKind===kind&&el.contentDocument&&el.contentDocument.body){
+   el.contentDocument.body.innerHTML=dsHtmlFor(kind,d);
+   try{el.dataset.h=String(Math.max(1123,el.contentDocument.documentElement.scrollHeight||0))}catch(e){el.dataset.h='1123'}
+   dsFitPreview();return}
+  const html=(kind==='inv'||kind==='quo')?(kind==='inv'?await dsInvHtmlFull(d):await dsQuoteHtmlFull(d)):await dsA4PreviewDoc(dsHtmlFor(kind,d));if(my!==DS.qrToken||!el.isConnected)return;
+  el.dataset.dsKind=kind;el.dataset.dsReady='0';
+  el.onload=()=>{el.dataset.dsReady='1';try{const h=el.contentDocument&&el.contentDocument.documentElement?el.contentDocument.documentElement.scrollHeight:0;el.dataset.h=String(Math.max(1123,+h||0))}catch(e){el.dataset.h='1123'}dsFitPreview();if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{try{dsFitPreview()}catch(e){}})};
+  dsFitPreview();el.srcdoc=html;dsFitPreview();return}
  el.innerHTML=dsHtmlFor(kind,d);
  if(kind==='inv'&&d.upiId){const slot=el.querySelector('[data-dsqr]');if(slot){const svg=await Barcode.qrSvg(dsUpiUri(d)).catch(()=>'');if(my===DS.qrToken&&slot.isConnected)slot.innerHTML=svg}}}
 function dsPrintHtml(html){const f=document.createElement('iframe');f.setAttribute('aria-hidden','true');
