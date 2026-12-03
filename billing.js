@@ -69,7 +69,7 @@ function saveBill(pr){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.c
 /* ---- PHASE 2: ultra-fast calculator billing (keypad-first, additive) ---- */
 const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,round:1,cust:'',phone:'',note:'',cash:''};
 try{const s=JSON.parse(localStorage.getItem('mx_calc_v1'));if(s&&typeof s==='object'){Object.assign(Calc,s);if(s.q!=null&&!s.qty)Calc.qty=String(s.q);if(s.a!=null&&!s.amt)Calc.amt=String(s.a);delete Calc.q;delete Calc.a}}catch(e){}
-let CALC_NM=false,CALC_OPTS=false;
+let CALC_NM=false;
 const calcSave=()=>localStorage.setItem('mx_calc_v1',JSON.stringify(Calc));
 function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),dtype=Calc.dtype==='pct'?'pct':'amt',disc=Math.min(sub,Math.max(0,dtype==='pct'?sub*(+Calc.disc||0)/100:+Calc.disc||0)),base=sub-disc,rate=Calc.gstOn?Math.max(0,+Calc.gstRate||0):0,tax=base*rate/100,raw=base+tax,total=Calc.round?Math.round(raw):Math.round(raw*100)/100;return{sub,disc,dtype,rate,tax,raw,total,round:total-raw,count:Calc.items.reduce((s,i)=>s+(+i.qty||0),0)}}
 function calcFocus(f){Calc.f=f==='a'?'a':'q';calcSave();calcUI()}
@@ -92,7 +92,9 @@ function calcEditSave(i){const it=Calc.items[i];if(!it)return;const q=+((($('#ce
 function calcResetEntry(){Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.dtype='amt';Calc.gstOn=false;Calc.gstRate=18;Calc.pay='Cash';Calc.cash='';Calc.note='';Calc.f='q';CALC_NM=false;calcSave()}
 function calcNameHTML(){return (CALC_NM||Calc.label)?`<input id="calcLabel" class="calc-label" placeholder="Item name (optional)" value="${esc(Calc.label)}" oninput="Calc.label=this.value;calcSave()" onkeydown="if(event.key==='Enter'){event.preventDefault();calcNext()}">`:`<button class="calc-addname" onclick="CALC_NM=true;calcNameUI();const e=$('#calcLabel');if(e)e.focus()">${I('plus',14)} Add name</button>`}
 function calcNameUI(){const el=$('#calcName');if(!el)return;el.innerHTML=calcNameHTML()}
-function calcListHTML(){return Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${k+1}. ${esc(i.name)}</b><div class="calc-li-sub"><button onclick="calcQty(${k},-1)" aria-label="Decrease quantity">−</button><span>${i.qty}</span><button onclick="calcQty(${k},1)" aria-label="Increase quantity">+</button><small>× ${inr(i.price)}</small></div></div><span>${inr(i.qty*i.price)}</span><div class="calc-li-act"><button class="calc-edit" onclick="calcEdit(${k})" aria-label="Edit">Edit</button><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap Add</div>'}
+function calcListHTML(){const rows=Calc.items.map((i,k)=>{const nm=String(i.name||'').trim(),show=nm&&!/^Item\s+\d+$/i.test(nm);return `<div class="calc-tr"><span class="calc-sr">${k+1}</span><div class="calc-qty"><button onclick="calcQty(${k},-1)" aria-label="Decrease quantity">−</button><b>${i.qty}</b><button onclick="calcQty(${k},1)" aria-label="Increase quantity">+</button></div><span class="calc-price">${inr(i.price)}</span><span class="calc-total">${inr(i.qty*i.price)}</span><button class="calc-del" onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div>${show?`<div class="calc-name">${esc(nm)}</div>`:''}`}).join('');
+ if(!Calc.items.length)return '<div class="calc-empty">Type Qty × Amount and tap Add</div>';
+ return `<div class="calc-table"><div class="calc-tr calc-th"><span>Sr No</span><span>Qty</span><span>Price</span><span>Total</span><span></span></div>${rows}</div>`}
 function calcClear(){if(!Calc.items.length)return;Dlg.confirm('Clear all calculator items?',()=>{Calc.items=[];calcSave();calcUI()},{yes:'Clear',danger:1})}
 function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+inr(Math.abs(x));
  const qv=$('#calcQ b'),av=$('#calcA b');if(qv)qv.textContent=Calc.qty||'1';if(av)av.textContent=Calc.amt||'0';
@@ -107,7 +109,8 @@ function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+i
  if(el('calcNext'))el('calcNext').textContent=Calc.f==='q'?'Next →':'Add +';
  if(el('calcRound'))el('calcRound').textContent=money(t.round);
  if(el('calcRoundRow'))el('calcRoundRow').style.display=Math.abs(t.round)>=0.005?'flex':'none';
- const q=$('#calcQ'),a=$('#calcA');if(q)q.classList.toggle('on',Calc.f==='q');if(a)a.classList.toggle('on',Calc.f==='a')}
+ const q=$('#calcQ'),a=$('#calcA');if(q)q.classList.toggle('on',Calc.f==='q');if(a)a.classList.toggle('on',Calc.f==='a');
+ const pr=$('#calcPayRow');if(pr)[...pr.children].forEach(b=>b.classList.toggle('on',b.dataset.pay===Calc.pay))}
 V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';if(!['Cash','UPI','Card'].includes(Calc.pay))Calc.pay='Cash';const t=calcTotals();
  return `<div class="pagehead"><div><h1>Fast Calc</h1><p>Keypad billing • Qty × Amount</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="calcClear()">Clear</button><button class="btn o sm" onclick="calcHistory()">${I('clock',15)} History</button></div></div>
  <div class="calc-wrap">
@@ -130,11 +133,13 @@ V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';if(!['Cash','UPI','Card'].inc
    <div class="ln" id="calcDiscRow" style="display:${t.disc>0?'flex':'none'}"><span>Discount</span><b id="calcDisc">-${inr(t.disc)}</b></div>
    <div class="ln" id="calcTaxRow" style="display:${t.tax>0?'flex':'none'}"><span>GST${t.rate?' ('+t.rate+'%)':''}</span><b id="calcTax">${inr(t.tax)}</b></div>
    <div class="ln" id="calcRoundRow" style="display:${Math.abs(t.round)>=0.005?'flex':'none'}"><span>Round off</span><b id="calcRound">${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>
-   <button class="calc-opts-link" onclick="calcOpts()">${I('plus',13)} Discount / GST</button>
-   <div id="calcOpts">${CALC_OPTS?calcOptsHTML():''}</div>
+   <div id="calcOpts">${calcOptsHTML()}</div>
   </div>
  </div>
- <div class="calcbar"><div class="calcbar-in"><button class="calc-sum" onclick="calcOpts()"><small>${t.count} item${t.count===1?'':'s'}</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcStore(false)">Save</button><button class="btn b" onclick="calcStore(true)">${I('printer',16)} Print</button><button class="btn b" onclick="calcCheckout()">Checkout</button></div></div>`;
+ <div class="calcbar">
+  <div class="calcbar-in calcbar-pay"><div class="pay-row" id="calcPayRow">${['Cash','UPI','Card'].map(p=>`<button data-pay="${p}" class="${Calc.pay===p?'on':''}" onclick="calcPay('${p}')">${p}</button>`).join('')}</div></div>
+  <div class="calcbar-in"><button class="calc-sum" onclick="calcPreview()"><small>${t.count} item${t.count===1?'':'s'}</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcStore(false)">Save</button><button class="btn b" onclick="calcStore(true)">${I('printer',16)} Print</button><button class="btn b" onclick="calcPreview()">${I('file',16)} Preview</button></div>
+ </div>`;
 };
 function calcDetailSum(){const t=calcTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v},show=(id,on)=>{const e=$('#'+id);if(e)e.style.display=on?'flex':'none'};
  set('cdSub',inr(t.sub));set('cdDisc','-'+inr(t.disc));set('cdTax',inr(t.tax));set('cdTotal',inr(t.total));
@@ -167,14 +172,15 @@ function calcOptsHTML(){return `<div class="fg calc-opts">
  <div><label class="lb">Discount type</label><select onchange="Calc.dtype=this.value;calcSave();calcOptsUI();calcUI()"><option value="amt" ${Calc.dtype!=='pct'?'selected':''}>₹ Amount</option><option value="pct" ${Calc.dtype==='pct'?'selected':''}>% Percent</option></select></div>
  <div><label class="lb">GST</label><select onchange="Calc.gstOn=this.value==='1';calcSave();calcUI()"><option value="0" ${!Calc.gstOn?'selected':''}>Off</option><option value="1" ${Calc.gstOn?'selected':''}>Add GST</option></select></div>
  <div><label class="lb">GST %</label><input type="number" min="0" inputmode="decimal" value="${Calc.gstRate||''}" oninput="Calc.gstRate=+this.value||0;calcSave();calcUI()" placeholder="18"></div>
- <div><label class="lb">Payment</label><select onchange="Calc.pay=this.value;calcSave()">${['Cash','UPI','Card'].map(p=>`<option ${Calc.pay===p?'selected':''}>${p}</option>`).join('')}</select></div>
 </div>`}
 function calcOptsUI(){const el=$('#calcOpts');if(el)el.innerHTML=calcOptsHTML()}
-function calcOpts(){CALC_OPTS=!CALC_OPTS;calcOptsUI()}
+function calcPay(p){Calc.pay=p;calcSave();const r=$('#calcPayRow');if(r)[...r.children].forEach(b=>b.classList.toggle('on',b.dataset.pay===p))}
+function calcBillObj(){const t=calcTotals();return{id:'preview',no:'PREVIEW',t:Date.now(),items:Calc.items.map(i=>({...i})),sub:t.sub,disc:t.disc,dtype:t.dtype,tax:t.tax,gstRate:t.rate,gstOn:!!Calc.gstOn,total:t.total,round:t.round,pay:Calc.pay||'Cash',cust:(Calc.cust||'').trim(),phone:(Calc.phone||'').trim(),note:Calc.note,calc:true,src:'fastcalc'}}
+function calcPreview(){if(!Calc.items.length)return toast('Add at least one item');const b=calcBillObj();
+ openSheet(`<h3>Bill Preview</h3><p class="mut">This is how the receipt will print</p><div class="calc-preview">${Print.calcHtml(b,Paper.sheet())}</div><div class="acts"><button class="btn o" onclick="closeAll()">Close</button><button class="btn b" onclick="closeAll();calcStore(true)">${I('printer',18)} Print</button></div>`)}
 function calcStore(pr){const D=DB.d;if(!Calc.items.length)return toast('Add at least one item');const ph=(Calc.phone||'').trim(),nm=(Calc.cust||'').trim();
  let c=null;if(ph||nm){c=D.custs.find(x=>ph&&x.phone===ph)||(!ph&&D.custs.find(x=>x.name.toLowerCase()===nm.toLowerCase()));if(!c){c={id:uid(),name:nm||'Customer',phone:ph,due:0};D.custs.push(c)}}
- const t=calcTotals(),items=Calc.items.map(i=>({...i}));
- const b={id:uid(),no:D.seq++,t:Date.now(),items,sub:t.sub,disc:t.disc,dtype:t.dtype,tax:t.tax,gstRate:t.rate,gstOn:!!Calc.gstOn,total:t.total,round:t.round,pay:Calc.pay,custId:c?c.id:'',cust:c?c.name:(nm||''),phone:c?c.phone:(ph||''),note:Calc.note,calc:true,src:'fastcalc'};
+ const b=calcBillObj();b.id=uid();b.no=D.seq++;b.t=Date.now();b.custId=c?c.id:'';b.cust=c?c.name:(nm||'');b.phone=c?c.phone:(ph||'');
  if(c&&b.pay==='Credit')c.due=(c.due||0)+b.total;
  D.bills.unshift(b);DB.save();calcResetEntry();
  toast('Fast Calc #'+b.no+' saved');render();if(pr)Print.run(b)}
