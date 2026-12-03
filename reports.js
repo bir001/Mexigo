@@ -24,7 +24,7 @@ function homeBarInfo(i){const x=HDS[i];if(x)toast(x.label+' — Sales '+inr(x.sa
 function hdSwipeStart(e){HDX=e.changedTouches&&e.changedTouches[0]?e.changedTouches[0].clientX:null}
 function hdSwipeEnd(e){if(HDX==null||!e.changedTouches||!e.changedTouches[0])return;const dx=e.changedTouches[0].clientX-HDX;HDX=null;if(Math.abs(dx)<40)return;
  const order=['today','month','year'];let i=order.indexOf(HP);i=dx<0?Math.min(order.length-1,i+1):Math.max(0,i-1);if(order[i]!==HP){HP=order[i];render()}}
-const homeTile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span class="hd-ic">${I(ic,21)}</span><span>${label}</span></button>`;
+const homeTile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span class="hd-ic">${I(ic,27)}</span><span>${label}</span></button>`;
 V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.stock<=p.min),series=homeSeries(HP);HDS=series;
  const max=Math.max(1,...series.map(x=>Math.max(x.sales,x.buy)));
  const bar=(v,c)=>`<i class="hd-bar ${c}" style="height:${v?Math.max(3,Math.round(v/max*100)):0}%"></i>`;
