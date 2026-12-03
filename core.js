@@ -18,7 +18,7 @@ const THEMES=[['royal','Royal Blue','#1F5BFF','#0B3BD6'],['dark','Dark','#22C55E
 const THEME_IDS=THEMES.map(t=>t[0]);
 (()=>{const t=document.documentElement.dataset.theme;if(!THEME_IDS.includes(t)){document.documentElement.dataset.theme='royal';try{localStorage.removeItem('mx_theme')}catch(e){}}})();
 const MENU=[
- {t:'Sell',items:[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['billing','scan','Scan Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['returns','undo','Returns']]},
+ {t:'Sell',items:[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['scanbill','scan','Scan Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['returns','undo','Returns']]},
  {t:'Buy & Stock',items:[['stock','store','Inventory & Purchase'],['products','box','Products & Categories'],['suppliers','truck','Suppliers']]},
  {t:'People',items:[['customers','users','Customers'],['suppliers','truck','Suppliers']]},
  {t:'Insights',items:[['reports','chart','Reports']]},
@@ -42,7 +42,7 @@ function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n
 function newBillGo(){closeAll();if(typeof Cart!=='undefined'&&Cart.items.length)tabNew();else go('billing')}
 function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='undefined'&&Cloud.prof,e=$('#hset');if(e)e.innerHTML=p?`<span class="avt">${esc((p.name||p.email||'U')[0].toUpperCase())}</span>`:I('user',22)}
 function render(){if(typeof Cloud!=='undefined'&&Cloud.gate)return Cloud.screen();hdr();let n=location.hash.slice(1)||'home';if(!V[n])n='home';if(typeof MexigoAccess!=='undefined'){const af=MexigoAccess.routeFeature(n);if(af&&!MexigoAccess.can(af)){MexigoAccess.pending=n;n='upgrade'}}if(typeof Cloud!=='undefined'&&Cloud.blocked()&&!['plans','account','settings'].includes(n))n='paywall';document.body.classList.toggle('posmode',n==='billing'||n==='fastcalc');
- document.body.classList.toggle('calcmode',n==='fastcalc');$('#app').innerHTML=V[n]();(AFTER[n]||(()=>{}))();window.scrollTo(0,0);
+ document.body.classList.toggle('calcmode',n==='fastcalc');document.body.classList.toggle('scanmode',n==='scanbill');$('#app').innerHTML=V[n]();(AFTER[n]||(()=>{}))();window.scrollTo(0,0);
  const L=[['home','home','Home'],['bills','receipt','Bills'],['fab','plus','New Bill'],['labels','tag','Labels'],['parties','store','Stock/Parties']];
  const navOn=k=>k==='parties'?['parties','stock','customers','suppliers','products','party'].includes(n):k==='bills'?['bills','billing'].includes(n):k===n;
  $('#nav').innerHTML=n==='billing'?'':L.map(m=>m[0]==='fab'?`<a class="fab" onclick="newBillGo()" aria-label="New Bill">${I('plus',30)}<span class="lab">New Bill</span></a>`:`<a class="${navOn(m[0])?'on':''}" onclick="go('${m[0]}')">${I(m[1],22)}<span>${m[2]}</span></a>`).join('')}

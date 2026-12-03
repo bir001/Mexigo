@@ -225,3 +225,101 @@ function calcQuote(){const D=DB.d;if(!Calc.items.length)return toast('Add at lea
  else if(e.key==='Tab'){e.preventDefault();calcFocus(Calc.f==='q'?'a':'q')}
  else if(e.key==='Escape'){calcKey('clear')}
 })})();
+
+/* ---- STEP 8: dedicated scan-only billing ---- */
+const Scan={items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,cust:'',phone:'',note:'',opts:false,busy:false};
+try{const s=JSON.parse(localStorage.getItem('mx_scan_v1'));if(s&&typeof s==='object')Object.assign(Scan,s)}catch(e){}
+Scan.busy=false;
+const scanSave=()=>localStorage.setItem('mx_scan_v1',JSON.stringify(Scan));
+function scanFind(code){const c=String(code||'').trim().toUpperCase();if(!c)return null;return DB.d.prods.find(p=>p.bc&&String(p.bc).trim().toUpperCase()===c)||null}
+function scanTotals(){const sub=Scan.items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),dtype=Scan.dtype==='pct'?'pct':'amt',disc=Math.min(sub,Math.max(0,dtype==='pct'?sub*(+Scan.disc||0)/100:+Scan.disc||0)),base=sub-disc,rate=Scan.gstOn?Math.max(0,+Scan.gstRate||0):0,tax=base*rate/100,raw=base+tax,total=Math.round(raw),qty=Scan.items.reduce((s,i)=>s+(+i.qty||0),0);return{sub,disc,dtype,rate,tax,raw,total,round:total-raw,lines:Scan.items.length,qty,idisc:0}}
+function scanBeep(ok){try{const A=window.AudioContext||window.webkitAudioContext;if(A){const ac=scanBeep.ac||(scanBeep.ac=new A()),o=ac.createOscillator(),g=ac.createGain();o.type='sine';o.frequency.value=ok?1250:280;g.gain.value=.07;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+(ok?0.08:0.18))}}catch(e){}if(navigator.vibrate)navigator.vibrate(ok?60:[40,60,40])}
+function scanAdd(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return toast('Product not found');const it=Scan.items.find(x=>x.id===id);if((+p.stock||0)<=0)return toast('Out of stock: '+p.name);if((+p.stock||0)<=(it?it.qty:0))return toast('Not enough stock: '+p.name);
+ if(it)it.qty++;else Scan.items.push({id:p.id,name:p.name,price:+p.price||0,cost:+p.cost||0,gst:+p.gst||0,cat:p.cat||'',qty:1,bc:p.bc||''});
+ scanBeep(true);scanSave();scanUI();scanScrollLatest(it?it.id:id)}
+function scanCode(code){const c=String(code||'').trim();if(!c)return false;const p=scanFind(c);if(p){scanAdd(p.id);return true}
+ scanBeep(false);if($('#sheet')&&$('#sheet').classList.contains('open'))closeAll();scanNewProduct(c);return false}
+function scanScrollLatest(id){const l=$('#scanList');if(!l)return;const row=id?[...l.querySelectorAll('.scan-item')].find(e=>e.dataset.id===id):null;if(row&&row.scrollIntoView){try{row.scrollIntoView({block:'nearest'})}catch(e){}}else l.scrollTop=l.scrollHeight}
+function scanListHTML(){if(!Scan.items.length)return `<div class="scan-empty"><b>Ready to Scan</b>Scan a product to add it to your bill.</div>`;
+ return Scan.items.map((i,k)=>`<div class="scan-item" data-id="${esc(i.id)}"><span class="scan-sr">${k+1}</span><div class="scan-info"><b>${esc(i.name)}</b><small>${inr(i.price)} each${i.bc?' • '+esc(i.bc):''}</small></div><div class="scan-qty"><button onclick="scanQty(${k},-1)" aria-label="Decrease quantity">−</button><span>${i.qty}</span><button onclick="scanQty(${k},1)" aria-label="Increase quantity">+</button></div><b class="scan-line">${inr(i.qty*i.price)}</b><button class="scan-del" onclick="scanDel(${k})" aria-label="Remove">${I('x',15)}</button></div>`).join('')}
+function scanExtraHTML(t){const p=[];if(t.disc)p.push(`<span>Discount <b>-${inr(t.disc)}</b></span>`);if(t.tax)p.push(`<span>GST${t.rate?' '+t.rate+'%':''} <b>${inr(t.tax)}</b></span>`);if(Math.abs(t.round)>=0.005)p.push(`<span>Round <b>${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></span>`);return p.join('')}
+function scanUI(){const t=scanTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
+ const l=$('#scanList'),st=l?l.scrollTop:0;if(l)l.innerHTML=scanListHTML();if(l)l.scrollTop=st;
+ set('scanItems',t.lines);set('scanSub',inr(t.sub));set('scanTotal',inr(t.total));
+ set('scanQtyHead',t.lines+' item'+(t.lines===1?'':'s')+' • '+t.qty+' qty');
+ set('scanDiscVal','-'+inr(t.disc));set('scanTaxVal',inr(t.tax));set('scanRoundVal',(t.round<0?'-':'+')+inr(Math.abs(t.round)));
+ const x=$('#scanExtra');if(x)x.innerHTML=scanExtraHTML(t);
+ const b=$('#scanCreateBtn');if(b){b.disabled=!Scan.items.length;b.classList.toggle('disabled',!Scan.items.length)}
+ const o=$('#scanOpts');if(o)o.style.display=Scan.opts?'block':'none';const sb=$('.scanbill');if(sb)sb.classList.toggle('scan-opt-open',Scan.opts)}
+function scanQty(i,d){const it=Scan.items[i];if(!it)return;if(d>0){const p=DB.d.prods.find(x=>x.id===it.id);if(p&&it.qty>=(+p.stock||0))return toast('Not enough stock: '+it.name)}it.qty+=d;if(it.qty<=0)Scan.items.splice(i,1);scanSave();scanUI()}
+function scanDel(i){Scan.items.splice(i,1);scanSave();scanUI()}
+function scanClear(){if(!Scan.items.length)return;Dlg.confirm('Clear this scanned bill?',()=>{scanReset();scanUI()},{yes:'Clear',danger:1})}
+function scanOptsHTML(){const t=scanTotals();return `<div class="scan-optgrid">
+ <div><label class="lb">Discount ${Scan.dtype==='pct'?'%':'₹'}</label><input type="number" min="0" inputmode="decimal" value="${Scan.disc||''}" oninput="Scan.disc=+this.value||0;scanSave();scanUI()" placeholder="0"></div>
+ <div><label class="lb">Discount type</label><select onchange="Scan.dtype=this.value;scanSave();scanOptsUI();scanUI()"><option value="amt" ${Scan.dtype!=='pct'?'selected':''}>₹ Amount</option><option value="pct" ${Scan.dtype==='pct'?'selected':''}>% Percent</option></select></div>
+ <div><label class="lb">GST</label><select onchange="Scan.gstOn=this.value==='1';scanSave();scanUI()"><option value="0" ${!Scan.gstOn?'selected':''}>Off</option><option value="1" ${Scan.gstOn?'selected':''}>Add GST</option></select></div>
+ <div><label class="lb">GST %</label><input type="number" min="0" inputmode="decimal" value="${Scan.gstRate||''}" oninput="Scan.gstRate=+this.value||0;scanSave();scanUI()" placeholder="18"></div>
+ <div class="full scan-optlines"><span>Discount <b id="scanDiscVal">-${inr(t.disc)}</b></span><span>GST <b id="scanTaxVal">${inr(t.tax)}</b></span>${Math.abs(t.round)>=0.005?`<span>Round <b id="scanRoundVal">${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></span>`:''}</div>
+</div>`}
+function scanOptsUI(){const e=$('#scanOpts');if(e&&Scan.opts)e.innerHTML=scanOptsHTML()}
+function scanOpts(){Scan.opts=!Scan.opts;scanSave();const e=$('#scanOpts');if(e){e.style.display=Scan.opts?'block':'none';if(Scan.opts)e.innerHTML=scanOptsHTML()}
+ const sb=$('.scanbill');if(sb)sb.classList.toggle('scan-opt-open',Scan.opts)}
+function scanNewProduct(bc){const D=DB.d,cat=D.cats[0]||'';
+ openSheet(`<h3>New Product</h3><p class="mut">Barcode not found. Add this product once and it will be added to the bill.</p><div class="fg">
+ <div class="full"><label class="lb">Barcode</label><input id="sp_bc" value="${esc(bc)}"></div>
+ <div class="full"><label class="lb">Product name</label><input id="sp_name" placeholder="e.g. Parle-G 100g"></div>
+ <div class="full"><label class="lb">Category</label><select id="sp_cat">${D.cats.map(c=>`<option ${c===cat?'selected':''}>${esc(c)}</option>`).join('')}</select></div>
+ <div><label class="lb">Selling price</label><input id="sp_price" type="number" min="0" inputmode="decimal" placeholder="0"></div>
+ <div><label class="lb">Cost price</label><input id="sp_cost" type="number" min="0" inputmode="decimal" placeholder="0"></div>
+ <div><label class="lb">GST %</label><input id="sp_gst" type="number" min="0" inputmode="decimal" value="0"></div>
+ <div><label class="lb">Stock</label><input id="sp_stock" type="number" min="0" inputmode="numeric" value="1"></div>
+ <div><label class="lb">Low stock alert</label><input id="sp_min" type="number" min="0" inputmode="numeric" value="5"></div>
+ </div><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="scanProdSave()">${I('check',17)} Save & Add</button></div>`);
+ setTimeout(()=>{const e=$('#sp_name');if(e)e.focus()},320)}
+function scanProdSave(){const D=DB.d,g=k=>($('#sp_'+k)?$('#sp_'+k).value.trim():''),n=k=>+g(k)||0,name=g('name'),bc=g('bc');
+ if(!name)return toast('Enter product name');if(bc&&D.prods.some(p=>p.bc&&String(p.bc).toUpperCase()===bc.toUpperCase()))return toast('This barcode is already used by another item');
+ const p={id:uid(),name,cat:$('#sp_cat').value,price:n('price'),cost:n('cost'),gst:n('gst'),stock:g('stock')===''?1:n('stock'),min:g('min')===''?5:n('min'),bc,img:''};
+ D.prods.push(p);DB.save();closeAll();scanAdd(p.id);toast('Product added: '+p.name)}
+function scanCustFill(phone){const c=DB.d.custs.find(x=>x.phone===String(phone||'').trim());if(!c)return;Scan.cust=c.name||'';Scan.phone=c.phone||'';scanSave();const e=$('#scanCustName');if(e)e.value=Scan.cust}
+function scanPay(p){Scan.pay=p;scanSave();const r=$('#scanPay');if(r)r.innerHTML=['Cash','UPI','Card','Credit'].map(x=>`<button data-pay="${x}" class="${x===p?'on':''}" onclick="scanPay('${x}')">${x===p?I('check',13):''}${x}</button>`).join('');const e=$('#scanSheetPay');if(e)e.textContent='('+p+')';const h=$('#scanPayHead');if(h)h.textContent=p}
+function scanCreate(){if(!Scan.items.length)return toast('Scan at least one product');const t=scanTotals(),D=DB.d;
+ openSheet(`<h3>Create Bill</h3><p class="mut">${t.lines} item${t.lines===1?'':'s'} • ${t.qty} qty • ${inr(t.total)}</p>
+ <div class="pay-head">Payment mode <span id="scanPayHead">${Scan.pay}</span></div><div class="pays" id="scanPay">${['Cash','UPI','Card','Credit'].map(p=>`<button data-pay="${p}" class="${Scan.pay===p?'on':''}" onclick="scanPay('${p}')">${Scan.pay===p?I('check',13):''}${p}</button>`).join('')}</div>
+ <div class="fg" style="margin-top:12px"><div><label class="lb">Customer mobile</label><input type="tel" inputmode="numeric" list="scanCl" value="${esc(Scan.phone)}" oninput="Scan.phone=this.value;scanSave()" onchange="scanCustFill(this.value)" placeholder="Optional"><datalist id="scanCl">${D.custs.filter(c=>c.phone).map(c=>`<option value="${esc(c.phone)}">${esc(c.name)}</option>`).join('')}</datalist></div><div><label class="lb">Customer name</label><input id="scanCustName" value="${esc(Scan.cust)}" oninput="Scan.cust=this.value;scanSave()" placeholder="Optional"></div><div class="full"><label class="lb">Note</label><input value="${esc(Scan.note)}" oninput="Scan.note=this.value;scanSave()" placeholder="Optional"></div></div>
+ <div class="ln"><span>Subtotal</span><b>${inr(t.sub)}</b></div>${t.disc?`<div class="ln ok"><span>Discount</span><b>-${inr(t.disc)}</b></div>`:''}${t.tax?`<div class="ln"><span>GST${t.rate?' ('+t.rate+'%)':''}</span><b>${inr(t.tax)}</b></div>`:''}${Math.abs(t.round)>=0.005?`<div class="ln"><span>Round off</span><b>${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>`:''}
+ <div class="ln tt"><span>Grand Total <small id="scanSheetPay">(${Scan.pay})</small></span><b>${inr(t.total)}</b></div>
+ <div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="scanCommit(false)">${I('check',18)} Complete Bill</button></div>
+ <div class="acts"><button class="btn b" onclick="scanCommit(true)">${I('printer',18)} Complete & Print</button></div>`)}
+function scanCommit(pr){const D=DB.d;if(Scan.busy)return;if(!Scan.items.length)return toast('Scan at least one product');const ph=(Scan.phone||'').trim(),nm=(Scan.cust||'').trim();
+ if(Scan.pay==='Credit'&&!ph&&!nm)return toast('Enter customer name or mobile for Credit');
+ let c=null;if(ph||nm){c=D.custs.find(x=>ph&&x.phone===ph)||(!ph&&D.custs.find(x=>x.name.toLowerCase()===nm.toLowerCase()));if(!c){c={id:uid(),name:nm||'Customer',phone:ph,due:0};D.custs.push(c)}}
+ Scan.busy=true;const t=scanTotals(),items=Scan.items.map(i=>({...i,gst:Scan.gstOn?t.rate:0}));
+ const b={id:uid(),no:D.seq++,t:Date.now(),items,sub:t.sub,disc:t.disc,dtype:t.dtype,tax:t.tax,gstRate:t.rate,gst:!!Scan.gstOn,round:t.round,total:t.total,itemDiscount:0,pay:Scan.pay,custId:c?c.id:'',cust:c?c.name:'',phone:c?c.phone:'',note:Scan.note,type:'sale',src:'scan'};
+ b.items.forEach(i=>{const p=D.prods.find(x=>x.id===i.id);if(p)p.stock=Math.max(0,(+p.stock||0)-(+i.qty||0))});
+ if(c&&b.pay==='Credit')c.due=(c.due||0)+b.total;
+ D.bills.unshift(b);DB.save();scanReset();closeAll();toast('Bill #'+b.no+' saved • Ready to scan');render();Scan.busy=false;if(pr){try{Print.run(b)}catch(e){toast('Print failed: '+(e.message||e))}}}
+function scanReset(){Scan.items=[];Scan.disc=0;Scan.dtype='amt';Scan.gstOn=false;Scan.gstRate=18;Scan.pay='Cash';Scan.cust='';Scan.phone='';Scan.note='';Scan.opts=false;scanSave()}
+V.scanbill=()=>{if(!['Cash','UPI','Card','Credit'].includes(Scan.pay))Scan.pay='Cash';const t=scanTotals();
+ return `<div class="scanbill${Scan.opts?' scan-opt-open':''}">
+ <div class="pagehead"><div><h1>Scan Billing</h1><p>Scan a barcode to start billing</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="scanClear()">${I('trash',14)} Clear</button></div></div>
+ <div class="panel card scan-top">
+  <div class="scan-hero"><div class="scan-ico">${I('scan',26)}</div><div><h2>Scanner ready</h2><p>Camera scan or use a USB / Bluetooth barcode scanner</p></div><button class="btn b" onclick="scanCam()">${I('scan',18)} Camera Scan</button></div>
+  <div class="scan-inputrow"><div class="sf">${I('scan',18)}<input id="scanInput" placeholder="Scan barcode or type and press Enter" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();scanManual(this.value)}"></div><button class="btn o" onclick="scanManual(($('#scanInput')||{}).value)">Add</button></div>
+  <p class="scan-hint">Barcode + Enter auto-adds the product. Same product scans again → quantity +1.</p>
+ </div>
+ <div class="panel card scan-mid">
+  <div class="scan-mid-head"><h3>Scanned Products</h3><small id="scanQtyHead">${t.lines} item${t.lines===1?'':'s'} • ${t.qty} qty</small></div>
+  <div class="scan-list" id="scanList">${scanListHTML()}</div>
+ </div>
+ </div>
+ <div class="scanbar">
+  <div class="scanbar-in"><div class="scan-stats"><div><small>Total Items</small><b id="scanItems">${t.lines}</b></div><div><small>Subtotal</small><b id="scanSub">${inr(t.sub)}</b></div><div><small>Grand Total</small><b id="scanTotal">${inr(t.total)}</b></div><div class="scan-extra" id="scanExtra">${scanExtraHTML(t)}</div></div>
+   <div class="scanbar-btns"><button class="btn o" onclick="scanOpts()">${I('sliders',16)} Discount / GST</button><button id="scanCreateBtn" class="btn b" onclick="scanCreate()" ${Scan.items.length?'':'disabled'}>${I('receipt',18)} Create Bill</button></div>
+  </div>
+  <div id="scanOpts" class="scan-opts" style="display:${Scan.opts?'block':'none'}">${Scan.opts?scanOptsHTML():''}</div>
+ </div>`};
+AFTER.scanbill=()=>{scanUI()};
+function scanCam(){openScanner(code=>{if(scanCode(code))closeAll()})}
+function scanManual(v){const el=$('#scanInput'),c=String(v||'').trim();if(el)el.value='';if(c)scanCode(c)}
+(function(){let buf='',t=0;document.addEventListener('keydown',e=>{if(location.hash!=='#scanbill')return;const tg=(e.target||{}).tagName||'';if(/INPUT|TEXTAREA|SELECT/.test(tg))return;const n=Date.now();if(n-t>80)buf='';t=n;
+ if(e.key==='Enter'){if(buf.length>=3){scanCode(buf);e.preventDefault()}buf='';return}if(e.key&&e.key.length===1)buf+=e.key})})();

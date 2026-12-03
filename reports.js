@@ -58,7 +58,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
    ${homeTile('receipt','Invoice','newBillGo()')}
    ${homeTile('file','Tax Invoice',"MexigoAccess.go('taxinvoice','allowA4Templates')")}
    ${homeTile('zap','Fast Calc Bill',"MexigoAccess.go('fastcalc','allowCalculatorBilling')")}
-   ${homeTile('scan','Scan Billing',"go('billing')")}
+   ${homeTile('scan','Scan Billing',"go('scanbill')")}
    ${homeTile('file','Quotation',"MexigoAccess.go('quotation','allowA4Templates')")}
    ${homeTile('list','Challan',"go('challan')")}
   </div>

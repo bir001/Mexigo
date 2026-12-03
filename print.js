@@ -14,7 +14,7 @@ const Print={busy:0,
  /* ---- neutral line model: text | LR | hr | cols ---- */
  model(b,kot,sym,tpl){const s=DB.d.set,tp=tpl||s.tpl,m=[],T=(t,al=0,bd=0,sz=0)=>m.push({t:String(t),al,bd,sz}),LR=(l,r,bd=0,sz=0,fill)=>m.push({l:String(l),r:String(r),bd,sz,fill}),H=()=>m.push({hr:1}),C=(c,bd=0)=>m.push({cols:c.map(x=>({t:String(x[0]),w:x[1],a:x[2]})),bd}),f=x=>(+x).toFixed(2);
   T(kot?'KOT':s.name,1,1,1);
-  if(!kot){if(s.addr)T(s.addr,1);if(s.phone)T('Ph: '+s.phone,1);if(s.gst&&s.gstin)T('GSTIN: '+s.gstin,1);if(s.hdr)T(s.hdr,1);T(b.head||s.head,1,1)}
+  if(!kot){if(s.addr)T(s.addr,1);if(s.phone)T('Ph: '+s.phone,1);if((s.gst||b.gst)&&s.gstin)T('GSTIN: '+s.gstin,1);if(s.hdr)T(s.hdr,1);T(b.head||s.head,1,1)}
   H();T((kot?'KOT #':'Bill #')+b.no+(b.cancelled?' (CANCELLED)':''));T(fmtD(b.t));if(b.cust)T('Customer: '+b.cust+(b.phone?' '+b.phone:''));if(b.note)T(b.note);H();
   if(!kot&&tp==='table'){C([['Item',.44,'l'],['Qty',.12,'r'],['Rate',.22,'r'],['Amt',.22,'r']],1);H()}
   b.items.forEach(i=>{const a=f(i.qty*i.price),q=i.qty+'x'+i.price;
@@ -27,7 +27,7 @@ const Print={busy:0,
    else if(tp==='dotted')LR(i.name+' x'+i.qty,a,0,0,'.');
    else if(tp==='gst'){T(i.name);LR('   '+i.qty+' x '+i.price+(i.gst?' +'+i.gst+'% GST':''),a)}
    else{T(i.name);LR('   '+i.qty+' x '+i.price,a)}});H();
-  if(!kot){LR('Subtotal',f(b.sub));if(b.disc)LR('Discount','-'+f(b.disc));if(s.gst&&b.tax)LR('GST',f(b.tax));LR('TOTAL',sym+b.total,1,tp==='bold'||tp==='classic'||tp==='gst'?1:0);T('Paid by: '+b.pay);
+  if(!kot){LR('Subtotal',f(b.sub));if(b.disc)LR('Discount','-'+f(b.disc));if((s.gst||b.gst)&&b.tax)LR('GST'+(b.gst&&+b.gstRate>0?' ('+b.gstRate+'%)':''),f(b.tax));LR('TOTAL',sym+b.total,1,tp==='bold'||tp==='classic'||tp==='gst'?1:0);T('Paid by: '+b.pay);
    if(s.pay){H();T(s.pay,1)}if(s.terms){H();T(s.terms)}H();T(s.foot,1)}
   return m},
  /* ---- Fast Calc receipt: header, Sr No table, totals, footer ---- */
@@ -78,12 +78,12 @@ const Print={busy:0,
   return new Uint8Array(o)},
  /* ---- HTML (system print / app print / A4 & A5 sheets) ---- */
  async htmlSheet(b,kot){if(this.calcMode(b))return this.calcHtml(b,true);const s=DB.d.set,cp=s.tpl==='compact'||s.tpl==='table';
-  const rows=b.items.map(i=>kot?`<tr><td>${esc(i.name)}</td><td class="r">x${i.qty}</td></tr>`:`<tr><td>${esc(i.name)}</td><td class="r">${i.qty}</td><td class="r">${i.price}</td>${s.gst&&!cp?`<td class="r">${i.gst||0}%</td>`:''}<td class="r">${(i.qty*i.price).toFixed(2)}</td></tr>`).join('');
-  const head=kot?'':`<tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th>${s.gst&&!cp?'<th class="r">GST</th>':''}<th class="r">Amt</th></tr>`,line=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`,upi=kot?'':await this.upiBlock(b);
+  const gstOn=s.gst||b.gst,rows=b.items.map(i=>kot?`<tr><td>${esc(i.name)}</td><td class="r">x${i.qty}</td></tr>`:`<tr><td>${esc(i.name)}</td><td class="r">${i.qty}</td><td class="r">${i.price}</td>${gstOn&&!cp?`<td class="r">${i.gst||0}%</td>`:''}<td class="r">${(i.qty*i.price).toFixed(2)}</td></tr>`).join('');
+  const head=kot?'':`<tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th>${gstOn&&!cp?'<th class="r">GST</th>':''}<th class="r">Amt</th></tr>`,line=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`,upi=kot?'':await this.upiBlock(b);
   return `<div class="rc a4" style="${s.paper==='a5'?'max-width:520px;':''}font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}<h2>${esc(kot?'KOT':s.name)}</h2>
-  ${kot?'':`<div>${esc(s.addr)}${s.phone?'<br>Ph: '+esc(s.phone):''}${s.gst&&s.gstin?'<br>GSTIN: '+esc(s.gstin):''}${s.hdr?'<br>'+esc(s.hdr):''}</div><p><b>${esc(b.head||s.head)}</b></p>`}
+  ${kot?'':`<div>${esc(s.addr)}${s.phone?'<br>Ph: '+esc(s.phone):''}${gstOn&&s.gstin?'<br>GSTIN: '+esc(s.gstin):''}${s.hdr?'<br>'+esc(s.hdr):''}</div><p><b>${esc(b.head||s.head)}</b></p>`}
   <hr><div>${kot?'KOT':'Bill'} #${b.no} • ${fmtD(b.t)}${b.cust?' • '+esc(b.cust)+(b.phone?' ('+esc(b.phone)+')':''):''}${b.note?' • '+esc(b.note):''}</div><hr><table>${head}${rows}</table><hr>
-  ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${s.gst&&b.tax?line('GST',b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
+  ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${gstOn&&b.tax?line('GST'+(b.gst&&+b.gstRate>0?' ('+b.gstRate+'%)':''),b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
  async html(b,kot){if(this.calcMode(b))return this.calcHtml(b,Paper.sheet());if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
   const rows=this.model(b,kot,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
   const upi=kot?'':await this.upiBlock(b);
