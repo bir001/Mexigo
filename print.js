@@ -45,6 +45,9 @@ const Print={busy:0,
   T('Payment: '+(b.pay||'Cash'));
   H();if(s.foot)T(s.foot,1);
   return m},
+ calcHtml(b,sheet){const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'',rows=this.calcModel(b,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
+  const w=sheet?(s.paper==='a5'?'max-width:520px;':''):`width:${Paper.mm()}mm;`;
+  return `<div class="rc${sheet?' a4':''}" style="${w}font-size:${s.font}px">${rows}</div>`},
  fmtLine(x,w,a){const ww=x.sz?Math.floor(w/2):w;
   if(x.hr)return '-'.repeat(w);
   if(x.cols){let used=0;const tot=x.cols.reduce((s,c)=>s+c.w,0),L=x.cols.length;return x.cols.map((c,i)=>{const n=i===L-1?ww-used:Math.floor(ww*c.w/tot);used+=n;let t=a(c.t);const mx=(c.a==='l'&&i<L-1)?n-1:n;if(t.length>mx)t=t.slice(0,Math.max(0,mx));const p=n-t.length;return c.a==='r'?' '.repeat(p)+t:t+' '.repeat(p)}).join('')}
@@ -74,16 +77,16 @@ const Print={busy:0,
    if(qr)o.push(...qr);o.push(27,100,4,29,86,66,0)}
   return new Uint8Array(o)},
  /* ---- HTML (system print / app print / A4 & A5 sheets) ---- */
- async htmlSheet(b,kot){const s=DB.d.set,cp=s.tpl==='compact'||s.tpl==='table';
+ async htmlSheet(b,kot){if(this.calcMode(b))return this.calcHtml(b,true);const s=DB.d.set,cp=s.tpl==='compact'||s.tpl==='table';
   const rows=b.items.map(i=>kot?`<tr><td>${esc(i.name)}</td><td class="r">x${i.qty}</td></tr>`:`<tr><td>${esc(i.name)}</td><td class="r">${i.qty}</td><td class="r">${i.price}</td>${s.gst&&!cp?`<td class="r">${i.gst||0}%</td>`:''}<td class="r">${(i.qty*i.price).toFixed(2)}</td></tr>`).join('');
   const head=kot?'':`<tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th>${s.gst&&!cp?'<th class="r">GST</th>':''}<th class="r">Amt</th></tr>`,line=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`,upi=kot?'':await this.upiBlock(b);
   return `<div class="rc a4" style="${s.paper==='a5'?'max-width:520px;':''}font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}<h2>${esc(kot?'KOT':s.name)}</h2>
   ${kot?'':`<div>${esc(s.addr)}${s.phone?'<br>Ph: '+esc(s.phone):''}${s.gst&&s.gstin?'<br>GSTIN: '+esc(s.gstin):''}${s.hdr?'<br>'+esc(s.hdr):''}</div><p><b>${esc(b.head||s.head)}</b></p>`}
   <hr><div>${kot?'KOT':'Bill'} #${b.no} • ${fmtD(b.t)}${b.cust?' • '+esc(b.cust)+(b.phone?' ('+esc(b.phone)+')':''):''}${b.note?' • '+esc(b.note):''}</div><hr><table>${head}${rows}</table><hr>
   ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${s.gst&&b.tax?line('GST',b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
- async html(b,kot){if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
-  const rows=(this.calcMode(b)?this.calcModel(b,'₹'):this.model(b,kot,'₹')).map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
-  const upi=kot||this.calcMode(b)?'':await this.upiBlock(b);
+ async html(b,kot){if(this.calcMode(b))return this.calcHtml(b,Paper.sheet());if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
+  const rows=this.model(b,kot,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
+  const upi=kot?'':await this.upiBlock(b);
   return `<div class="rc" style="width:${Paper.mm()}mm;font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}${rows}${upi}</div>`},
  raw(h,size,margin){const css=`body{margin:0;font-family:monospace}.pg{page-break-after:always}`;
   if(Native.on){const rules=[...document.styleSheets].flatMap(sh=>{try{return[...sh.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/^\.(rc|lbl|a4)/.test(r.selectorText)).map(r=>r.cssText).join('');
