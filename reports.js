@@ -109,9 +109,10 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
 const retAmt=b=>DB.d.rets.filter(x=>x.billId===b.id).reduce((s,x)=>s+x.amt,0);
 /* ---- Bills history: Sales / Purchases / Quotations / More ---- */
 let BLT='sales',BLP='all',BLQ='',BLF='all';
-const BL_TABS=[['sales','Sales'],['purchases','Purchases'],['quotations','Quotations'],['more','More']];
+const BL_TABS=[['sales','Sales'],['fastcalc','Fast Calc'],['purchases','Purchases'],['quotations','Quotations'],['more','More']];
 const BL_FILTERS={
  sales:[['all','All'],['paid','Paid'],['pending','Pending'],['cancelled','Cancelled'],['drafts','Drafts']],
+ fastcalc:[['all','All']],
  purchases:[['all','All'],['paid','Paid'],['pending','Pending']],
  quotations:[['all','All'],['open','Open'],['closed','Closed'],['cancelled','Cancelled'],['drafts','Drafts']]
 };
@@ -131,9 +132,13 @@ function blPurchaseMatch(p){if(BLF==='all')return true;if(BLF==='paid')return bl
 function blQuoteMatch(q){if(BLF==='all')return true;const st=blQuoteState(q);return BLF==='drafts'?st==='draft':st===BLF}
 function blData(){const q=BLQ.trim().toLowerCase(),D=DB.d;let base=[],total=0,pending=0;
  if(BLT==='sales'){
-  base=D.bills.filter(b=>blIn(b.t)&&blMatch(q,b.cust,b.no,b.note)).sort((a,b)=>b.t-a.t);
+  base=D.bills.filter(b=>!isCalcBill(b)&&blIn(b.t)&&blMatch(q,b.cust,b.no,b.note)).sort((a,b)=>b.t-a.t);
   total=base.filter(b=>!b.cancelled).reduce((s,b)=>s+b.total-retAmt(b),0);
   pending=base.filter(b=>!b.cancelled&&b.pay==='Credit').reduce((s,b)=>s+b.total-retAmt(b),0);
+ }else if(BLT==='fastcalc'){
+  base=D.bills.filter(b=>isCalcBill(b)&&blIn(b.t)&&blMatch(q,b.cust,b.no,b.note)).sort((a,b)=>b.t-a.t);
+  total=base.filter(b=>!b.cancelled).reduce((s,b)=>s+(+b.total||0),0);
+  pending=base.filter(b=>!b.cancelled&&b.pay==='Credit').reduce((s,b)=>s+(+b.total||0),0);
  }else if(BLT==='purchases'){
   base=D.buys.filter(p=>blIn(p.t)&&blMatch(q,p.sup,p.name,p.note,p.id)).sort((a,b)=>b.t-a.t);
   total=base.reduce((s,p)=>s+(+p.qty||0)*(+p.cost||0),0);
@@ -148,26 +153,30 @@ function blSumHTML(d){return `<div><small>Total Amount</small><b>${inr(d.total)}
 function blSalesRow(b){const ra=retAmt(b),cancelled=!!b.cancelled,pending=!cancelled&&b.pay==='Credit';
  const badge=cancelled?'<span class="bl-badge bad">Cancelled</span>':pending?'<span class="bl-badge low">Pending</span>':'<span class="bl-badge ok">Paid</span>';
  return `<div class="bl-row" onclick="billView('${b.id}')"><div class="fl"><h4>${esc(b.cust||b.note||'Walk-in Customer')}</h4><small>#${esc(b.no)} • ${fmtD(b.t)}${b.pay?' • '+esc(b.pay):''}</small></div><div class="bl-amt"><b>${inr(b.total-ra)}</b>${badge}</div></div>`}
+function blCalcRow(b){const n=(b.items||[]).reduce((s,i)=>s+(+i.qty||0),0);
+ return `<div class="bl-row" onclick="calcBillView('${b.id}')"><div class="fl"><h4>Fast Calc #${esc(b.no)}</h4><small>${fmtD(b.t)} • ${n} item${n===1?'':'s'}${b.pay?' • '+esc(b.pay):''}</small></div><div class="bl-amt"><b>${inr(b.total)}</b><span class="bl-badge info">Calc</span></div></div>`}
 function blPurchaseRow(p){const paid=blPurchasePaid(p),amt=(+p.qty||0)*(+p.cost||0),pno=p.note||('PUR-'+String(p.id||'').slice(-6).toUpperCase());
  return `<div class="bl-row" onclick="blPurchaseView('${p.id}')"><div class="fl"><h4>${esc(p.sup||'Cash Supplier')}</h4><small>${esc(pno)} • ${fmtD(p.t)} • ${esc(p.name)} × ${p.qty}</small></div><div class="bl-amt"><b>${inr(amt)}</b><span class="bl-badge ${paid?'ok':'low'}">${paid?'Paid':'Pending'}</span></div></div>`}
 function blQuoteRow(q){const st=blQuoteState(q),meta={open:['Open','info'],closed:['Closed','ok'],cancelled:['Cancelled','bad'],draft:['Draft','mut']}[st];
  return `<div class="bl-row" onclick="dsOpen('quo','${q.id}')"><div class="fl"><h4>${esc(q.party||'Walk-in Customer')}</h4><small>${esc(q.no||'—')} • ${fmtD(blTime(q)||Date.now())}</small></div><div class="bl-amt"><b>${inr(blQuoteAmt(q))}</b><span class="bl-badge ${meta[1]}">${meta[0]}</span></div></div>`}
 function blEmpty(d){const has=d&&d.base&&d.base.length>0,cfg={
  sales:['No bills yet','Save your first bill and it will appear here.','newBillGo()','Create Bill'],
+ fastcalc:['No Fast Calc entries yet','Save from Fast Calc and it will appear here.',"MexigoAccess.go('fastcalc','allowCalculatorBilling')",'Open Fast Calc'],
  purchases:['No purchases yet','Add a purchase from Inventory to see it here.','buyForm()','Add Purchase'],
  quotations:['No quotations yet','Create a quotation and it will appear here.',"MexigoAccess.go('quotation','allowA4Templates')",'Create Quotation']}[BLT]||['Nothing here yet','Try another filter.','render()','Refresh'];
  const title=has?'Nothing for this filter':cfg[0],msg=has?'Try another status or period.':cfg[1],act=has?"BLF='all';render()":cfg[2],label=has?'Show All':cfg[3];
- return `<div class="bl-empty"><div class="bl-empty-ic">${I(BLT==='sales'?'receipt':BLT==='purchases'?'truck':'file',26)}</div><b>${title}</b><p>${msg}</p><button class="btn b" onclick="${act}">${label}</button></div>`}
+ return `<div class="bl-empty"><div class="bl-empty-ic">${I(BLT==='sales'?'receipt':BLT==='fastcalc'?'clock':BLT==='purchases'?'truck':'file',26)}</div><b>${title}</b><p>${msg}</p><button class="btn b" onclick="${act}">${label}</button></div>`}
 function blListHTML(d){let rows=[];
  if(BLT==='sales')rows=d.base.filter(blSalesMatch).map(blSalesRow);
+ else if(BLT==='fastcalc')rows=d.base.map(blCalcRow);
  else if(BLT==='purchases')rows=d.base.filter(blPurchaseMatch).map(blPurchaseRow);
  else if(BLT==='quotations')rows=d.base.filter(blQuoteMatch).map(blQuoteRow);
  return rows.length?rows.join(''):blEmpty(d)}
 function blRefresh(){const d=blData(),s=$('#blSum'),l=$('#blList');if(s)s.innerHTML=blSumHTML(d);if(l)l.innerHTML=blListHTML(d)}
 function blTabs(){return `<div class="bl-tabs">${BL_TABS.map(t=>`<button class="${BLT===t[0]?'on':''}" onclick="BLT='${t[0]}';BLF='all';render()">${t[1]}</button>`).join('')}</div>`}
 function blFab(){if(BLT==='more')return '';
- const act=BLT==='sales'?'newBillGo()':BLT==='purchases'?'buyForm()':"MexigoAccess.go('quotation','allowA4Templates')";
- const lab=BLT==='sales'?'New Bill':BLT==='purchases'?'New Purchase':'New Quotation';
+ const act=BLT==='sales'?'newBillGo()':BLT==='purchases'?'buyForm()':BLT==='fastcalc'?"MexigoAccess.go('fastcalc','allowCalculatorBilling')":"MexigoAccess.go('quotation','allowA4Templates')";
+ const lab=BLT==='sales'?'New Bill':BLT==='purchases'?'New Purchase':BLT==='fastcalc'?'New Calc':'New Quotation';
  return `<button class="bl-fab" onclick="${act}" aria-label="${lab}">${I('plus',28)}</button>`}
 function blPurchaseView(id){const p=DB.d.buys.find(x=>x.id===id);if(!p)return toast('Purchase not found');const amt=(+p.qty||0)*(+p.cost||0),pno=p.note||('PUR-'+String(p.id||'').slice(-6).toUpperCase());
  openSheet(`<h3>Purchase • ${esc(p.name)}</h3><p class="mut">${esc(pno)} • ${esc(p.sup||'Cash Supplier')} • ${fmtD(p.t)}</p>

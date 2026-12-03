@@ -1,4 +1,5 @@
 /* FAST BILLING: full-touch POS, parallel bills (tabs), sticky checkout bar */
+const isCalcBill=b=>!!(b&&(b.calc||b.src==='fastcalc'));
 const newCart=()=>({id:uid(),items:[],disc:0,dtype:'amt',pay:'Cash',cname:'',cphone:'',q:'',cat:'All',note:'',view:'grid'});
 const isEmptyTab=c=>!!c&&!(c.items&&c.items.length)&&!String(c.cname||'').trim()&&!String(c.cphone||'').trim()&&!String(c.note||'').trim();
 const TAB={l:[],i:0};
@@ -66,29 +67,44 @@ function saveBill(pr){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.c
  D.bills.unshift(b);DB.save();if(pr){Print.busy=1;setTimeout(()=>{Print.busy=0;cartBar()},2800)}TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());TAB.i=Math.min(TAB.i,TAB.l.length-1);Cart=TAB.l[TAB.i];tabSave();closeAll();toast('Bill #'+b.no+' saved');render();if(pr)Print.run(b)}
 
 /* ---- PHASE 2: ultra-fast calculator billing (keypad-first, additive) ---- */
-const Calc={qty:'',amt:'',f:'a',label:'',items:[],pay:'Cash',disc:0,round:1,cust:'',phone:'',note:'',cash:''};
+const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,round:1,cust:'',phone:'',note:'',cash:''};
 try{const s=JSON.parse(localStorage.getItem('mx_calc_v1'));if(s&&typeof s==='object')Object.assign(Calc,s)}catch(e){}
+let CALC_NM=false;
 const calcSave=()=>localStorage.setItem('mx_calc_v1',JSON.stringify(Calc));
 function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+i.price*i.qty,0),disc=Math.min(sub,Math.max(0,+Calc.disc||0)),raw=sub-disc,total=Calc.round?Math.round(raw):Math.round(raw*100)/100;return{sub,disc,raw,total,round:total-raw,count:Calc.items.reduce((s,i)=>s+i.qty,0)}}
 function calcFocus(f){Calc.f=f;calcSave();calcUI()}
 function calcKey(k){let v=String(Calc[Calc.f]??'');if(k==='del')v=v.slice(0,-1);else if(k==='clear')v='';else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.'}else v=(v==='0'?k:v+k);Calc[Calc.f]=v;calcSave();calcUI()}
 function calcAdd(){const q=+Calc.qty||1,a=+Calc.amt;if(!(a>0))return toast('Enter an amount');if(q<=0)return toast('Enter a quantity');
  const nm=(Calc.label||'').trim()||('Item '+(Calc.items.length+1));
- Calc.items.push({name:nm,qty:q,price:a,gst:0,cat:'',cost:0,hsn:''});
- Calc.qty='';Calc.amt='';Calc.label='';Calc.f='a';calcSave();calcUI();if(navigator.vibrate)navigator.vibrate(25)}
+ Calc.items.push({id:uid(),name:nm,qty:q,price:a,gst:0,cat:'',cost:0,hsn:''});
+ Calc.qty='';Calc.amt='';Calc.label='';Calc.f='q';calcSave();calcUI();if(navigator.vibrate)navigator.vibrate(25)}
+function calcNext(){if(Calc.f==='q')calcFocus('a');else calcAdd()}
 function calcDel(i){Calc.items.splice(i,1);calcSave();calcUI()}
+function calcEdit(i){const it=Calc.items[i];if(!it)return;
+ openSheet(`<h3>Edit item</h3><div class="fg">
+  <div><label class="lb">Quantity</label><input id="ceQ" type="number" min="0" inputmode="decimal" value="${it.qty||1}"></div>
+  <div><label class="lb">Amount / Rate</label><input id="ceA" type="number" min="0" inputmode="decimal" value="${it.price||0}"></div>
+  <div class="full"><label class="lb">Item name</label><input id="ceN" value="${esc(it.name||'')}" placeholder="Optional"></div>
+ </div><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="calcEditSave(${i})">Save</button></div>`)}
+function calcEditSave(i){const it=Calc.items[i];if(!it)return;const q=+((($('#ceQ')||{}).value)||0),a=+((($('#ceA')||{}).value)||0);if(!(q>0))return toast('Enter a quantity');if(!(a>0))return toast('Enter an amount');
+ it.qty=q;it.price=a;const n=((($('#ceN')||{}).value)||'').trim();if(n)it.name=n;calcSave();calcUI();closeAll()}
+function calcResetEntry(){Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.cash='';Calc.note='';Calc.f='q';CALC_NM=false;calcSave()}
+function calcNameHTML(){return (CALC_NM||Calc.label)?`<input id="calcLabel" class="calc-label" placeholder="Item name (optional)" value="${esc(Calc.label)}" oninput="Calc.label=this.value;calcSave()" onkeydown="if(event.key==='Enter'){event.preventDefault();calcNext()}">`:`<button class="calc-addname" onclick="CALC_NM=true;calcNameUI();const e=$('#calcLabel');if(e)e.focus()">${I('plus',14)} Add name</button>`}
+function calcNameUI(){const el=$('#calcName');if(!el)return;el.innerHTML=calcNameHTML()}
+function calcListHTML(){return Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${k+1}. ${esc(i.name)}</b><small>${i.qty} × ${inr(i.price)}</small></div><span>${inr(i.qty*i.price)}</span><div class="calc-li-act"><button class="calc-edit" onclick="calcEdit(${k})" aria-label="Edit">Edit</button><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap Add</div>'}
 function calcClear(){if(!Calc.items.length)return;Dlg.confirm('Clear all calculator items?',()=>{Calc.items=[];calcSave();calcUI()},{yes:'Clear',danger:1})}
 function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+inr(Math.abs(x));
  const qv=$('#calcQ b'),av=$('#calcA b');if(qv)qv.textContent=Calc.qty||'1';if(av)av.textContent=Calc.amt||'0';
  if(el('calcCount'))el('calcCount').textContent=t.count;
  if(el('calcTotal'))el('calcTotal').textContent=inr(t.total);
  if(el('calcSub'))el('calcSub').textContent=inr(t.sub);
- if(el('calcItems'))el('calcItems').innerHTML=Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${esc(i.name)}</b><small>${i.qty} × ${inr(i.price)}</small></div><span>${inr(i.qty*i.price)}</span><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap +</div>';
+ if(el('calcItems'))el('calcItems').innerHTML=calcListHTML();
+ if(el('calcNext'))el('calcNext').textContent=Calc.f==='q'?'Next →':'Add +';
  if(el('calcRound'))el('calcRound').textContent=money(t.round);
  if(el('calcRoundRow'))el('calcRoundRow').style.display=Math.abs(t.round)>=0.005?'flex':'none';
  const q=$('#calcQ'),a=$('#calcA');if(q)q.classList.toggle('on',Calc.f==='q');if(a)a.classList.toggle('on',Calc.f==='a')}
-V.fastcalc=()=>{const t=calcTotals();
- return `<div class="pagehead"><div><h1>Fast Calc</h1><p>Keypad billing • Qty × Amount</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="calcClear()">Clear</button><button class="btn o sm" onclick="go('billing')">${I('grid',15)} Items</button></div></div>
+V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';const t=calcTotals();
+ return `<div class="pagehead"><div><h1>Fast Calc</h1><p>Keypad billing • Qty × Amount</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="calcClear()">Clear</button><button class="btn o sm" onclick="calcHistory()">${I('clock',15)} History</button></div></div>
  <div class="calc-wrap">
   <div class="panel card calc-entry">
    <div class="calc-display">
@@ -96,21 +112,22 @@ V.fastcalc=()=>{const t=calcTotals();
     <span class="calc-x">×</span>
     <button id="calcA" class="calc-field ${Calc.f==='a'?'on':''}" onclick="calcFocus('a')"><small>Amount / Rate</small><b>${Calc.amt||'0'}</b></button>
    </div>
-   <input id="calcLabel" class="calc-label" placeholder="Item name (optional)" value="${esc(Calc.label)}" oninput="Calc.label=this.value;calcSave()" onkeydown="if(event.key==='Enter'){event.preventDefault();calcAdd()}">
+   <div id="calcName">${calcNameHTML()}</div>
    <div class="calc-pad">
-    ${['7','8','9','del','4','5','6','clear','1','2','3','.','0','00','+'].map(k=>`<button class="calc-key ${k==='+'?'calc-plus':k==='del'||k==='clear'?'calc-fn':''}" onclick="${k==='+'?'calcAdd()':k==='del'?"calcKey('del')":k==='clear'?"calcKey('clear')":`calcKey('${k}')`}">${k==='del'?I('back',18):k==='clear'?'C':k==='+'?I('plus',20):k}</button>`).join('')}
+    ${['7','8','9','del','4','5','6','clear','1','2','3','.','0','00'].map(k=>`<button class="calc-key ${k==='del'||k==='clear'?'calc-fn':''}" onclick="${k==='del'?"calcKey('del')":k==='clear'?"calcKey('clear')":`calcKey('${k}')`}">${k==='del'?I('back',18):k==='clear'?'C':k}</button>`).join('')}
+    <button id="calcNext" class="calc-key calc-next" onclick="calcNext()">${Calc.f==='q'?'Next →':'Add +'}</button>
    </div>
-   <p class="calc-hint">Enter / + adds the line • Tab switches Qty ↔ Amount</p>
+   <p class="calc-hint">Enter / Next moves Qty → Price • Enter / Add adds the line • Tab switches</p>
   </div>
   <div class="panel card calc-cart">
    <div class="calc-stats"><div><small>Items</small><b id="calcCount">${t.count}</b></div><div><small>Running total</small><b id="calcTotal">${inr(t.total)}</b></div></div>
-   <div class="calc-list" id="calcItems">${Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${esc(i.name)}</b><small>${i.qty} × ${inr(i.price)}</small></div><span>${inr(i.qty*i.price)}</span><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap +</div>'}</div>
+   <div class="calc-list" id="calcItems">${calcListHTML()}</div>
    <div class="ln"><span>Subtotal</span><b id="calcSub">${inr(t.sub)}</b></div>
    <div class="ln" id="calcRoundRow" style="display:${Math.abs(t.round)>=0.005?'flex':'none'}"><span>Round off</span><b id="calcRound">${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>
    <div class="acts"><button class="btn o" onclick="calcDetails()">Details</button><button class="btn o" onclick="calcQuote()">${I('file',16)} Quote A4</button></div>
   </div>
  </div>
- <div class="calcbar"><div class="calcbar-in"><button class="calc-sum" onclick="calcDetails()"><small>${t.count} item${t.count===1?'':'s'}</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcDetails()">Details</button><button class="btn b" onclick="calcCheckout(false)">Checkout</button><button class="btn b" onclick="calcCheckout(true)">${I('printer',16)} Print</button></div></div>`;
+ <div class="calcbar"><div class="calcbar-in"><button class="calc-sum" onclick="calcDetails()"><small>${t.count} item${t.count===1?'':'s'}</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcStore(false)">Save</button><button class="btn b" onclick="calcStore(true)">${I('printer',16)} Print</button><button class="btn b" onclick="calcCheckout()">Checkout</button></div></div>`;
 };
 function calcDetailSum(){const t=calcTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
  set('cdSub',inr(t.sub));set('cdDisc','-'+inr(t.disc));set('cdTotal',inr(t.total));
@@ -133,28 +150,41 @@ function calcDetails(){const t=calcTotals();
  <div class="ln" id="cdRoundRow" style="display:${Math.abs(t.round)>=0.005?'flex':'none'}"><span>Round off</span><b id="cdRound">${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>
  <div class="ln tt"><span>Grand Total</span><b id="cdTotal">${inr(t.total)}</b></div>
  <div class="ln" id="cdChangeRow" style="display:${Calc.cash>t.total?'flex':'none'}"><span>Change</span><b id="cdChange">${inr(Math.max(0,Calc.cash-t.total))}</b></div>
- <div class="acts"><button class="btn o" onclick="closeAll();calcCheckout(false)">Save</button><button class="btn b" onclick="closeAll();calcCheckout(true)">${I('printer',18)} Save & Print</button></div>
+ <div class="acts"><button class="btn o" onclick="closeAll();calcStore(false)">Save</button><button class="btn b" onclick="closeAll();calcStore(true)">${I('printer',18)} Print</button><button class="btn b" onclick="closeAll();calcCheckout()">Checkout</button></div>
  <div class="acts"><button class="btn o" onclick="closeAll();calcQuote()">${I('file',18)} Save & Quote A4</button></div>`)}
-function calcCheckout(pr){const D=DB.d;if(!Calc.items.length)return toast('Add at least one item');const ph=(Calc.phone||'').trim(),nm=(Calc.cust||'').trim();
+function calcStore(pr){const D=DB.d;if(!Calc.items.length)return toast('Add at least one item');const ph=(Calc.phone||'').trim(),nm=(Calc.cust||'').trim();
  if(Calc.pay==='Credit'&&!ph&&!nm){toast('Enter customer name or mobile for Credit');return calcDetails()}
  let c=null;if(ph||nm){c=D.custs.find(x=>ph&&x.phone===ph)||(!ph&&D.custs.find(x=>x.name.toLowerCase()===nm.toLowerCase()));if(!c){c={id:uid(),name:nm||'Customer',phone:ph,due:0};D.custs.push(c)}}
  const t=calcTotals(),items=Calc.items.map(i=>({...i}));
- const b={id:uid(),no:D.seq++,t:Date.now(),items,sub:t.sub,disc:t.disc,tax:0,total:t.total,pay:Calc.pay,custId:c?c.id:'',cust:c?c.name:(nm||''),phone:c?c.phone:(ph||''),note:Calc.note,calc:true};
+ const b={id:uid(),no:D.seq++,t:Date.now(),items,sub:t.sub,disc:t.disc,tax:0,total:t.total,pay:Calc.pay,custId:c?c.id:'',cust:c?c.name:(nm||''),phone:c?c.phone:(ph||''),note:Calc.note,calc:true,src:'fastcalc'};
  if(c&&b.pay==='Credit')c.due=(c.due||0)+b.total;
- D.bills.unshift(b);DB.save();
- Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.cash='';Calc.note='';Calc.f='a';calcSave();
- toast('Bill #'+b.no+' saved');render();if(pr)Print.run(b)}
+ D.bills.unshift(b);DB.save();calcResetEntry();
+ toast('Fast Calc #'+b.no+' saved');render();if(pr)Print.run(b)}
+function calcCheckout(){if(!Calc.items.length)return toast('Add at least one item');
+ const items=Calc.items.map(i=>({id:i.id||uid(),name:i.name,price:+i.price||0,cost:+i.cost||0,gst:+i.gst||0,cat:i.cat||'',qty:+i.qty||1}));
+ if(Cart.items.length){if(TAB.l.length>=10)return toast('Maximum 10 bill tabs');Cart=newCart();TAB.l.push(Cart);TAB.i=TAB.l.length-1}
+ Cart.items=items;Cart.pay=Calc.pay||'Cash';Cart.cname=(Calc.cust||'').trim();Cart.cphone=(Calc.phone||'').trim();Cart.note=Calc.note||'';Cart.disc=+Calc.disc||0;Cart.dtype='amt';
+ tabSave();calcResetEntry();go('billing')}
+const calcBills=()=>DB.d.bills.filter(isCalcBill).sort((a,b)=>(+b.t||0)-(+a.t||0));
+function calcHistory(){const list=calcBills();
+ openSheet(`<h3>Fast Calc History</h3><p class="mut">Saved calculator entries • tap to view or reprint</p>${list.length?`<div class="bl-list">${list.map(b=>{const n=(b.items||[]).reduce((s,i)=>s+(+i.qty||0),0);return `<div class="bl-row" onclick="calcBillView('${b.id}')"><div class="fl"><h4>${fmtD(b.t)}</h4><small>${n} item${n===1?'':'s'}${b.pay?' • '+esc(b.pay):''}${b.cust?' • '+esc(b.cust):''}</small></div><div class="bl-amt"><b>${inr(b.total)}</b><span class="bl-badge info">Calc</span></div></div>`}).join('')}</div>`:`<div class="calc-empty">No Fast Calc entries yet. Tap Save on Fast Calc to keep one.</div>`}`)}
+function calcBillView(id){const b=DB.d.bills.find(x=>x.id===id);if(!b)return toast('Entry not found');const items=b.items||[];
+ openSheet(`<h3>Fast Calc • ${esc(b.no)}</h3><p class="mut">${fmtD(b.t)} • ${esc(b.pay||'Cash')}${b.cust?' • '+esc(b.cust):''}</p>
+ ${items.map(i=>`<div class="ln"><span>${esc(i.name)} × ${i.qty}</span><b>${inr((+i.qty||0)*(+i.price||0))}</b></div>`).join('')}
+ <div class="ln"><span>Subtotal</span><b>${inr(b.sub)}</b></div>${b.disc?`<div class="ln ok"><span>Discount</span><b>-${inr(b.disc)}</b></div>`:''}
+ <div class="ln tt"><span>Total</span><b>${inr(b.total)}</b></div>
+ <div class="acts"><button class="btn b" onclick="Print.run(DB.d.bills.find(x=>x.id==='${b.id}'))">${I('printer',18)} Print</button><button class="btn o" onclick="calcHistory()">Back</button></div>`)}
 function calcQuote(){const D=DB.d;if(!Calc.items.length)return toast('Add at least one item');if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowA4Templates'))return MexigoAccess.lock('allowA4Templates');
  D.quotes=Array.isArray(D.quotes)?D.quotes:[];D.qseq=+D.qseq||1;
  const t=calcTotals(),items=Calc.items.map(i=>({...i})),q={id:uid(),no:'Q'+String(D.qseq++).padStart(4,'0'),t:Date.now(),items,sub:t.sub,disc:t.disc,tax:0,total:t.total,cust:(Calc.cust||'').trim()||'Walk-in Customer',phone:(Calc.phone||'').trim(),note:Calc.note,valid:Date.now()+15*864e5};
- D.quotes.unshift(q);DB.save();Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.cash='';Calc.note='';calcSave();
+ D.quotes.unshift(q);DB.save();calcResetEntry();
  toast('Quotation '+q.no+' saved');render();Print.a4('quotation',q.id)}
 (function(){document.addEventListener('keydown',e=>{if(location.hash!=='#fastcalc')return;
  const tg=(e.target||{}).tagName||'';if(/INPUT|TEXTAREA|SELECT/.test(tg))return;
  if(/^[0-9]$/.test(e.key)){e.preventDefault();calcKey(e.key)}
  else if(e.key==='.'){e.preventDefault();calcKey('.')}
  else if(e.key==='Backspace'){e.preventDefault();calcKey('del')}
- else if(e.key==='Enter'||e.key==='+'){e.preventDefault();calcAdd()}
+ else if(e.key==='Enter'||e.key==='+'){e.preventDefault();calcNext()}
  else if(e.key==='Tab'){e.preventDefault();calcFocus(Calc.f==='q'?'a':'q')}
  else if(e.key==='Escape'){calcKey('clear')}
 })})();
