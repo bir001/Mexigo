@@ -163,6 +163,10 @@ function dsCreditHtml(d){const s=DB.d.set||{},t=dsCreditTotals(d.items),items=(d
   <div class="a4-foot">This is a computer generated credit note. • ${esc(s.foot||'Thank you! Visit again.')}</div></div>`}
 
 function dsHtmlFor(kind,d){return kind==='inv'?dsInvHtml(d):kind==='quo'?dsQuoteHtml(d):kind==='chal'?dsChallanHtml(d):dsCreditHtml(d)}
+/* Preview-only wrapper: gives the challan/credit fragment the same isolated
+   A4 document + scaled iframe treatment as the quotation preview. Print keeps
+   using the plain dsHtmlFor() fragment through Print.raw(). */
+function dsA4PreviewDoc(body){const css=new URL('pos.css',document.baseURI).href;return`<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${css}"><style>*{box-sizing:border-box;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`}
 
 /* ---------- STEP 3A: standalone Tally-style A4 tax invoice renderer ----------
    Doc.invoiceHTML(inv, shop, qrSvg) returns one complete A4 HTML document.
@@ -385,8 +389,8 @@ async function dsQuoteHtmlFull(d,shop){const s=shop||dsShop(),upi=d.upiId||s.upi
  return Doc.quotationHTML(d,s,qr)}
 async function dsPreview(){const kind=dsCur(),el=$('#dsPreview');if(!el)return;const d=dsState(kind);if(!d)return;
  const my=++DS.qrToken;
- if((kind==='inv'||kind==='quo')&&el.tagName==='IFRAME'){
-  const html=kind==='inv'?await dsInvHtmlFull(d):await dsQuoteHtmlFull(d);if(my!==DS.qrToken||!el.isConnected)return;
+ if(el.tagName==='IFRAME'){
+  const html=(kind==='inv'||kind==='quo')?(kind==='inv'?await dsInvHtmlFull(d):await dsQuoteHtmlFull(d)):dsA4PreviewDoc(dsHtmlFor(kind,d));if(my!==DS.qrToken||!el.isConnected)return;
   el.onload=()=>{try{const h=el.contentDocument&&el.contentDocument.documentElement?el.contentDocument.documentElement.scrollHeight:0;el.dataset.h=String(Math.max(1123,+h||0))}catch(e){el.dataset.h='1123'}dsFitPreview()};
   el.srcdoc=html;dsFitPreview();return}
  el.innerHTML=dsHtmlFor(kind,d);
@@ -630,7 +634,7 @@ V.challan=()=>{dsEnsure();const n=(DocStore.load().challans||[]).length;
   <div class="fg">${dsField('Consignee Name',DS.chl.consignee,"dsSet('chal','consignee',this.value)")}${dsField('Mobile',DS.chl.phone,"dsSet('chal','phone',this.value)",'tel')}${dsField('GSTIN',DS.chl.gstin,"dsSet('chal','gstin',this.value)")}${dsField('Place of Supply',DS.chl.pos,"dsSet('chal','pos',this.value)")}${dsField('Challan No.',DS.chl.no,"dsSet('chal','no',this.value)")}${dsField('Challan Date',DS.chl.date,"dsSet('chal','date',this.value)",'date')}${dsField('Transporter Name',DS.chl.transport,"dsSet('chal','transport',this.value)")}${dsField('Vehicle No.',DS.chl.vehicle,"dsSet('chal','vehicle',this.value)")}${dsField('E-Way Bill No.',DS.chl.eway,"dsSet('chal','eway',this.value)")}${dsField('Distance (km)',DS.chl.distance,"dsSet('chal','distance',this.value)",'number')}<div class="full"><label class="lb">Consignee Address</label><input value="${esc(DS.chl.addr)}" oninput="dsSet('chal','addr',this.value)" placeholder="Delivery address"></div><div class="full"><label class="lb">Notes</label><input value="${esc(DS.chl.notes)}" oninput="dsSet('chal','notes',this.value)" placeholder="Optional declaration"></div></div>
   ${dsItemEditor('chal')}<div class="ds-mini-totals" id="dsTotals">${dsTotalsBox('chal')}</div>
   <div class="acts"><button class="btn b" onclick="dsSave('chal')">${I('check',17)} Save Challan</button><button class="btn o" onclick="dsPrint('chal')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('chal')">${I('down',17)} Download PDF</button></div>
- </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Challan Preview</b><span class="pill">${n} saved</span></div><div class="a4-live" id="dsPreview"></div></div></div>
+ </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Challan Preview</b><span class="pill">${n} saved</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Delivery challan preview"></iframe></div></div></div>
  ${dsRegister('chal')}`};
 
 V.creditnote=()=>{dsEnsure();const bills=DB.d.bills.filter(b=>!b.cancelled).slice(0,80),n=(DocStore.load().credits||[]).length;
@@ -644,7 +648,7 @@ V.creditnote=()=>{dsEnsure();const bills=DB.d.bills.filter(b=>!b.cancelled).slic
   ${dsItemEditor('cn')}<div class="ds-mini-totals" id="dsTotals">${dsTotalsBox('cn')}</div>
   <p class="muted" style="font-size:12px;margin:4px 0 0">Saving restores stock for the returned quantities and posts a credit entry to the customer ledger.</p>
   <div class="acts"><button class="btn b" onclick="dsSave('cn')">${I('check',17)} Save &amp; Adjust Balance</button><button class="btn o" onclick="dsPrint('cn')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('cn')">${I('down',17)} Download PDF</button></div>
- </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Credit Note Preview</b><span class="pill">${n} saved</span></div><div class="a4-live" id="dsPreview"></div></div></div>
+ </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Credit Note Preview</b><span class="pill">${n} saved</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Credit note preview"></iframe></div></div></div>
  ${dsRegister('cn')}`};
 
 function dsBillPick(id){const old=DS.cn||{},fresh=dsNewCredit(id);DS.cn=Object.assign(fresh,{no:old.no||fresh.no,date:old.date||fresh.date,reason:old.reason||fresh.reason,notes:old.notes||fresh.notes});render()}
