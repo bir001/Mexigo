@@ -172,6 +172,12 @@ function dsA4CssText(){if(dsA4Css!=null)return Promise.resolve(dsA4Css);
   dsA4Css=Array.prototype.map.call(s.cssRules,r=>r.cssText).join('\n');return Promise.resolve(dsA4Css)}}catch(e){}
  if(!dsA4CssP){const u=new URL('pos.css',document.baseURI).href;dsA4CssP=fetch(u).then(r=>r.ok?r.text():'').catch(()=>'').then(t=>dsA4Css=t)}return dsA4CssP}
 async function dsA4PreviewDoc(body){const href=new URL('pos.css',document.baseURI).href,css=await dsA4CssText(),styles=css?`<style>${css}</style>`:`<link rel="stylesheet" href="${href}">`;return`<!doctype html><html><head><meta charset="utf-8">${styles}<style>*{box-sizing:border-box;margin:0}html,body{margin:0;padding:0;background:#fff}</style></head><body>${body}</body></html>`}
+/* STEP 9B: equal screen-only paper margin for every A4 live preview.
+   Injected only into the preview iframe document, so @media print and the
+   Print.raw() / dsPrintHtml() paths keep their existing margins. */
+const DS_PREVIEW_PAD='9mm';
+function dsPreviewPadCss(){return `<style id="dsPreviewPad">@media screen{.page{width:auto;margin:0;padding:${DS_PREVIEW_PAD}}.rc.a4doc{padding:${DS_PREVIEW_PAD}}}</style>`}
+function dsPreviewPad(html){return String(html||'').replace('</head>',dsPreviewPadCss()+'</head>')}
 
 /* ---------- STEP 3A: standalone Tally-style A4 tax invoice renderer ----------
    Doc.invoiceHTML(inv, shop, qrSvg) returns one complete A4 HTML document.
@@ -400,7 +406,7 @@ async function dsPreview(){const kind=dsCur(),el=$('#dsPreview');if(!el)return;c
    el.contentDocument.body.innerHTML=dsHtmlFor(kind,d);
    try{el.dataset.h=String(Math.max(1123,el.contentDocument.documentElement.scrollHeight||0))}catch(e){el.dataset.h='1123'}
    dsFitPreview();return}
-  const html=(kind==='inv'||kind==='quo')?(kind==='inv'?await dsInvHtmlFull(d):await dsQuoteHtmlFull(d)):await dsA4PreviewDoc(dsHtmlFor(kind,d));if(my!==DS.qrToken||!el.isConnected)return;
+  const html=dsPreviewPad((kind==='inv'||kind==='quo')?(kind==='inv'?await dsInvHtmlFull(d):await dsQuoteHtmlFull(d)):await dsA4PreviewDoc(dsHtmlFor(kind,d)));if(my!==DS.qrToken||!el.isConnected)return;
   el.dataset.dsKind=kind;el.dataset.dsReady='0';
   el.onload=()=>{el.dataset.dsReady='1';try{const h=el.contentDocument&&el.contentDocument.documentElement?el.contentDocument.documentElement.scrollHeight:0;el.dataset.h=String(Math.max(1123,+h||0))}catch(e){el.dataset.h='1123'}dsFitPreview();if(typeof requestAnimationFrame==='function')requestAnimationFrame(()=>{try{dsFitPreview()}catch(e){}})};
   dsFitPreview();el.srcdoc=html;dsFitPreview();return}
