@@ -30,6 +30,21 @@ const Print={busy:0,
   if(!kot){LR('Subtotal',f(b.sub));if(b.disc)LR('Discount','-'+f(b.disc));if(s.gst&&b.tax)LR('GST',f(b.tax));LR('TOTAL',sym+b.total,1,tp==='bold'||tp==='classic'||tp==='gst'?1:0);T('Paid by: '+b.pay);
    if(s.pay){H();T(s.pay,1)}if(s.terms){H();T(s.terms)}H();T(s.foot,1)}
   return m},
+ /* ---- Fast Calc receipt: header, Sr No table, totals, footer ---- */
+ calcMode(b){return !!(b&&(b.calc||b.src==='fastcalc'))},
+ calcModel(b,sym){const s=DB.d.set,m=[],T=(t,al=0,bd=0,sz=0)=>m.push({t:String(t),al,bd,sz}),LR=(l,r,bd=0)=>m.push({l:String(l),r:String(r),bd}),H=()=>m.push({hr:1}),C=(c,bd=0)=>m.push({cols:c.map(x=>({t:String(x[0]),w:x[1],a:x[2]})),bd}),f=x=>(+x||0).toFixed(2),items=b.items||[],sub=b.sub!==undefined?+b.sub:items.reduce((a,i)=>a+(+i.price||0)*(+i.qty||0),0),disc=+b.disc||0,tax=+b.tax||0,rd=+b.round||0,total=b.total!==undefined?+b.total:sub-disc+tax;
+  T(s.name,1,1,1);
+  if(s.addr)T(s.addr,1);if(s.phone)T('Ph: '+s.phone,1);if(s.gst&&s.gstin)T('GSTIN: '+s.gstin,1);if(s.hdr)T(s.hdr,1);
+  H();
+  C([['Sr No',.2,'l'],['Qty',.15,'r'],['Price',.3,'r'],['Total',.35,'r']],1);
+  items.forEach((i,k)=>{const q=+i.qty||0,p=+i.price||0;
+   C([[String(k+1)+'.',.2,'l'],[String(q),.15,'r'],[f(p),.3,'r'],[f(q*p),.35,'r']]);
+   const n=String(i.name||'').trim();if(n&&!/^Item\s+\d+$/i.test(n))C([['  '+n,1,'l']])});
+  H();
+  LR('Subtotal',f(sub));if(disc>0)LR('Discount','-'+f(disc));if(tax>0)LR('GST'+(+b.gstRate>0?' ('+b.gstRate+'%)':''),f(tax));if(Math.abs(rd)>=0.005)LR('Round off',(rd<0?'-':'+')+f(Math.abs(rd)));LR('TOTAL',sym+f(total),1);
+  T('Payment: '+(b.pay||'Cash'));
+  H();if(s.foot)T(s.foot,1);
+  return m},
  fmtLine(x,w,a){const ww=x.sz?Math.floor(w/2):w;
   if(x.hr)return '-'.repeat(w);
   if(x.cols){let used=0;const tot=x.cols.reduce((s,c)=>s+c.w,0),L=x.cols.length;return x.cols.map((c,i)=>{const n=i===L-1?ww-used:Math.floor(ww*c.w/tot);used+=n;let t=a(c.t);const mx=(c.a==='l'&&i<L-1)?n-1:n;if(t.length>mx)t=t.slice(0,Math.max(0,mx));const p=n-t.length;return c.a==='r'?' '.repeat(p)+t:t+' '.repeat(p)}).join('')}
@@ -37,11 +52,11 @@ const Print={busy:0,
   const t=a(x.t);return x.al===1&&t.length<ww?' '.repeat((ww-t.length)>>1)+t:t},
  preview(tpl){const w=Paper.chars(),a=t=>String(t).replace(/[^\x20-\x7E]/g,'?');return this.model(SAMPLE,false,'Rs ',tpl).map(x=>this.fmtLine(x,w,a)).join('\n')},
  /* ---- TEXT mode (fast, ASCII) ---- */
- txt(b,kot,n,qr){const w=Paper.chars(),m=this.model(b,kot,'Rs '),a=t=>String(t).replace(/[^\x20-\x7E]/g,'?'),o=[27,64];
+ txt(b,kot,n,qr){const w=Paper.chars(),m=this.calcMode(b)?this.calcModel(b,'Rs '):this.model(b,kot,'Rs '),a=t=>String(t).replace(/[^\x20-\x7E]/g,'?'),o=[27,64];
   for(let k=0;k<n;k++){m.forEach(x=>{o.push(27,97,0,27,69,x.bd?1:0,29,33,x.sz?0x11:0);for(const ch of this.fmtLine(x,w,a))o.push(ch.charCodeAt(0));o.push(10)});if(qr)o.push(...qr);o.push(27,69,0,29,33,0,27,100,4,29,86,66,0)}
   return new Uint8Array(o)},
  /* ---- GRAPHIC mode (any language) ---- */
- gfx(b,kot,n,qr){const W=Paper.dots(),m=this.model(b,kot,'₹'),F='system-ui,"Noto Sans","Noto Sans Devanagari","Noto Sans Kannada",sans-serif';
+ gfx(b,kot,n,qr){const W=Paper.dots(),m=this.calcMode(b)?this.calcModel(b,'₹'):this.model(b,kot,'₹'),F='system-ui,"Noto Sans","Noto Sans Devanagari","Noto Sans Kannada",sans-serif';
   const wrap=(c,t,w)=>{const out=[];let cur='';for(const word of t.split(/\s+/)){const x=cur?cur+' '+word:word;if(c.measureText(x).width<=w)cur=x;else{if(cur)out.push(cur);cur=word;while(c.measureText(cur).width>w&&cur.length>1){let i=cur.length-1;while(i>1&&c.measureText(cur.slice(0,i)).width>w)i--;out.push(cur.slice(0,i));cur=cur.slice(i)}}}out.push(cur);return out};
   const clip=(c,t,w)=>{t=String(t);while(t.length>1&&c.measureText(t).width>w)t=t.slice(0,-1);return t};
   const paint=(c,draw)=>{let y=8;c.textBaseline='top';c.fillStyle='#000';
@@ -67,8 +82,8 @@ const Print={busy:0,
   <hr><div>${kot?'KOT':'Bill'} #${b.no} • ${fmtD(b.t)}${b.cust?' • '+esc(b.cust)+(b.phone?' ('+esc(b.phone)+')':''):''}${b.note?' • '+esc(b.note):''}</div><hr><table>${head}${rows}</table><hr>
   ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${s.gst&&b.tax?line('GST',b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
  async html(b,kot){if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
-  const rows=this.model(b,kot,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
-  const upi=kot?'':await this.upiBlock(b);
+  const rows=(this.calcMode(b)?this.calcModel(b,'₹'):this.model(b,kot,'₹')).map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
+  const upi=kot||this.calcMode(b)?'':await this.upiBlock(b);
   return `<div class="rc" style="width:${Paper.mm()}mm;font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}${rows}${upi}</div>`},
  raw(h,size,margin){const css=`body{margin:0;font-family:monospace}.pg{page-break-after:always}`;
   if(Native.on){const rules=[...document.styleSheets].flatMap(sh=>{try{return[...sh.cssRules]}catch(e){return[]}}).filter(r=>r.selectorText&&/^\.(rc|lbl|a4)/.test(r.selectorText)).map(r=>r.cssText).join('');
@@ -79,7 +94,7 @@ const Print={busy:0,
   this.raw(Array(n).fill(`<div class="pg">${h}</div>`).join(''),Paper.sheet()?s.paper.toUpperCase():Paper.mm()+'mm auto',s.margin)},
  async run(b,kot){const s=DB.d.set;
   if(Paper.sheet()||(Native.on?!Native.has():s.conn==='browser')){if(Native.on&&!Paper.sheet())toast('No printer selected — Settings > Printer');return this.sys(b,kot)}
-  const n=kot?1:Math.max(1,+s.copies||1),qr=!kot&&this.payURI(b)?this.escQr(this.payURI(b)):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
+  const n=kot?1:Math.max(1,+s.copies||1),qr=!kot&&!this.calcMode(b)&&this.payURI(b)?this.escQr(this.payURI(b)):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
   return Thermal.send(bytes).then(()=>{if(!Native.on)toast(s.conn==='rawbt'?'Sent to RawBT':'Printing…')}).catch(e=>{toast('Printer: '+(e.message||e));this.sys(b,kot)})},
  as(paper,id){DB.d.set.paper=paper;DB.save();this.run(DB.d.bills.find(x=>x.id===id))},
  /* ---- PHASE 2: dynamic UPI payment QR (offline after first load) ---- */

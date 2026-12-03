@@ -67,11 +67,11 @@ function saveBill(pr){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.c
  D.bills.unshift(b);DB.save();if(pr){Print.busy=1;setTimeout(()=>{Print.busy=0;cartBar()},2800)}TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());TAB.i=Math.min(TAB.i,TAB.l.length-1);Cart=TAB.l[TAB.i];tabSave();closeAll();toast('Bill #'+b.no+' saved');render();if(pr)Print.run(b)}
 
 /* ---- PHASE 2: ultra-fast calculator billing (keypad-first, additive) ---- */
-const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,round:1,cust:'',phone:'',note:'',cash:''};
+const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,round:1,cust:'',phone:'',note:'',cash:''};
 try{const s=JSON.parse(localStorage.getItem('mx_calc_v1'));if(s&&typeof s==='object')Object.assign(Calc,s)}catch(e){}
 let CALC_NM=false;
 const calcSave=()=>localStorage.setItem('mx_calc_v1',JSON.stringify(Calc));
-function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+i.price*i.qty,0),disc=Math.min(sub,Math.max(0,+Calc.disc||0)),raw=sub-disc,total=Calc.round?Math.round(raw):Math.round(raw*100)/100;return{sub,disc,raw,total,round:total-raw,count:Calc.items.reduce((s,i)=>s+i.qty,0)}}
+function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),dtype=Calc.dtype==='pct'?'pct':'amt',disc=Math.min(sub,Math.max(0,dtype==='pct'?sub*(+Calc.disc||0)/100:+Calc.disc||0)),base=sub-disc,rate=Calc.gstOn?Math.max(0,+Calc.gstRate||0):0,tax=base*rate/100,raw=base+tax,total=Calc.round?Math.round(raw):Math.round(raw*100)/100;return{sub,disc,dtype,rate,tax,raw,total,round:total-raw,count:Calc.items.reduce((s,i)=>s+(+i.qty||0),0)}}
 function calcFocus(f){Calc.f=f;calcSave();calcUI()}
 function calcKey(k){let v=String(Calc[Calc.f]??'');if(k==='del')v=v.slice(0,-1);else if(k==='clear')v='';else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.'}else v=(v==='0'?k:v+k);Calc[Calc.f]=v;calcSave();calcUI()}
 function calcAdd(){const q=+Calc.qty||1,a=+Calc.amt;if(!(a>0))return toast('Enter an amount');if(q<=0)return toast('Enter a quantity');
@@ -88,7 +88,7 @@ function calcEdit(i){const it=Calc.items[i];if(!it)return;
  </div><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="calcEditSave(${i})">Save</button></div>`)}
 function calcEditSave(i){const it=Calc.items[i];if(!it)return;const q=+((($('#ceQ')||{}).value)||0),a=+((($('#ceA')||{}).value)||0);if(!(q>0))return toast('Enter a quantity');if(!(a>0))return toast('Enter an amount');
  it.qty=q;it.price=a;const n=((($('#ceN')||{}).value)||'').trim();if(n)it.name=n;calcSave();calcUI();closeAll()}
-function calcResetEntry(){Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.cash='';Calc.note='';Calc.f='q';CALC_NM=false;calcSave()}
+function calcResetEntry(){Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.dtype='amt';Calc.gstOn=false;Calc.gstRate=18;Calc.cash='';Calc.note='';Calc.f='q';CALC_NM=false;calcSave()}
 function calcNameHTML(){return (CALC_NM||Calc.label)?`<input id="calcLabel" class="calc-label" placeholder="Item name (optional)" value="${esc(Calc.label)}" oninput="Calc.label=this.value;calcSave()" onkeydown="if(event.key==='Enter'){event.preventDefault();calcNext()}">`:`<button class="calc-addname" onclick="CALC_NM=true;calcNameUI();const e=$('#calcLabel');if(e)e.focus()">${I('plus',14)} Add name</button>`}
 function calcNameUI(){const el=$('#calcName');if(!el)return;el.innerHTML=calcNameHTML()}
 function calcListHTML(){return Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${k+1}. ${esc(i.name)}</b><small>${i.qty} × ${inr(i.price)}</small></div><span>${inr(i.qty*i.price)}</span><div class="calc-li-act"><button class="calc-edit" onclick="calcEdit(${k})" aria-label="Edit">Edit</button><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap Add</div>'}
@@ -98,6 +98,10 @@ function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+i
  if(el('calcCount'))el('calcCount').textContent=t.count;
  if(el('calcTotal'))el('calcTotal').textContent=inr(t.total);
  if(el('calcSub'))el('calcSub').textContent=inr(t.sub);
+ if(el('calcDiscRow'))el('calcDiscRow').style.display=t.disc>0?'flex':'none';
+ if(el('calcDisc'))el('calcDisc').textContent='-'+inr(t.disc);
+ if(el('calcTaxRow'))el('calcTaxRow').style.display=t.tax>0?'flex':'none';
+ if(el('calcTax'))el('calcTax').textContent=inr(t.tax);
  if(el('calcItems'))el('calcItems').innerHTML=calcListHTML();
  if(el('calcNext'))el('calcNext').textContent=Calc.f==='q'?'Next →':'Add +';
  if(el('calcRound'))el('calcRound').textContent=money(t.round);
@@ -123,30 +127,36 @@ V.fastcalc=()=>{if(!Calc.qty&&!Calc.amt)Calc.f='q';const t=calcTotals();
    <div class="calc-stats"><div><small>Items</small><b id="calcCount">${t.count}</b></div><div><small>Running total</small><b id="calcTotal">${inr(t.total)}</b></div></div>
    <div class="calc-list" id="calcItems">${calcListHTML()}</div>
    <div class="ln"><span>Subtotal</span><b id="calcSub">${inr(t.sub)}</b></div>
+   <div class="ln" id="calcDiscRow" style="display:${t.disc>0?'flex':'none'}"><span>Discount</span><b id="calcDisc">-${inr(t.disc)}</b></div>
+   <div class="ln" id="calcTaxRow" style="display:${t.tax>0?'flex':'none'}"><span>GST${t.rate?' ('+t.rate+'%)':''}</span><b id="calcTax">${inr(t.tax)}</b></div>
    <div class="ln" id="calcRoundRow" style="display:${Math.abs(t.round)>=0.005?'flex':'none'}"><span>Round off</span><b id="calcRound">${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>
    <div class="acts"><button class="btn o" onclick="calcDetails()">Details</button><button class="btn o" onclick="calcQuote()">${I('file',16)} Quote A4</button></div>
   </div>
  </div>
  <div class="calcbar"><div class="calcbar-in"><button class="calc-sum" onclick="calcDetails()"><small>${t.count} item${t.count===1?'':'s'}</small><b>${inr(t.total)}</b></button><button class="btn o" onclick="calcStore(false)">Save</button><button class="btn b" onclick="calcStore(true)">${I('printer',16)} Print</button><button class="btn b" onclick="calcCheckout()">Checkout</button></div></div>`;
 };
-function calcDetailSum(){const t=calcTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
- set('cdSub',inr(t.sub));set('cdDisc','-'+inr(t.disc));set('cdTotal',inr(t.total));
+function calcDetailSum(){const t=calcTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v},show=(id,on)=>{const e=$('#'+id);if(e)e.style.display=on?'flex':'none'};
+ set('cdSub',inr(t.sub));set('cdDisc','-'+inr(t.disc));set('cdTax',inr(t.tax));set('cdTotal',inr(t.total));
  set('cdRound',(t.round<0?'-':'+')+inr(Math.abs(t.round)));
- const rr=$('#cdRoundRow');if(rr)rr.style.display=Math.abs(t.round)>=0.005?'flex':'none';
+ show('cdDiscRow',t.disc>0);show('cdTaxRow',t.tax>0);show('cdRoundRow',Math.abs(t.round)>=0.005);
  const cr=$('#cdChangeRow');if(cr)cr.style.display=Calc.cash>t.total?'flex':'none';
  set('cdChange',inr(Math.max(0,Calc.cash-t.total)))}
 function calcDetails(){const t=calcTotals();
  openSheet(`<h3>Checkout details</h3><div class="fg">
   <div><label class="lb">Customer name</label><input value="${esc(Calc.cust)}" oninput="Calc.cust=this.value;calcSave()" placeholder="Optional"></div>
   <div><label class="lb">Mobile</label><input type="tel" inputmode="numeric" value="${esc(Calc.phone)}" oninput="Calc.phone=this.value;calcSave()" placeholder="Optional"></div>
-  <div><label class="lb">Discount ₹</label><input type="number" min="0" value="${Calc.disc||''}" oninput="Calc.disc=+this.value||0;calcSave();calcDetailSum()"></div>
+  <div><label class="lb">Discount ${Calc.dtype==='pct'?'%':'₹'}</label><input type="number" min="0" value="${Calc.disc||''}" oninput="Calc.disc=+this.value||0;calcSave();calcDetailSum()"></div>
+  <div><label class="lb">Discount type</label><select onchange="Calc.dtype=this.value;calcSave();calcDetails()"><option value="amt" ${Calc.dtype!=='pct'?'selected':''}>₹ Amount</option><option value="pct" ${Calc.dtype==='pct'?'selected':''}>% Percent</option></select></div>
+  <div><label class="lb">GST</label><select onchange="Calc.gstOn=this.value==='1';calcSave();calcDetailSum()"><option value="0" ${!Calc.gstOn?'selected':''}>Off</option><option value="1" ${Calc.gstOn?'selected':''}>Add GST</option></select></div>
+  <div><label class="lb">GST %</label><input type="number" min="0" inputmode="decimal" value="${Calc.gstRate||''}" oninput="Calc.gstRate=+this.value||0;calcSave();calcDetailSum()" placeholder="18"></div>
   <div><label class="lb">Payment</label><select onchange="Calc.pay=this.value;calcSave()">${['Cash','UPI','Card','Credit'].map(p=>`<option ${Calc.pay===p?'selected':''}>${p}</option>`).join('')}</select></div>
   <div><label class="lb">Round off</label><select onchange="Calc.round=this.value==='1';calcSave();calcDetailSum()"><option value="1" ${Calc.round?'selected':''}>Round to nearest ₹</option><option value="0" ${!Calc.round?'selected':''}>Keep paise</option></select></div>
   <div><label class="lb">Cash received</label><input type="number" min="0" value="${Calc.cash||''}" oninput="Calc.cash=+this.value||0;calcSave();calcDetailSum()" placeholder="Optional"></div>
   <div class="full"><label class="lb">Note</label><input value="${esc(Calc.note)}" oninput="Calc.note=this.value;calcSave()" placeholder="Optional"></div>
  </div>
  <div class="ln"><span>Subtotal</span><b id="cdSub">${inr(t.sub)}</b></div>
- <div class="ln"><span>Discount</span><b id="cdDisc">-${inr(t.disc)}</b></div>
+ <div class="ln" id="cdDiscRow" style="display:${t.disc>0?'flex':'none'}"><span>Discount</span><b id="cdDisc">-${inr(t.disc)}</b></div>
+ <div class="ln" id="cdTaxRow" style="display:${t.tax>0?'flex':'none'}"><span>GST${t.rate?' ('+t.rate+'%)':''}</span><b id="cdTax">${inr(t.tax)}</b></div>
  <div class="ln" id="cdRoundRow" style="display:${Math.abs(t.round)>=0.005?'flex':'none'}"><span>Round off</span><b id="cdRound">${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>
  <div class="ln tt"><span>Grand Total</span><b id="cdTotal">${inr(t.total)}</b></div>
  <div class="ln" id="cdChangeRow" style="display:${Calc.cash>t.total?'flex':'none'}"><span>Change</span><b id="cdChange">${inr(Math.max(0,Calc.cash-t.total))}</b></div>
@@ -156,14 +166,14 @@ function calcStore(pr){const D=DB.d;if(!Calc.items.length)return toast('Add at l
  if(Calc.pay==='Credit'&&!ph&&!nm){toast('Enter customer name or mobile for Credit');return calcDetails()}
  let c=null;if(ph||nm){c=D.custs.find(x=>ph&&x.phone===ph)||(!ph&&D.custs.find(x=>x.name.toLowerCase()===nm.toLowerCase()));if(!c){c={id:uid(),name:nm||'Customer',phone:ph,due:0};D.custs.push(c)}}
  const t=calcTotals(),items=Calc.items.map(i=>({...i}));
- const b={id:uid(),no:D.seq++,t:Date.now(),items,sub:t.sub,disc:t.disc,tax:0,total:t.total,pay:Calc.pay,custId:c?c.id:'',cust:c?c.name:(nm||''),phone:c?c.phone:(ph||''),note:Calc.note,calc:true,src:'fastcalc'};
+ const b={id:uid(),no:D.seq++,t:Date.now(),items,sub:t.sub,disc:t.disc,dtype:t.dtype,tax:t.tax,gstRate:t.rate,gstOn:!!Calc.gstOn,total:t.total,round:t.round,pay:Calc.pay,custId:c?c.id:'',cust:c?c.name:(nm||''),phone:c?c.phone:(ph||''),note:Calc.note,calc:true,src:'fastcalc'};
  if(c&&b.pay==='Credit')c.due=(c.due||0)+b.total;
  D.bills.unshift(b);DB.save();calcResetEntry();
  toast('Fast Calc #'+b.no+' saved');render();if(pr)Print.run(b)}
-function calcCheckout(){if(!Calc.items.length)return toast('Add at least one item');
- const items=Calc.items.map(i=>({id:i.id||uid(),name:i.name,price:+i.price||0,cost:+i.cost||0,gst:+i.gst||0,cat:i.cat||'',qty:+i.qty||1}));
+function calcCheckout(){if(!Calc.items.length)return toast('Add at least one item');const t=calcTotals();
+ const items=Calc.items.map(i=>({id:i.id||uid(),name:i.name,price:+i.price||0,cost:+i.cost||0,gst:Calc.gstOn?t.rate:0,cat:i.cat||'',qty:+i.qty||1}));
  if(Cart.items.length){if(TAB.l.length>=10)return toast('Maximum 10 bill tabs');Cart=newCart();TAB.l.push(Cart);TAB.i=TAB.l.length-1}
- Cart.items=items;Cart.pay=Calc.pay||'Cash';Cart.cname=(Calc.cust||'').trim();Cart.cphone=(Calc.phone||'').trim();Cart.note=Calc.note||'';Cart.disc=+Calc.disc||0;Cart.dtype='amt';
+ Cart.items=items;Cart.pay=Calc.pay||'Cash';Cart.cname=(Calc.cust||'').trim();Cart.cphone=(Calc.phone||'').trim();Cart.note=Calc.note||'';Cart.disc=t.disc;Cart.dtype='amt';
  tabSave();calcResetEntry();go('billing')}
 const calcBills=()=>DB.d.bills.filter(isCalcBill).sort((a,b)=>(+b.t||0)-(+a.t||0));
 function calcHistory(){const list=calcBills();
@@ -171,12 +181,12 @@ function calcHistory(){const list=calcBills();
 function calcBillView(id){const b=DB.d.bills.find(x=>x.id===id);if(!b)return toast('Entry not found');const items=b.items||[];
  openSheet(`<h3>Fast Calc • ${esc(b.no)}</h3><p class="mut">${fmtD(b.t)} • ${esc(b.pay||'Cash')}${b.cust?' • '+esc(b.cust):''}</p>
  ${items.map(i=>`<div class="ln"><span>${esc(i.name)} × ${i.qty}</span><b>${inr((+i.qty||0)*(+i.price||0))}</b></div>`).join('')}
- <div class="ln"><span>Subtotal</span><b>${inr(b.sub)}</b></div>${b.disc?`<div class="ln ok"><span>Discount</span><b>-${inr(b.disc)}</b></div>`:''}
+ <div class="ln"><span>Subtotal</span><b>${inr(b.sub)}</b></div>${b.disc?`<div class="ln ok"><span>Discount</span><b>-${inr(b.disc)}</b></div>`:''}${b.tax?`<div class="ln"><span>GST${b.gstRate?' ('+b.gstRate+'%)':''}</span><b>${inr(b.tax)}</b></div>`:''}${Math.abs(+b.round||0)>=0.005?`<div class="ln"><span>Round off</span><b>${(+b.round<0?'-':'+')+inr(Math.abs(+b.round))}</b></div>`:''}
  <div class="ln tt"><span>Total</span><b>${inr(b.total)}</b></div>
  <div class="acts"><button class="btn b" onclick="Print.run(DB.d.bills.find(x=>x.id==='${b.id}'))">${I('printer',18)} Print</button><button class="btn o" onclick="calcHistory()">Back</button></div>`)}
 function calcQuote(){const D=DB.d;if(!Calc.items.length)return toast('Add at least one item');if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowA4Templates'))return MexigoAccess.lock('allowA4Templates');
  D.quotes=Array.isArray(D.quotes)?D.quotes:[];D.qseq=+D.qseq||1;
- const t=calcTotals(),items=Calc.items.map(i=>({...i})),q={id:uid(),no:'Q'+String(D.qseq++).padStart(4,'0'),t:Date.now(),items,sub:t.sub,disc:t.disc,tax:0,total:t.total,cust:(Calc.cust||'').trim()||'Walk-in Customer',phone:(Calc.phone||'').trim(),note:Calc.note,valid:Date.now()+15*864e5};
+ const t=calcTotals(),items=Calc.items.map(i=>({...i,gst:Calc.gstOn?t.rate:0})),q={id:uid(),no:'Q'+String(D.qseq++).padStart(4,'0'),t:Date.now(),items,sub:t.sub,disc:t.disc,dtype:t.dtype,tax:t.tax,gstRate:t.rate,total:t.total,cust:(Calc.cust||'').trim()||'Walk-in Customer',phone:(Calc.phone||'').trim(),note:Calc.note,valid:Date.now()+15*864e5};
  D.quotes.unshift(q);DB.save();calcResetEntry();
  toast('Quotation '+q.no+' saved');render();Print.a4('quotation',q.id)}
 (function(){document.addEventListener('keydown',e=>{if(location.hash!=='#fastcalc')return;
