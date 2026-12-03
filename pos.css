@@ -251,6 +251,11 @@ header>.ib,header .hr{position:relative;z-index:2}
 .hd-ic{width:54px;height:54px;border-radius:16px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--b) 13%,var(--sf));color:var(--b)}
 .hd-tile>span:last-child{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;max-width:100%;line-height:1.25;word-break:normal;overflow-wrap:break-word}
 @media(max-width:380px){.hd-card{padding:14px 5px}.hd-grid{column-gap:2px}.hd-tile{padding:10px 3px}}
+.hd-more{max-height:0;overflow:hidden;opacity:0;transition:max-height .2s ease,opacity .2s ease}
+.hd-more.on{max-height:1600px;opacity:1;border-top:1px solid var(--ln);margin-top:6px;padding-top:2px}
+.hd-more-btn .hd-ic{position:relative}
+.hd-chev{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;background:var(--sf);border:1px solid var(--ln);color:var(--b);transition:transform .2s ease}
+.hd-more-btn[aria-expanded="true"] .hd-chev{transform:rotate(180deg)}
 .hd-chart{margin-top:14px}
 .hd-chart-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
 .hd-chart-head h3{margin:0}

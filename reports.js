@@ -25,6 +25,12 @@ function hdSwipeStart(e){HDX=e.changedTouches&&e.changedTouches[0]?e.changedTouc
 function hdSwipeEnd(e){if(HDX==null||!e.changedTouches||!e.changedTouches[0])return;const dx=e.changedTouches[0].clientX-HDX;HDX=null;if(Math.abs(dx)<40)return;
  const order=['today','month','year'];let i=order.indexOf(HP);i=dx<0?Math.min(order.length-1,i+1):Math.max(0,i-1);if(order[i]!==HP){HP=order[i];render()}}
 const homeTile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span class="hd-ic">${I(ic,27)}</span><span>${label}</span></button>`;
+const moreTile=()=>`<button class="hd-tile hd-more-btn" id="hd-more-btn" onclick="hdMoreToggle()" aria-expanded="false" aria-controls="hd-more-panel"><span class="hd-ic">${I('dots',27)}<i class="hd-chev">${I('chev',12)}</i></span><span>More</span></button>`;
+function hdMoreToggle(force){const p=$('#hd-more-panel'),b=$('#hd-more-btn');if(!p||!b)return;
+ const open=force===1?true:!p.classList.contains('on');
+ p.classList.toggle('on',open);p.inert=!open;p.setAttribute('aria-hidden',open?'false':'true');
+ b.setAttribute('aria-expanded',open?'true':'false');
+ const l=b.querySelector('span:last-child');if(l)l.textContent=open?'Less':'More'}
 V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.stock<=p.min),series=homeSeries(HP);HDS=series;
  const max=Math.max(1,...series.map(x=>Math.max(x.sales,x.buy)));
  const bar=(v,c)=>`<i class="hd-bar ${c}" style="height:${v?Math.max(3,Math.round(v/max*100)):0}%"></i>`;
@@ -35,7 +41,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   <div class="hrow"><span>${s.n} Bill${s.n===1?'':'s'}</span><span>Profit ${inr(s.profit)}</span><span>${low.length} Low stock</span></div>
   <button class="hd-link" onclick="go('bills')">View Bills ${I('right',15)}</button>
  </div>
- <div class="hd-sec">Create <a onclick="openDrawer()">All tools</a></div>
+ <div class="hd-sec">Create <a onclick="hdMoreToggle(1)">All tools</a></div>
  <div class="hd-card"><div class="hd-grid">
   ${homeTile('receipt','Invoice','newBillGo()')}
   ${homeTile('zap','Fast Calc Bill',"MexigoAccess.go('fastcalc','allowCalculatorBilling')")}
@@ -44,7 +50,44 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('tag','Print Label',"go('labels')")}
   ${homeTile('list','Challan',"go('challan')")}
   ${homeTile('undo','Credit Note',"go('creditnote')")}
-  ${homeTile('dots','More','openDrawer()')}
+  ${moreTile()}
+ </div>
+ <div class="hd-more" id="hd-more-panel" aria-hidden="true" inert>
+  <div class="bl-more-sec">Sales</div>
+  <div class="hd-grid">
+   ${homeTile('receipt','Invoice','newBillGo()')}
+   ${homeTile('file','Tax Invoice',"MexigoAccess.go('taxinvoice','allowA4Templates')")}
+   ${homeTile('zap','Fast Calc Bill',"MexigoAccess.go('fastcalc','allowCalculatorBilling')")}
+   ${homeTile('scan','Scan Billing',"go('billing')")}
+   ${homeTile('file','Quotation',"MexigoAccess.go('quotation','allowA4Templates')")}
+   ${homeTile('list','Challan',"go('challan')")}
+  </div>
+  <div class="bl-more-sec">Returns</div>
+  <div class="hd-grid">
+   ${homeTile('undo','Credit Note',"go('creditnote')")}
+   ${homeTile('undo','Sales Return',"go('returns')")}
+  </div>
+  <div class="bl-more-sec">Purchases</div>
+  <div class="hd-grid">
+   ${homeTile('truck','Purchase','buyForm()')}
+   ${homeTile('users','Suppliers',"go('suppliers')")}
+  </div>
+  <div class="bl-more-sec">Stock</div>
+  <div class="hd-grid">
+   ${homeTile('store','Stock',"go('stock')")}
+   ${homeTile('alert','Low Stock','lowStockGo()')}
+   ${homeTile('list','Stock Take',"go('stock')")}
+  </div>
+  <div class="bl-more-sec">Reports</div>
+  <div class="hd-grid">
+   ${homeTile('chart','Reports',"go('reports')")}
+  </div>
+  <div class="bl-more-sec">Tools</div>
+  <div class="hd-grid">
+   ${homeTile('tag','Print Label',"go('labels')")}
+   ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
+   ${homeTile('printer','Printers',"go('settings')")}
+  </div>
  </div></div>
  <div class="hd-sec">Quick Access</div>
  <div class="hd-card"><div class="hd-grid">
