@@ -17,19 +17,27 @@ const ME={name:'Owner',role:'owner'},can=()=>true;
 const THEMES=[['royal','Royal Blue','#1F5BFF','#0B3BD6'],['dark','Dark','#22C55E','#000000'],['ocean','Ocean','#0A93C9','#066E9C'],['light','Light','#FFFFFF','#000000'],['emerald','Emerald','#12A150','#0A6B36'],['rose','Rose','#E11D69','#A3124B']];
 const THEME_IDS=THEMES.map(t=>t[0]);
 (()=>{const t=document.documentElement.dataset.theme;if(!THEME_IDS.includes(t)){document.documentElement.dataset.theme='royal';try{localStorage.removeItem('mx_theme')}catch(e){}}})();
-const MENU=[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['products','box','Products & Categories'],['stock','store','Inventory & Purchase'],['returns','undo','Returns'],['customers','users','Customers'],['suppliers','truck','Suppliers'],['reports','chart','Reports'],['labels','tag','Label Designer'],['plans','crown','Plans & Pricing'],['account','user','Account'],['settings','sliders','Billing Details & Printer']];
-function menuLinks(){return MENU.map(m=>`<a onclick="go('${m[0]}')">${I(m[1],21)} ${m[2]}</a>`).join('')}
+const MENU=[
+ {t:'Sell',items:[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['billing','scan','Scan Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['returns','undo','Returns']]},
+ {t:'Buy & Stock',items:[['stock','store','Inventory & Purchase'],['products','box','Products & Categories'],['suppliers','truck','Suppliers']]},
+ {t:'People',items:[['customers','users','Customers'],['suppliers','truck','Suppliers']]},
+ {t:'Insights',items:[['reports','chart','Reports']]},
+ {t:'Tools',items:[['labels','tag','Label Designer'],['settings','printer','Printers & Bill Format']]},
+ {t:'Account',items:[['account','user','Account'],['plans','crown','Plans & Pricing'],['settings','sliders','Settings']]}];
+function menuLinks(cur=location.hash.slice(1)||'home'){return MENU.map(g=>`<h5>${g.t}</h5>`+g.items.map(m=>`<a class="${m[0]===cur?'on':''}" onclick="go('${m[0]}')"${m[0]===cur?' aria-current="page"':''}>${I(m[1],21)} ${m[2]}</a>`).join('')).join('')}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
 function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()" aria-label="Close">${I('x',18)}</button>`+h;$('#sheet').scrollTop=0;$('#sheet').classList.add('open');$('#ov').classList.add('on')}
 function closeAll(){$$('video').forEach(v=>{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop());v.remove()});$('#sheet').classList.remove('open');$('#drawer').classList.remove('open');$('#ov').classList.remove('on')}
 const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:'royal'};
-function openDrawer(){const c=curTheme();
+function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(THEMES.find(t=>t[0]===c)||THEMES[0])[1];
  $('#drawer').innerHTML=`<div class="dh"><div class="logo"><i class="wm"><span class="wmx">mexi</span><span class="wmg">go</span></i></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
  <a class="dme" onclick="newBillGo()">${I('plus',22)}<div>New Bill<small>Start touch billing</small></div></a>
- <h5>Theme • ${THEMES.length} available</h5><div class="dth">${THEMES.map(t=>`<button class="${t[0]===c?'on':''}" onclick="setTheme('${t[0]}')"><i style="--c:${t[2]};--bgc:${t[3]}">${t[0]===c?I('check',16):''}</i><span>${t[1]}</span></button>`).join('')}</div>
- <h5>Menu</h5>${menuLinks()}`;
+ ${menuLinks(cur)}
+ <button class="dthr" onclick="themeSheet()"><span>Theme:</span><b>${tn}</b>${I('right',16)}</button>`;
  $('#drawer').classList.add('open');$('#ov').classList.add('on')}
-function setTheme(n){if(!THEME_IDS.includes(n))n='royal';document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);openDrawer()}
+function themeSheet(){const c=curTheme();
+ openSheet(`<h3>Theme</h3><p class="mut">Choose how Mexigo looks</p><div class="dth dths">${THEMES.map(t=>`<button class="${t[0]===c?'on':''}" onclick="setTheme('${t[0]}',1)"><i style="--c:${t[2]};--bgc:${t[3]}">${t[0]===c?I('check',16):''}</i><span>${t[1]}</span></button>`).join('')}</div>`)}
+function setTheme(n,silent){if(!THEME_IDS.includes(n))n='royal';document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);if(silent)themeSheet();else openDrawer()}
 function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n}
 function newBillGo(){closeAll();if(typeof Cart!=='undefined'&&Cart.items.length)tabNew();else go('billing')}
 function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='undefined'&&Cloud.prof,e=$('#hset');if(e)e.innerHTML=p?`<span class="avt">${esc((p.name||p.email||'U')[0].toUpperCase())}</span>`:I('user',22)}
