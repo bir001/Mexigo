@@ -343,6 +343,10 @@ header>.ib,header .hr{position:relative;z-index:2}
 .calc-li>div.calc-li-act{display:flex;gap:4px;flex:none;min-width:auto}
 .calc-li .calc-edit{width:auto;padding:0 9px;border-radius:99px;font-size:11px;font-weight:700;color:var(--b)}
 .calc-li button{width:30px;height:30px;border-radius:50%;background:var(--bg2);color:var(--bad);display:grid;place-items:center;flex:none}
+.calc-li-sub{display:flex;align-items:center;gap:6px;margin-top:4px}
+.calc-li-sub button{width:26px;height:26px;border-radius:9px;background:var(--sf2);color:var(--b);font:800 16px Sora;border:1px solid var(--ln)}
+.calc-li-sub span{min-width:18px;text-align:center;font:700 12.5px Sora}
+.calc-li-sub small{color:var(--mut);font-size:11.5px}
 .calc-empty{padding:18px 8px;text-align:center;color:var(--mut);font-size:13px}
 .calcbar{position:fixed;left:0;right:0;bottom:0;z-index:45;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--ln);box-shadow:var(--sh)}
 .calcbar-in{max-width:980px;margin:0 auto;display:flex;gap:8px;align-items:stretch}

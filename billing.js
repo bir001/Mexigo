@@ -68,18 +68,19 @@ function saveBill(pr){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.c
 
 /* ---- PHASE 2: ultra-fast calculator billing (keypad-first, additive) ---- */
 const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,round:1,cust:'',phone:'',note:'',cash:''};
-try{const s=JSON.parse(localStorage.getItem('mx_calc_v1'));if(s&&typeof s==='object')Object.assign(Calc,s)}catch(e){}
+try{const s=JSON.parse(localStorage.getItem('mx_calc_v1'));if(s&&typeof s==='object'){Object.assign(Calc,s);if(s.q!=null&&!s.qty)Calc.qty=String(s.q);if(s.a!=null&&!s.amt)Calc.amt=String(s.a);delete Calc.q;delete Calc.a}}catch(e){}
 let CALC_NM=false,CALC_OPTS=false;
 const calcSave=()=>localStorage.setItem('mx_calc_v1',JSON.stringify(Calc));
 function calcTotals(){const sub=Calc.items.reduce((s,i)=>s+(+i.price||0)*(+i.qty||0),0),dtype=Calc.dtype==='pct'?'pct':'amt',disc=Math.min(sub,Math.max(0,dtype==='pct'?sub*(+Calc.disc||0)/100:+Calc.disc||0)),base=sub-disc,rate=Calc.gstOn?Math.max(0,+Calc.gstRate||0):0,tax=base*rate/100,raw=base+tax,total=Calc.round?Math.round(raw):Math.round(raw*100)/100;return{sub,disc,dtype,rate,tax,raw,total,round:total-raw,count:Calc.items.reduce((s,i)=>s+(+i.qty||0),0)}}
-function calcFocus(f){Calc.f=f;calcSave();calcUI()}
-function calcKey(k){let v=String(Calc[Calc.f]??'');if(k==='del')v=v.slice(0,-1);else if(k==='clear')v='';else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.'}else v=(v==='0'?k:v+k);Calc[Calc.f]=v;calcSave();calcUI()}
+function calcFocus(f){Calc.f=f==='a'?'a':'q';calcSave();calcUI()}
+function calcKey(k){const key=Calc.f==='a'?'amt':'qty';let v=String(Calc[key]??'');if(k==='del')v=v.slice(0,-1);else if(k==='clear')v='';else if(k==='.'){if(!v.includes('.'))v=(v||'0')+'.'}else v=(v==='0'?k:v+k);Calc[key]=v;calcSave();calcUI()}
 function calcAdd(){const q=+Calc.qty||1,a=+Calc.amt;if(!(a>0))return toast('Enter an amount');if(q<=0)return toast('Enter a quantity');
  const nm=(Calc.label||'').trim()||('Item '+(Calc.items.length+1));
  Calc.items.push({id:uid(),name:nm,qty:q,price:a,gst:0,cat:'',cost:0,hsn:''});
  Calc.qty='';Calc.amt='';Calc.label='';Calc.f='q';calcSave();calcUI();if(navigator.vibrate)navigator.vibrate(25)}
 function calcNext(){if(Calc.f==='q')calcFocus('a');else calcAdd()}
 function calcDel(i){Calc.items.splice(i,1);calcSave();calcUI()}
+function calcQty(i,d){const it=Calc.items[i];if(!it)return;it.qty=Math.max(0,(+it.qty||0)+d);if(it.qty<=0)Calc.items.splice(i,1);calcSave();calcUI()}
 function calcEdit(i){const it=Calc.items[i];if(!it)return;
  openSheet(`<h3>Edit item</h3><div class="fg">
   <div><label class="lb">Quantity</label><input id="ceQ" type="number" min="0" inputmode="decimal" value="${it.qty||1}"></div>
@@ -91,7 +92,7 @@ function calcEditSave(i){const it=Calc.items[i];if(!it)return;const q=+((($('#ce
 function calcResetEntry(){Calc.items=[];Calc.qty='';Calc.amt='';Calc.label='';Calc.disc=0;Calc.dtype='amt';Calc.gstOn=false;Calc.gstRate=18;Calc.pay='Cash';Calc.cash='';Calc.note='';Calc.f='q';CALC_NM=false;calcSave()}
 function calcNameHTML(){return (CALC_NM||Calc.label)?`<input id="calcLabel" class="calc-label" placeholder="Item name (optional)" value="${esc(Calc.label)}" oninput="Calc.label=this.value;calcSave()" onkeydown="if(event.key==='Enter'){event.preventDefault();calcNext()}">`:`<button class="calc-addname" onclick="CALC_NM=true;calcNameUI();const e=$('#calcLabel');if(e)e.focus()">${I('plus',14)} Add name</button>`}
 function calcNameUI(){const el=$('#calcName');if(!el)return;el.innerHTML=calcNameHTML()}
-function calcListHTML(){return Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${k+1}. ${esc(i.name)}</b><small>${i.qty} × ${inr(i.price)}</small></div><span>${inr(i.qty*i.price)}</span><div class="calc-li-act"><button class="calc-edit" onclick="calcEdit(${k})" aria-label="Edit">Edit</button><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap Add</div>'}
+function calcListHTML(){return Calc.items.map((i,k)=>`<div class="calc-li"><div><b>${k+1}. ${esc(i.name)}</b><div class="calc-li-sub"><button onclick="calcQty(${k},-1)" aria-label="Decrease quantity">−</button><span>${i.qty}</span><button onclick="calcQty(${k},1)" aria-label="Increase quantity">+</button><small>× ${inr(i.price)}</small></div></div><span>${inr(i.qty*i.price)}</span><div class="calc-li-act"><button class="calc-edit" onclick="calcEdit(${k})" aria-label="Edit">Edit</button><button onclick="calcDel(${k})" aria-label="Remove">${I('x',15)}</button></div></div>`).join('')||'<div class="calc-empty">Type Qty × Amount and tap Add</div>'}
 function calcClear(){if(!Calc.items.length)return;Dlg.confirm('Clear all calculator items?',()=>{Calc.items=[];calcSave();calcUI()},{yes:'Clear',danger:1})}
 function calcUI(){const t=calcTotals(),el=id=>$('#'+id),money=x=>(x<0?'-':'+')+inr(Math.abs(x));
  const qv=$('#calcQ b'),av=$('#calcA b');if(qv)qv.textContent=Calc.qty||'1';if(av)av.textContent=Calc.amt||'0';
