@@ -175,6 +175,11 @@ function blListHTML(d){let rows=[];
  return rows.length?rows.join(''):blEmpty(d)}
 function blRefresh(){const d=blData(),s=$('#blSum'),l=$('#blList');if(s)s.innerHTML=blSumHTML(d);if(l)l.innerHTML=blListHTML(d)}
 function blTabs(){return `<div class="bl-tabs">${BL_TABS.map(t=>`<button class="${BLT===t[0]?'on':''}" onclick="BLT='${t[0]}';BLF='all';render()">${t[1]}</button>`).join('')}</div>`}
+/* Fix 12B: keep the active segmented tab in view when the row scrolls. */
+function blTabsFit(){const t=document.querySelector('.bl-tabs'),b=t&&t.querySelector('button.on');if(!t||!b)return;
+ const pad=4,left=b.offsetLeft-pad,right=left+b.offsetWidth+pad;
+ if(left<t.scrollLeft)t.scrollLeft=left;else if(right>t.scrollLeft+t.clientWidth)t.scrollLeft=right-t.clientWidth}
+AFTER.bills=blTabsFit;
 function blFab(){if(BLT==='more')return '';
  const act=BLT==='sales'?'newBillGo()':BLT==='purchases'?'buyForm()':BLT==='fastcalc'?"MexigoAccess.go('fastcalc','allowCalculatorBilling')":"MexigoAccess.go('quotation','allowA4Templates')";
  const lab=BLT==='sales'?'New Bill':BLT==='purchases'?'New Purchase':BLT==='fastcalc'?'New Calc':'New Quotation';

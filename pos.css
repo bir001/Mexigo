@@ -740,11 +740,10 @@ body.calcmode{padding-bottom:0}
 
 /* ===== Bills history (Sales / Purchases / Quotations / More) ===== */
 .bl-wrap{max-width:900px;margin:0 auto;padding-bottom:0}
-.bl-tabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--ln);margin:0 0 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.bl-tabs{display:flex;gap:4px;overflow-x:auto;margin:0 0 14px;padding:4px;border:1px solid var(--ln);border-radius:999px;background:var(--sf);scrollbar-width:none;-webkit-overflow-scrolling:touch}
 .bl-tabs::-webkit-scrollbar{display:none}
-.bl-tabs button{position:relative;flex:none;padding:12px 14px;background:transparent;border:0;border-radius:0;color:var(--mut);font:700 14px 'Plus Jakarta Sans';white-space:nowrap;line-height:1.2}
-.bl-tabs button.on{color:var(--ink)}
-.bl-tabs button.on::after{content:"";position:absolute;left:10px;right:10px;bottom:-1px;height:3px;border-radius:3px 3px 0 0;background:var(--b)}
+.bl-tabs button{flex:none;display:inline-flex;align-items:center;justify-content:center;height:42px;min-height:42px;padding:0 16px;background:transparent;border:0;border-radius:999px;color:var(--mut);font:700 15px 'Plus Jakarta Sans';white-space:nowrap;line-height:1;transition:background .18s,color .18s,box-shadow .18s}
+.bl-tabs button.on{background:var(--grad);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--b) 26%,transparent)}
 .bl-card{background:var(--sf);border:1px solid var(--ln);border-radius:20px;box-shadow:var(--sh);padding:14px;margin:0 0 12px}
 .bl-filters{display:grid;grid-template-columns:1fr;gap:10px}
 .bl-search{position:relative;min-width:0}
@@ -785,7 +784,7 @@ body.calcmode{padding-bottom:0}
 .bl-more-sec{font:700 12px Sora;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:14px 6px 10px}
 .bl-more-sec:first-child{margin-top:2px}
 @media(min-width:560px){.bl-filters{grid-template-columns:1fr 200px;align-items:end}}
-@media(max-width:359px){.bl-tabs button{padding:11px 11px;font-size:13px}.bl-sum b{font-size:16px}}
+@media(max-width:359px){.bl-tabs button{height:40px;min-height:40px;padding:0 12px;font-size:13.5px}.bl-sum b{font-size:16px}}
 
 /* ===== STEP 8: DEDICATED SCAN-ONLY BILLING ===== */
 .scanbill{max-width:900px;margin:0 auto;padding-bottom:calc(210px + env(safe-area-inset-bottom,0px))}
