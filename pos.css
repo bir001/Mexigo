@@ -623,6 +623,9 @@ body.calcmode{padding-bottom:0}
 .ds-reg-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px}
 .ds-reg-head h3{margin:0}.ds-reg-head h3 small{color:var(--mut);font:700 11px Sora;margin-left:4px}
 .ds-reg-head p{font-size:12px;margin-top:2px}
+.ds-reg-tools{display:flex;align-items:center;gap:8px;flex:1;max-width:420px;min-width:0}
+.ds-reg-tools .sf{flex:1;min-width:0;max-width:none}
+.ds-reg-filter{width:auto;min-width:126px;margin:0;padding:9px 10px;border-radius:12px;font-size:12.5px;font-weight:600}
 .ds-reg-head .sf{max-width:250px;flex:1;min-width:150px}
 .ds-reg-head .sf input{margin:0;padding:10px 12px 10px 38px;font-size:12.5px}
 .ds-reg-head .sf svg{top:12px;left:12px}
@@ -637,7 +640,7 @@ body.calcmode{padding-bottom:0}
 .doc-reg-acts button.conv{color:var(--gold)}
 .doc-reg-acts button.del{color:var(--bad)}
 @media(max-width:960px){.ds-studio{grid-template-columns:1fr}.ds-preview{position:static}.tally-kpis{grid-template-columns:1fr 1fr}.tally-kpi:first-child{grid-column:1/-1}}
-@media(max-width:520px){.tally-kpis{grid-template-columns:1fr}.tally-kpi:first-child{grid-column:auto}.ds-form{padding:13px}.ds-reg-head{flex-direction:column}.ds-reg-head .sf{max-width:none;width:100%}.doc-reg-row{flex-wrap:wrap}.doc-reg-amt{margin-left:auto}.doc-reg-acts{width:100%;justify-content:flex-end}.ds-mini-totals .tt{margin-left:0;width:100%}.a4-live{padding:6px}}
+@media(max-width:520px){.tally-kpis{grid-template-columns:1fr}.tally-kpi:first-child{grid-column:auto}.ds-form{padding:13px}.ds-reg-head{flex-direction:column}.ds-reg-tools{flex-direction:column;align-items:stretch;max-width:none;width:100%}.ds-reg-filter{width:100%}.ds-reg-head .sf{max-width:none;width:100%}.doc-reg-row{flex-wrap:wrap}.doc-reg-amt{margin-left:auto}.doc-reg-acts{width:100%;justify-content:flex-end}.ds-mini-totals .tt{margin-left:0;width:100%}.a4-live{padding:6px}}
 
 /* STEP 3B: tax invoice form + scaled Tally preview */
 .ds-screen{padding-bottom:0}
@@ -876,6 +879,7 @@ body.scanmode #toast{bottom:200px}
 .ds-fast-btns button{width:32px;height:32px;min-height:32px;border-radius:9px;border:1px solid var(--ln);background:var(--sf);color:var(--mut);display:grid;place-items:center;padding:0}
 .ds-fast-btns button.del{color:var(--bad)}
 .ds-fast-fields{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.ds-fast-fields.chal{grid-template-columns:minmax(0,1.15fr) repeat(3,minmax(0,1fr))}
 .ds-fast-fields label{display:block;min-width:0;margin:0}
 .ds-fast-fields span{display:block;margin:0 0 3px 2px;font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;line-height:1}
 .ds-form .ds-fast-fields input{width:100%;height:40px;min-height:40px;margin:0;padding:0 8px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:13px;min-width:0}
@@ -883,6 +887,7 @@ body.scanmode #toast{bottom:200px}
 .ds-fast-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));width:min(94%,720px);z-index:36;display:flex;align-items:stretch;gap:8px;padding:8px 10px;border-radius:16px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh)}
 .ds-fast-gap{height:calc(88px + env(safe-area-inset-bottom,0px))}
 .ds-fast-totals{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 8px;align-items:center;font-size:10px;color:var(--mut)}
+.ds-fast-totals-2{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ds-fast-totals span{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;white-space:nowrap}
 .ds-fast-totals b{max-width:100%;font:700 12px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
 .ds-fast-totals .tt{margin:0;color:var(--ink);font-weight:700}
