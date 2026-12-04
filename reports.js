@@ -71,7 +71,11 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   <div class="bl-more-sec">Purchases</div>
   <div class="hd-grid">
    ${homeTile('truck','Purchase','buyForm()')}
-   ${homeTile('users','Suppliers',"go('suppliers')")}
+  </div>
+  <div class="bl-more-sec">People</div>
+  <div class="hd-grid">
+   ${homeTile('users','Customers',"go('customers')")}
+   ${homeTile('truck','Suppliers',"go('suppliers')")}
   </div>
   <div class="bl-more-sec">Stock</div>
   <div class="hd-grid">

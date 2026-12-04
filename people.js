@@ -2,7 +2,12 @@
    Bills / returns / purchases are derived live; payments / credit entries are
    stored offline by ledger.js. Balances stay reconciled with party.due.
    Every party opens a full Tally-style ledger / statement page (#party). */
-let PPS='';
+const PPL={custs:{q:'',sort:'balance',bal:false},sups:{q:'',sort:'balance',bal:false}};
+function ppState(kind){if(!PPL[kind])PPL[kind]={q:'',sort:'balance',bal:false};return PPL[kind]}
+function ppSearch(kind,v){ppState(kind).q=v;const el=$('#partyList');if(el)el.innerHTML=partyRows(kind,partyKind(kind))}
+function ppSort(kind,v){ppState(kind).sort=v;render()}
+function ppBal(kind){const st=ppState(kind);st.bal=!st.bal;render()}
+function partyBalText(kind,bal){if(Math.abs(bal||0)<0.005)return 'Settled';if(kind==='custs')return bal>0?'To receive':'Advance';return bal>0?'To pay':'Advance paid'}
 const PARTYV={kind:'custs',id:''};
 
 const partyKind=k=>k==='custs'?'cust':'sup';
@@ -27,28 +32,39 @@ function partyWAUrl(kind,id,bal){const p=DB.d[kind].find(x=>x.id===id);if(!p||!p
   :`Hello ${p.name}, ${s.name||'Mexigo'} has a payable balance of ${amt} to you. Please share the settlement details.`;
  return 'https://wa.me/'+ph+'?text='+encodeURIComponent(msg)}
 
-function partyRows(kind,lk){const q=PPS.trim().toLowerCase(),l=(DB.d[kind]||[]).filter(p=>!q||p.name.toLowerCase().includes(q)||(p.phone||'').includes(q));
- const rows=l.map(p=>({p,b:Ledger.balance(lk,p.id)})).sort((a,b)=>Math.abs(b.b)-Math.abs(a.b)||a.p.name.localeCompare(b.p.name));
- return rows.map(({p,b})=>{const bi=partyBalInfo(kind,b),wa=partyWAUrl(kind,p.id,b);
-  return `<div class="card li party-li" onclick="partyOpen('${kind}','${p.id}')"><div class="av sm">${esc((p.name||'?')[0])}</div>
+function partyRows(kind,lk){const st=ppState(kind),q=st.q.trim().toLowerCase();
+ let rows=(DB.d[kind]||[]).filter(p=>!q||String(p.name||'').toLowerCase().includes(q)||String(p.phone||'').includes(q)).map(p=>({p,b:Ledger.balance(lk,p.id)}));
+ if(st.bal)rows=rows.filter(r=>Math.abs(r.b)>0.004);
+ if(st.sort==='name')rows.sort((a,b)=>String(a.p.name||'').localeCompare(String(b.p.name||'')));
+ else rows.sort((a,b)=>Math.abs(b.b)-Math.abs(a.b)||String(a.p.name||'').localeCompare(String(b.p.name||'')));
+ return rows.map(({p,b})=>{const bi=partyBalInfo(kind,b),label=partyBalText(kind,b),wa=partyWAUrl(kind,p.id,b);
+  return `<div class="card li party-li" onclick="partyDetail('${kind}','${p.id}')"><div class="av sm">${esc((p.name||'?')[0])}</div>
    <div class="fl"><h4>${esc(p.name)}</h4><small class="muted">${esc(p.phone||'No mobile')}</small></div>
    <div class="pacts">${wa?`<a class="wa" href="${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="WhatsApp reminder">${I('chat',16)}</a>`:''}
-    <span class="pill ${bi.c}">${bi.t}${bi.a?' '+inr(bi.a):''}</span></div></div>`}).join('')||`<div class="emptybox">No ${kind==='custs'?'customers':'suppliers'} yet — tap + Add</div>`}
+    <span class="pill ${bi.c}">${label}${bi.a?' '+inr(bi.a):''}</span></div></div>`}).join('')||`<div class="emptybox">${st.bal?`No ${kind==='custs'?'customers':'suppliers'} with a balance`:st.q?`No matching ${kind==='custs'?'customers':'suppliers'}`:`No ${kind==='custs'?'customers':'suppliers'} yet — tap + Add`}</div>`}
 
-function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[];Ledger.reconcileAll();
+function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[],st=ppState(kind),title=kind==='custs'?'Customers':'Suppliers';Ledger.reconcileAll();
  const rows=L.map(p=>({p,b:Ledger.balance(lk,p.id)}));
  const total=rows.reduce((s,r)=>s+(r.b>0?r.b:0),0),adv=rows.reduce((s,r)=>s+(r.b<0?-r.b:0),0),open=rows.filter(r=>Math.abs(r.b)>0.004).length;
- return `<div class="pagehead"><div><h1>Parties</h1><p>${L.length} ${kind==='custs'?'customers':'suppliers'} • ${open} with balance</p></div><button class="btn b sm" onclick="perForm('${kind}')">+ Add</button></div>
- <div class="seg ptabs"><button class="${kind==='custs'?'on':''}" onclick="go('customers')">Customers <small>Receivable</small></button><button class="${kind==='sups'?'on':''}" onclick="go('suppliers')">Suppliers <small>Payable</small></button></div>
- <p class="muted" style="font-size:12px;margin:-4px 0 12px">Customers owe you (Receivable) · You owe suppliers (Payable)</p>
- <div class="pstats"><div class="rec"><small>${kind==='custs'?'Customers':'Suppliers'}</small><b>${L.length}</b></div><div><small>${kind==='custs'?'Receivable':'Payable'}</small><b class="${kind==='custs'?'dr':'pay'}">${inr(total)}</b></div><div><small>Advance</small><b>${inr(adv)}</b></div></div>
- <div class="srow"><div class="sf">${I('search',18)}<input placeholder="Search name or mobile…" value="${esc(PPS)}" oninput="PPS=this.value;$('#partyList').innerHTML=partyRows('${kind}','${lk}')"></div></div>
+ return `<div class="pagehead"><div><h1>${title}</h1><p>${L.length} ${title.toLowerCase()} • ${open} with balance</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="go('${kind==='custs'?'suppliers':'customers'}')">${kind==='custs'?'Suppliers':'Customers'}</button><button class="btn b sm" onclick="perForm('${kind}')">+ Add</button></div></div>
+ <div class="pstats"><div class="rec"><small>${title}</small><b>${L.length}</b></div><div><small>${kind==='custs'?'To receive':'To pay'}</small><b class="${kind==='custs'?'dr':'pay'}">${inr(total)}</b></div><div><small>Advance</small><b>${inr(adv)}</b></div></div>
+ <div class="pp-tools"><div class="sf">${I('search',18)}<input placeholder="Search name or mobile…" value="${esc(st.q)}" oninput="ppSearch('${kind}',this.value)"></div><select class="pp-sort" onchange="ppSort('${kind}',this.value)" aria-label="Sort parties"><option value="balance" ${st.sort==='balance'?'selected':''}>Sort: Balance</option><option value="name" ${st.sort==='name'?'selected':''}>Sort: Name</option></select></div>
+ <div class="pp-chips"><button class="pp-chip ${st.bal?'on':''}" onclick="ppBal('${kind}')">With balance</button></div>
  <div id="partyList">${partyRows(kind,lk)}</div>`}
 
 V.customers=()=>parties('custs');
 V.suppliers=()=>parties('sups');
 
 function partyOpen(kind,id){PARTYV.kind=kind;PARTYV.id=id;go('party')}
+function partyDetail(kind,id){const p=(DB.d[kind]||[]).find(x=>x.id===id);if(!p)return toast('Party not found');
+ Ledger.reconcileAll();const lk=partyKind(kind),bal=Ledger.balance(lk,id),open=Ledger.open(lk,id),label=partyBalText(kind,bal),bi=partyBalInfo(kind,bal);
+ openSheet(`<h3>${esc(p.name)}</h3><p class="muted" style="margin:4px 0 12px">${kind==='custs'?'Customer':'Supplier'} • <span class="pill ${bi.c}">${label}</span></p>
+ <div class="ln"><span>Mobile</span><b>${esc(p.phone||'—')}</b></div>
+ <div class="ln"><span>GSTIN</span><b>${esc(p.gstin||'—')}</b></div>
+ <div class="ln"><span>Address</span><b>${esc(p.addr||'—')}</b></div>
+ <div class="ln"><span>Opening balance</span><b>${inr(open)}</b></div>
+ <div class="ln tt"><span>${label}</span><b>${inr(Math.abs(bal))}</b></div>
+ <div class="acts"><button class="btn o" onclick="partyOpen('${kind}','${id}')">Open ledger</button><button class="btn b" onclick="perForm('${kind}','${id}')">Edit party</button></div>`)}
 function partyView(kind,id){partyOpen(kind,id)}
 
 /* ---- Full Tally ledger / khata statement ---- */
@@ -102,18 +118,20 @@ function partyEntrySave(kind,id,type){const a=Math.abs(+$('#peAmt').value||0);if
 function partyEntryDel(kind,id,eid){Dlg.confirm('Delete this ledger entry?',()=>{Ledger.del(partyKind(kind),id,eid);Ledger.sync(partyKind(kind),id);DB.save();partyOpen(kind,id)},{yes:'Delete',danger:1})}
 
 function perForm(kind,id){const c=DB.d[kind].find(x=>x.id===id)||{name:'',phone:''},lk=partyKind(kind);
- const open=id?Ledger.open(lk,id):0,dir=kind==='custs'?'Receivable':'Payable';
+ const open=id?Ledger.open(lk,id):0,dir=kind==='custs'?'To receive':'To pay';
  openSheet(`<h3>${id?'Edit':'New'} ${kind==='custs'?'Customer':'Supplier'}</h3>
  <label class="lb">Name</label><input id="pn" value="${esc(c.name)}">
  <label class="lb">Mobile (for WhatsApp reminder)</label><input id="pp" type="tel" inputmode="numeric" value="${esc(c.phone||'')}" placeholder="10-digit mobile">
+ <label class="lb">GSTIN (optional)</label><input id="pg" value="${esc(c.gstin||'')}" placeholder="GSTIN">
+ <label class="lb">Address (optional)</label><input id="pa" value="${esc(c.addr||'')}" placeholder="Party address">
  <label class="lb">Opening balance (${dir})</label><input id="po" type="number" inputmode="decimal" value="${open}" placeholder="0">
  <p class="muted" style="font-size:12px;margin:0 0 8px">Positive = ${kind==='custs'?'customer owes you':'you owe the supplier'}. Use 0 if settled.</p>
  <div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="perSave('${kind}','${id||''}')">Save</button></div>
  ${id?`<div class="acts"><button class="btn o danger" onclick="perDel('${kind}','${id}')">Delete party</button></div>`:''}`)}
 
-function perSave(kind,id){const name=$('#pn').value.trim(),phone=$('#pp').value.trim(),open=+$('#po').value||0;if(!name)return toast('Enter a name');
+function perSave(kind,id){const name=$('#pn').value.trim(),phone=$('#pp').value.trim(),gstin=$('#pg').value.trim(),addr=$('#pa').value.trim(),open=+$('#po').value||0;if(!name)return toast('Enter a name');
  let p=id?DB.d[kind].find(x=>x.id===id):null;
- if(p){p.name=name;p.phone=phone}else{p={id:uid(),name,phone,due:0};DB.d[kind].push(p)}
+ if(p){p.name=name;p.phone=phone;p.gstin=gstin;p.addr=addr}else{p={id:uid(),name,phone,gstin,addr,due:0};DB.d[kind].push(p)}
  Ledger.setOpen(partyKind(kind),p.id,open);Ledger.sync(partyKind(kind),p.id);
  DB.save();closeAll();render();toast('Party saved')}
 
