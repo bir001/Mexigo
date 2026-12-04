@@ -81,6 +81,6 @@ V.salesreturn=()=>{const D=DB.d;if(!SR)SR=srNew();const bills=D.bills.filter(b=>
    <div class="full"><label class="lb">Notes</label><input value="${esc(SR.notes)}" oninput="srSet('notes',this.value)" placeholder="Optional note printed on the sales return"></div></div>
   ${srItems(bill)}
   <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="srPrint()">${I('printer',17)} Print</button><button class="btn o" onclick="srPrint(null,1)">${I('down',17)} Download PDF</button></div></div>
-  <div class="ds-fast-bar doc-sticky-bar" id="srFastBar"><div class="ds-fast-totals doc-sticky-totals" id="srTotals">${srTotalsBox()}</div><button class="btn b ds-fast-save" onclick="srSave()">${I('check',16)} Save</button></div>
+  <div class="ds-fast-bar doc-sticky-bar doc-sticky-bar--inline" id="srFastBar"><div class="ds-fast-totals doc-sticky-totals" id="srTotals">${srTotalsBox()}</div><button class="btn b ds-fast-save" onclick="srSave()">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Sales Return Preview</b><span class="pill">${n} saved</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Sales return preview"></iframe></div></div></div>
- ${srRegister()}<div class="ds-fast-gap doc-sticky-gap" aria-hidden="true"></div>`};
+ ${srRegister()}`};
