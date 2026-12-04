@@ -1,6 +1,6 @@
 /* STOCK: live inventory, quick +/- adjustment, reason codes, movement history,
    purchase entry and offline-friendly Excel/CSV bulk import + export. */
-let SQ='',SC='All',SLOW=0,SIMP=[],SIMP_HAS={},SIMP_BAD=0;
+let SQ='',SC='All',SLOW=0,SOUT=0,SSORT='',SIMP=[],SIMP_HAS={},SIMP_BAD=0;
 
 /* ---- local movement log (small, capped, offline) ---- */
 const StockLog={
@@ -13,22 +13,36 @@ const StockLog={
 };
 
 const stkLow=p=>p.stock<=p.min;
+const stkVal=p=>Math.max(0,+p.stock||0)*(+p.cost||0);
 const stkPill=p=>`<span class="pill ${p.stock<=0?'bad':p.stock<=p.min?'low':'ok'}">${p.stock<=0?'Out':p.stock}</span>`;
 const stkCat=c=>c||'Uncategorised';
 function stockStats(){const D=DB.d,low=D.prods.filter(stkLow),out=D.prods.filter(p=>p.stock<=0);
- return{n:D.prods.length,low:low.length,out:out.length,val:D.prods.reduce((s,p)=>s+(+p.stock||0)*(+p.cost||0),0)}}
+ return{n:D.prods.length,low:low.length,out:out.length,val:D.prods.reduce((s,p)=>s+stkVal(p),0),
+  sale:D.prods.reduce((s,p)=>s+Math.max(0,+p.stock||0)*(+p.price||0),0)}}
 function stockAlert(){const low=DB.d.prods.filter(stkLow);if(!low.length)return '';
- return `<div class="hd-alert" onclick="SLOW=1;render()"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`}
+ return `<div class="hd-alert" onclick="SLOW=1;SOUT=0;render()"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`}
 
-function stockList(){const D=DB.d,q=SQ.trim().toLowerCase();
- let l=D.prods.filter(p=>(SC==='All'||p.cat===SC)&&(!q||p.name.toLowerCase().includes(q)||(p.cat||'').toLowerCase().includes(q)||(p.bc||'').toLowerCase()===q));
- if(SLOW)l=l.filter(stkLow);
- l=l.slice().sort((a,b)=>((stkLow(a)?0:1)-(stkLow(b)?0:1))||a.name.localeCompare(b.name));
- if(!l.length)return `<div class="emptybox">${SLOW?'No low-stock items':'No items match this filter'}</div>`;
+function stockFiltered(){const D=DB.d,q=SQ.trim().toLowerCase();
+ const l=D.prods.filter(p=>{
+  if(SC!=='All'&&p.cat!==SC)return false;
+  if(SLOW&&!stkLow(p))return false;
+  if(SOUT&&!(+p.stock<=0))return false;
+  if(q&&!(p.name.toLowerCase().includes(q)||(p.cat||'').toLowerCase().includes(q)||(p.bc||'').toLowerCase()===q))return false;
+  return true});
+ if(SSORT==='name')l.sort((a,b)=>a.name.localeCompare(b.name));
+ else if(SSORT==='qty')l.sort((a,b)=>(+a.stock||0)-(+b.stock||0)||a.name.localeCompare(b.name));
+ else if(SSORT==='qtyDesc')l.sort((a,b)=>(+b.stock||0)-(+a.stock||0)||a.name.localeCompare(b.name));
+ else if(SSORT==='value')l.sort((a,b)=>stkVal(b)-stkVal(a)||a.name.localeCompare(b.name));
+ else l.sort((a,b)=>((stkLow(a)?0:1)-(stkLow(b)?0:1))||a.name.localeCompare(b.name));
+ return l}
+function stockCount(){const n=stockFiltered().length;return n+' item'+(n===1?'':'s')}
+function stockList(){const l=stockFiltered();
+ if(!l.length){const any=SQ.trim()||SC!=='All'||SLOW||SOUT;
+  return `<div class="emptybox">No items found${any?'<br><button type="button" class="stk-clear" onclick="stockClearFilters()">Clear filters</button>':''}</div>`}
  return `<div class="list">${l.map(p=>`<div class="card li stock-li">
   <div class="fl"><h4>${esc(p.name)} ${p.stock<=0?'<span class="pill bad">Out</span>':stkLow(p)?'<span class="pill low">Low</span>':''}</h4>
    <small class="muted">${esc(stkCat(p.cat))} • Cost ${inr(p.cost)} • Sell ${inr(p.price)}</small>
-   <div class="stkline"><span>Stock <b>${p.stock}</b>${p.min?'<span class="muted"> / alert '+p.min+'</span>':''}</span><span class="muted">Value ${inr((+p.stock||0)*(+p.cost||0))}</span></div>
+   <div class="stkline"><span>Stock <b>${p.stock}</b>${p.min?'<span class="muted"> / alert '+p.min+'</span>':''}</span><span class="muted">Value ${inr(stkVal(p))}</span></div>
   </div>
   <div class="stkactions"><div class="qmini"><button class="minus" onclick="stockQuick('${p.id}',-1)" aria-label="Decrease stock">−</button><span>${p.stock}</span><button class="plus" onclick="stockQuick('${p.id}',1)" aria-label="Increase stock">+</button></div>
    <button class="pill" onclick="adjForm('${p.id}')">Adjust</button></div>
@@ -36,29 +50,44 @@ function stockList(){const D=DB.d,q=SQ.trim().toLowerCase();
 
 function stockRefresh(){const el=$('#slist');if(el)el.innerHTML=stockList();
  const s=stockStats(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
- set('stkItems',s.n);set('stkValue',inr(s.val));set('stkLow',s.low);set('stkOut',s.out);
+ set('stkItems',s.n);set('stkValue',inr(s.val));set('stkSale',inr(s.sale));set('stkLow',s.low);set('stkOut',s.out);
  const l=$('#stkLow');if(l)l.className=s.low?'danger':'';
  const o=$('#stkOut');if(o)o.className=s.out?'danger':'';
  const al=$('#stkAlert');if(al)al.innerHTML=stockAlert();
- const lc=$('#stkLowChip');if(lc)lc.textContent='Low stock ('+s.low+')'}
+ const lc=$('#stkLowChip');if(lc)lc.textContent='Low stock ('+s.low+')';
+ const oc=$('#stkOutChip');if(oc)oc.textContent='Out of stock ('+s.out+')';
+ const cnt=$('#stkCount');if(cnt)cnt.textContent=stockCount()}
 
 function setStockCat(c){SC=c;render()}
+function stockSearch(v){SQ=v;const el=$('#slist');if(el)el.innerHTML=stockList();const c=$('#stkCount');if(c)c.textContent=stockCount()}
+function stockToggleLow(){SLOW=SLOW?0:1;render()}
+function stockToggleOut(){SOUT=SOUT?0:1;render()}
+function stockCardLow(){SLOW=1;SOUT=0;render()}
+function stockCardOut(){SOUT=1;SLOW=0;render()}
+function stockClearFilters(){SQ='';SC='All';SLOW=0;SOUT=0;render()}
+function stockCatMenu(btn){const opts=[{value:'All',label:'All categories'}].concat((DB.d.cats||[]).map(c=>({value:c,label:c})));
+ mxMenu(btn,opts,SC,v=>setStockCat(v),'Category')}
+function stockSortMenu(btn){mxMenu(btn,[{value:'name',label:'Name (A-Z)'},{value:'qty',label:'Quantity (low to high)'},{value:'qtyDesc',label:'Quantity (high to low)'},{value:'value',label:'Value (high to low)'}],SSORT,v=>{SSORT=v;render()},'Sort by')}
 
-V.stock=()=>{const D=DB.d,s=stockStats();
+V.stock=()=>{const D=DB.d;
  if(SC!=='All'&&!D.cats.includes(SC))SC='All';
+ const s=stockStats(),sortTxt={name:'Name',qty:'Qty ↑',qtyDesc:'Qty ↓',value:'Value'}[SSORT]||'Low stock',n=stockFiltered().length;
  return `<div class="pagehead"><div><h1>Inventory</h1><p>${s.n} items • ${s.low} low stock alert${s.low===1?'':'s'}</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="stockBulkSheet()">${I('file',15)} Excel</button><button class="btn b sm" onclick="buyForm()">+ Purchase</button></div></div>
- <div class="stats stockstats">
-  <div class="stat"><small>Items</small><strong id="stkItems">${s.n}</strong></div>
-  <div class="stat"><small>Stock value</small><strong id="stkValue">${inr(s.val)}</strong></div>
-  <div class="stat"><small>Low stock</small><strong id="stkLow" class="${s.low?'danger':''}">${s.low}</strong></div>
-  <div class="stat"><small>Out of stock</small><strong id="stkOut" class="${s.out?'danger':''}">${s.out}</strong></div>
+ <div class="stockstats">
+  <div><small>Total items</small><b id="stkItems">${s.n}</b></div>
+  <div><small>Stock value</small><b id="stkValue">${inr(s.val)}</b></div>
+  <div><small>Sale value</small><b id="stkSale">${inr(s.sale)}</b></div>
+  <div class="stat-tap" onclick="stockCardLow()"><small>Low stock</small><b id="stkLow" class="${s.low?'danger':''}">${s.low}</b></div>
+  <div class="stat-tap" onclick="stockCardOut()"><small>Out of stock</small><b id="stkOut" class="${s.out?'danger':''}">${s.out}</b></div>
  </div>
  <div id="stkAlert">${stockAlert()}</div>
- <div class="srow" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="SQ=this.value;$('#slist').innerHTML=stockList()"></div></div>
- <div class="chips"><button class="${SC==='All'?'on':''}" onclick="setStockCat('All')">All</button>
-  ${D.cats.map(c=>`<button class="${SC===c?'on':''}" data-c="${esc(c)}" onclick="setStockCat(this.dataset.c)">${esc(c)}</button>`).join('')}
-  <button class="${SLOW?'on':''}" onclick="SLOW=SLOW?0:1;render()" id="stkLowChip">Low stock (${s.low})</button>
+ <div class="pp-tools" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="pp-sort" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button></div>
+ <div class="pp-chips">
+  <button type="button" class="pp-chip ${SC!=='All'?'on':''}" onclick="stockCatMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>${SC==='All'?'All categories':esc(SC)}</span>${I('chev',12)}</button>
+  <button type="button" class="pp-chip ${SLOW?'on':''}" onclick="stockToggleLow()" id="stkLowChip">Low stock (${s.low})</button>
+  <button type="button" class="pp-chip ${SOUT?'on':''}" onclick="stockToggleOut()" id="stkOutChip">Out of stock (${s.out})</button>
  </div>
+ <div class="stk-count" id="stkCount">${n} item${n===1?'':'s'}</div>
  <div id="slist">${stockList()}</div>
  <div class="panel card"><h3>Recent purchases</h3>${D.buys.slice(0,10).map(b=>`<div class="ln"><span>${esc(b.name)} × ${b.qty} <small>(${esc(b.sup||'—')}) ${fmtD(b.t)}</small></span><b>${inr(b.qty*b.cost)}</b></div>`).join('')||'<p class="muted">No purchases yet</p>'}
   <div class="acts"><button class="btn o" onclick="stockHistSheet()">${I('clock',17)} Movement history</button></div></div>`};
