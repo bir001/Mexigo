@@ -437,20 +437,46 @@ function dsCreditItems(d){if(!d.billId)return'<div class="emptybox">Select the o
 function dsStateOptions(cur){const code=Doc._stateCode(cur||'');return'<option value="">Select state…</option>'+Object.keys(IN_STATE_NAMES).map(c=>`<option value="${c}" ${c===code?'selected':''}>${esc(IN_STATE_NAMES[c])} (${c})</option>`).join('')}
 function dsInvState(v){const d=DS.inv;if(!d)return;d.pos=v;d.state=IN_STATE_NAMES[v]||'';dsUpdateAmounts('inv');dsPreviewSoon()}
 function dsInvSame(v){const d=DS.inv;if(!d)return;d.sameConsignee=!!v;render()}
-function dsInvItemDup(i){const d=DS.inv;if(!d||!d.items||!d.items[i])return;d.items.splice(i+1,0,dsInvItem(JSON.parse(JSON.stringify(d.items[i]))));render()}
-function dsInvItemEditor(d){const rows=(d.items||[]).map((i,k)=>{const l=dsLine(i);return`<div class="ds-inv-item">
-  <div class="ds-inv-top"><span class="ds-inv-idx">Item ${k+1}</span><div class="ds-inv-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsInvItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsItemDel('inv',${k})">${I('x',14)}</button></div></div>
-  <div class="ds-inv-grid">
-   <div class="ds-inv-cell ds-inv-name"><label class="lb">Item</label><input value="${esc(i.name)}" placeholder="Item name" oninput="dsItemSet('inv',${k},'name',this.value)"></div>
-   <div class="ds-inv-cell"><label class="lb">HSN/SAC</label><input value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('inv',${k},'hsn',this.value)"></div>
-   <div class="ds-inv-cell"><label class="lb">Qty</label><input type="number" inputmode="decimal" value="${i.qty}" oninput="dsItemSet('inv',${k},'qty',this.value)"></div>
-   <div class="ds-inv-cell"><label class="lb">Rate</label><input type="number" inputmode="decimal" value="${i.rate}" oninput="dsItemSet('inv',${k},'rate',this.value)"></div>
-   <div class="ds-inv-cell"><label class="lb">Disc %</label><input type="number" inputmode="decimal" value="${i.discPct||''}" placeholder="0" oninput="dsItemSet('inv',${k},'discPct',this.value)"></div>
-   <div class="ds-inv-cell"><label class="lb">GST %</label><input type="number" inputmode="decimal" value="${i.gst||''}" placeholder="0" oninput="dsItemSet('inv',${k},'gst',this.value)"></div>
-   <div class="ds-inv-cell ds-inv-amt"><label class="lb">Amount</label><b id="dsAmt-${k}">${inr(l.amount)}</b></div>
-  </div>
- </div>`}).join('');
- return`<div class="ds-items"><div class="ds-items-head"><b>Items &amp; GST</b><button class="btn o sm" onclick="dsItemAdd('inv')">${I('plus',14)} Add item</button></div><div class="ds-inv-list">${rows}</div></div>`}
+function dsInvRowHtml(i,k){const l=dsLine(i);return`<div class="ds-fast-row">
+ <div class="ds-fast-main">
+  <input id="dsItName-${k}" class="ds-fast-name" list="dsProdList" value="${esc(i.name)}" placeholder="Item name or search product" oninput="dsInvProdPick(${k},this.value)" onkeydown="dsInvKey(event,${k},'name')">
+  <b class="ds-fast-amt" id="dsAmt-${k}">${inr(l.amount)}</b>
+  <div class="ds-fast-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsInvItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsInvDelRow(${k})">${I('x',14)}</button></div>
+ </div>
+ <div class="ds-fast-fields">
+  <label><span>HSN</span><input id="dsItHsn-${k}" inputmode="numeric" value="${esc(i.hsn)}" placeholder="HSN" oninput="dsItemSet('inv',${k},'hsn',this.value)" onkeydown="dsInvKey(event,${k},'hsn')"></label>
+  <label><span>Qty</span><input id="dsItQty-${k}" type="number" inputmode="decimal" value="${i.qty}" placeholder="Qty" oninput="dsItemSet('inv',${k},'qty',this.value)" onkeydown="dsInvKey(event,${k},'qty')"></label>
+  <label><span>Rate</span><input id="dsItRate-${k}" type="number" inputmode="decimal" value="${i.rate}" placeholder="Rate" oninput="dsItemSet('inv',${k},'rate',this.value)" onkeydown="dsInvKey(event,${k},'rate')"></label>
+  <label><span>Disc %</span><input id="dsItDisc-${k}" type="number" inputmode="decimal" value="${i.discPct||''}" placeholder="0" oninput="dsItemSet('inv',${k},'discPct',this.value)" onkeydown="dsInvKey(event,${k},'disc')"></label>
+  <label><span>GST %</span><input id="dsItGst-${k}" type="number" inputmode="decimal" value="${i.gst||''}" placeholder="0" oninput="dsItemSet('inv',${k},'gst',this.value)" onkeydown="dsInvKey(event,${k},'gst')"></label>
+ </div>
+</div>`}
+function dsInvRowsHtml(){return ((DS.inv&&DS.inv.items)||[]).map((i,k)=>dsInvRowHtml(i,k)).join('')}
+function dsInvPaintRows(){const w=$('#dsInvRows');if(w)w.innerHTML=dsInvRowsHtml();dsUpdateAmounts('inv');dsPreviewSoon()}
+function dsInvFocus(k,field){const map={name:'dsItName',hsn:'dsItHsn',qty:'dsItQty',rate:'dsItRate',disc:'dsItDisc',gst:'dsItGst'},e=$('#'+(map[field]||map.name)+'-'+k);if(!e)return;try{e.focus();if(e.select&&e.type==='number')e.select()}catch(x){}}
+function dsInvAddRow(){const d=DS.inv;if(!d)return;d.items.push(dsBlankItem());const k=d.items.length-1,w=$('#dsInvRows');if(w)w.insertAdjacentHTML('beforeend',dsInvRowHtml(d.items[k],k));dsUpdateAmounts('inv');dsPreviewSoon();dsInvFocus(k,'name')}
+function dsInvDelRow(i){const d=DS.inv;if(!d)return;d.items.splice(i,1);if(!d.items.length)d.items.push(dsBlankItem());dsInvPaintRows()}
+function dsInvItemDup(i){const d=DS.inv;if(!d||!d.items||!d.items[i])return;d.items.splice(i+1,0,dsInvItem(JSON.parse(JSON.stringify(d.items[i]))));dsInvPaintRows();dsInvFocus(i+1,'name')}
+function dsInvKey(e,k,field){if(!e||e.key!=='Enter')return;e.preventDefault();const order=['name','hsn','qty','rate','disc','gst'],at=order.indexOf(field);if(at<0)return;if(at<order.length-1){dsInvFocus(k,order[at+1]);return}if(k===(((DS.inv&&DS.inv.items)||[]).length-1))dsInvAddRow();else dsInvFocus(k+1,'name')}
+function dsInvProdPick(k,val){const d=DS.inv,it=d&&d.items&&d.items[k];if(!it)return;it.name=val;const name=String(val||'').trim().toLowerCase();
+ if(name){const p=(DB.d.prods||[]).find(x=>String(x.name||'').toLowerCase()===name);
+  if(p){if(p.hsn)it.hsn=p.hsn;if(p.price!==undefined)it.rate=+p.price||0;const g=+p.gst||0;it.gst=g;it.cgst=g/2;it.sgst=g/2;it.igst=0;
+   const set=(id,v)=>{const e=$('#'+id+'-'+k);if(e)e.value=v};set('dsItHsn',it.hsn);set('dsItRate',it.rate);set('dsItGst',it.gst)}}
+ dsUpdateAmounts('inv');dsPreviewSoon()}
+function dsInvPartyPick(val){const d=DS.inv;if(!d)return;d.party=val;const name=String(val||'').trim().toLowerCase();
+ if(!name){dsPreviewSoon();return}
+ const c=(DB.d.custs||[]).find(x=>String(x.name||'').toLowerCase()===name);if(!c){dsPreviewSoon();return}
+ let phone=c.phone||'',gstin=c.gstin||'',addr=c.addr||c.address||'',state=c.state||c.pos||'';
+ if(!gstin||!addr||!state){const prev=(StudioStore.all()||[]).slice().sort((a,b)=>(b.updated||b.t||0)-(a.updated||a.t||0)).find(x=>{
+  if(phone&&x.phone)return String(x.phone).replace(/\D/g,'')===String(phone).replace(/\D/g,'');
+  return String(x.party||'').toLowerCase()===name});
+  if(prev){gstin=gstin||prev.gstin||'';addr=addr||prev.addr||'';state=state||prev.pos||prev.state||'';phone=phone||prev.phone||''}}
+ if(phone)d.phone=phone;if(gstin)d.gstin=gstin;if(addr)d.addr=addr;
+ const code=Doc._stateCode(state)||Doc._gstState(gstin);if(code){d.pos=code;d.state=IN_STATE_NAMES[code]||d.state||''}
+ const set=(id,v)=>{const e=$('#'+id);if(e)e.value=v};set('dsPartyPhone',d.phone||'');set('dsPartyGstin',d.gstin||'');set('dsPartyAddr',d.addr||'');
+ const sel=$('#dsPartyState');if(sel&&code)sel.value=code;dsUpdateAmounts('inv');dsPreviewSoon()}
+function dsInvItemEditor(d){const prods=(DB.d.prods||[]).map(p=>`<option value="${esc(p.name)}">${esc((p.price!==undefined?'₹'+(+p.price||0):'')+(p.gst?' • GST '+p.gst+'%':''))}</option>`).join('');
+ return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>Items &amp; GST</b><button class="btn o sm" onclick="dsInvAddRow()">${I('plus',14)} Add item</button></div><div id="dsInvRows">${(d.items||[]).map((i,k)=>dsInvRowHtml(i,k)).join('')}</div><datalist id="dsProdList">${prods}</datalist></div>`}
 
 function dsBankSheet(){const s=DB.d.set||{},f=(id,l,v)=>`<div class="full"><label class="lb">${l}</label><input id="${id}" value="${esc(v||'')}"></div>`;
  openSheet(`<h3>Bank details</h3><p class="muted" style="font-size:12.5px;margin:0 0 10px">Saved in Settings and printed on every A4 invoice.</p>
@@ -465,25 +491,26 @@ function dsBankSave(){const s=DB.d.set||{},g=id=>{const e=$('#'+id);return e?Str
 
 function dsInvoiceTab(){const d=DS.inv,same=d.sameConsignee!==false;
  const bankLine=[d.bankName,d.bankAcc?'A/c '+d.bankAcc:'',d.upiId?'UPI '+d.upiId:''].filter(Boolean).join(' • ')||'Not set yet';
- return`<div class="ds-studio"><div class="ds-form panel card">
+ return`<div class="ds-studio"><div class="ds-form panel card ds-inv-form">
   <div class="ds-form-head"><div><h3>${d.id?'Edit':'New'} Tax Invoice</h3><p class="muted">Tally Prime style • GST • bank details • UPI QR</p></div><span class="pill ${d.id?'ok':'low'}">${d.paid?'Paid':d.id?'Saved':'Draft'}</span></div>
   <div class="fg">
-   ${dsField('Party Name',d.party,"dsSet('inv','party',this.value)")}
-   ${dsField('GSTIN',d.gstin,"dsSet('inv','gstin',this.value)")}
-   ${dsField('Mobile',d.phone,"dsSet('inv','phone',this.value)",'tel')}
-   <div><label class="lb">State / State code</label><select onchange="dsInvState(this.value)">${dsStateOptions(d.pos||d.state)}</select></div>
+   <div><label class="lb">Party Name</label><input id="dsPartyName" list="dsCustList" value="${esc(d.party)}" placeholder="Type or pick a saved customer" oninput="dsInvPartyPick(this.value)"></div>
+   <div><label class="lb">GSTIN</label><input id="dsPartyGstin" value="${esc(d.gstin)}" oninput="dsSet('inv','gstin',this.value)"></div>
+   <div><label class="lb">Mobile</label><input id="dsPartyPhone" type="tel" inputmode="numeric" value="${esc(d.phone)}" oninput="dsSet('inv','phone',this.value)"></div>
+   <div><label class="lb">State / State code</label><select id="dsPartyState" onchange="dsInvState(this.value)">${dsStateOptions(d.pos||d.state)}</select></div>
    ${dsField('Invoice No.',d.no,"dsSet('inv','no',this.value)")}
    ${dsField('Invoice Date',d.date,"dsSet('inv','date',this.value)",'date')}
    <div><label class="lb">Payment Mode</label><select onchange="dsSet('inv','pay',this.value)">${['Cash','UPI','Card','Credit','Bank'].map(p=>`<option ${d.pay===p?'selected':''}>${p}</option>`).join('')}</select></div>
-   ${dsArea('Billing Address',d.addr,"dsSet('inv','addr',this.value)",'Party address')}
+   <div class="full"><label class="lb">Billing Address</label><textarea id="dsPartyAddr" rows="3" placeholder="Party address" oninput="dsSet('inv','addr',this.value)">${esc(d.addr)}</textarea></div>
+   <datalist id="dsCustList">${(DB.d.custs||[]).map(c=>`<option value="${esc(c.name)}">${esc(c.phone||'')}</option>`).join('')}</datalist>
    <div class="full ds-check"><label><input type="checkbox" ${same?'checked':''} onchange="dsInvSame(this.checked)"> Consignee same as buyer</label></div>
    ${same?'':`${dsField('Consignee Name',d.consignee,"dsSet('inv','consignee',this.value)")}${dsField('Consignee GSTIN',d.consigneeGstin,"dsSet('inv','consigneeGstin',this.value)")}<div><label class="lb">Consignee State</label><select onchange="dsSet('inv','shipState',this.value)">${dsStateOptions(d.shipState)}</select></div>${dsArea('Shipping Address',d.shipAddr,"dsSet('inv','shipAddr',this.value)",'Delivery address')}`}
   </div>
   ${dsInvItemEditor(d)}
-  <div class="ds-mini-totals" id="dsTotals">${dsTotalsBox('inv')}</div>
   <div class="ds-bankline"><div><b>Bank details</b><small>${esc(bankLine)}</small></div><button class="btn o sm" onclick="dsBankSheet()">${I('sliders',14)} Edit bank details</button></div>
   <div class="fg">${dsArea('Terms / Note',d.note,"dsSet('inv','note',this.value)",'Optional terms printed on the invoice')}</div>
   <div class="ds-actions"><button class="btn b ds-save" onclick="dsSave('inv')">${I('check',17)} Save Invoice</button><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('inv')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('inv',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('inv')">New invoice</button></div>
+  <div class="ds-fast-bar" id="dsFastBar"><div class="ds-fast-totals" id="dsTotals">${dsTotalsBox('inv')}</div><button class="btn b ds-fast-save" onclick="dsSave('inv')">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Tally Preview</b><span class="pill">A4 • 210 × 297 mm</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Tax invoice preview"></iframe></div></div></div>
  ${dsInvRegister()}`}
 

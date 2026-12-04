@@ -857,3 +857,41 @@ body.scanmode #toast{bottom:200px}
  .scan-extra b{font-size:10.5px}
  .scanbar-btns .btn{font-size:12px;padding:0 8px}
 }
+
+/* STEP 10: fast Tax Invoice item entry */
+.ds-fast-items .ds-items-head{margin-bottom:4px}
+.ds-fast-items .ds-items-head .btn{min-height:36px;padding:8px 12px;font-size:12.5px}
+.ds-fast-row{border-top:1px dashed var(--ln);padding:8px 0}
+.ds-fast-row:first-child{border-top:0;padding-top:2px}
+.ds-fast-main{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center}
+.ds-form input.ds-fast-name{width:100%;height:42px;min-height:42px;margin:0;padding:0 12px;border:1.5px solid var(--ln);border-radius:12px;background:var(--sf);color:var(--ink);font-size:14px;font-weight:600;min-width:0}
+.ds-fast-amt{display:flex;align-items:center;justify-content:flex-end;height:42px;min-height:42px;min-width:82px;max-width:104px;padding:0 9px;border:1.5px solid var(--ln);border-radius:12px;background:var(--sf);font:700 13px Sora;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ds-fast-btns{display:flex;gap:4px;flex:none}
+.ds-fast-btns button{width:32px;height:32px;min-height:32px;border-radius:9px;border:1px solid var(--ln);background:var(--sf);color:var(--mut);display:grid;place-items:center;padding:0}
+.ds-fast-btns button.del{color:var(--bad)}
+.ds-fast-fields{display:grid;grid-template-columns:minmax(0,1.25fr) repeat(4,minmax(0,1fr));gap:6px;margin-top:6px}
+.ds-fast-fields label{display:block;min-width:0;margin:0}
+.ds-fast-fields span{display:block;margin:0 0 3px 2px;font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;line-height:1}
+.ds-form .ds-fast-fields input{width:100%;height:40px;min-height:40px;margin:0;padding:0 8px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:13px;min-width:0}
+.ds-form.ds-inv-form{overflow:visible}
+.ds-fast-bar{position:sticky;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));z-index:12;display:flex;align-items:stretch;gap:8px;padding:8px 10px;margin:10px 0 0;border-radius:16px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh)}
+.ds-fast-totals{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 8px;align-items:center;font-size:10px;color:var(--mut)}
+.ds-fast-totals span{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;white-space:nowrap}
+.ds-fast-totals b{max-width:100%;font:700 12px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.ds-fast-totals .tt{margin:0;color:var(--ink);font-weight:700}
+.ds-fast-totals .tt b{font-size:14px}
+.ds-fast-save{flex:none;min-width:84px;min-height:48px;height:auto;padding:0 12px;border-radius:12px;font-size:13.5px;gap:5px}
+@media(max-width:430px){
+ .ds-fast-amt{min-width:76px;max-width:92px;padding:0 7px;font-size:12.5px}
+ .ds-fast-btns button{width:32px;height:32px;min-height:32px}
+ .ds-fast-bar{padding:7px 8px;gap:6px;border-radius:14px}
+ .ds-fast-totals{gap:1px 5px}
+ .ds-fast-totals b{font-size:11px}
+ .ds-fast-totals .tt b{font-size:13px}
+ .ds-fast-save{min-width:72px;padding:0 9px;font-size:12.5px}
+}
+@media(max-width:359px){
+ .ds-fast-totals b{font-size:10px}
+ .ds-fast-totals .tt b{font-size:12px}
+ .ds-fast-save{min-width:64px;font-size:12px;padding:0 7px}
+}
