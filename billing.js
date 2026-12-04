@@ -240,7 +240,8 @@ function scanAdd(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return toast('P
 function scanCode(code){const c=String(code||'').trim();if(!c)return false;const p=scanFind(c);if(p){scanAdd(p.id);return true}
  scanBeep(false);if($('#sheet')&&$('#sheet').classList.contains('open'))closeAll();scanNewProduct(c);return false}
 function scanScrollLatest(id){const l=$('#scanList');if(!l)return;const row=id?[...l.querySelectorAll('.scan-item')].find(e=>e.dataset.id===id):null;if(row&&row.scrollIntoView){try{row.scrollIntoView({block:'nearest'})}catch(e){}}else l.scrollTop=l.scrollHeight}
-function scanListHTML(){if(!Scan.items.length)return `<div class="scan-empty"><b>Scan a product to start</b></div>`;
+function scanFocus(){if($('#sheet')&&$('#sheet').classList.contains('open'))return;const e=$('#scanInput');if(!e)return;try{e.setAttribute('inputmode','none');e.focus({preventScroll:true})}catch(x){try{e.focus()}catch(y){}}}
+function scanListHTML(){if(!Scan.items.length)return `<div class="scan-empty">Scan a product to start</div>`;
  return Scan.items.map((i,k)=>`<div class="scan-item" data-id="${esc(i.id)}"><span class="scan-sr">${k+1}</span><div class="scan-info"><b>${esc(i.name)}</b><small>${inr(i.price)} each${i.bc?' • '+esc(i.bc):''}</small></div><div class="scan-qty"><button onclick="scanQty(${k},-1)" aria-label="Decrease quantity">−</button><span>${i.qty}</span><button onclick="scanQty(${k},1)" aria-label="Increase quantity">+</button></div><b class="scan-line">${inr(i.qty*i.price)}</b><button class="scan-del" onclick="scanDel(${k})" aria-label="Remove">${I('x',15)}</button></div>`).join('')}
 function scanExtraHTML(t){const p=[];if(t.disc)p.push(`<span>Discount <b>-${inr(t.disc)}</b></span>`);if(t.tax)p.push(`<span>GST${t.rate?' '+t.rate+'%':''} <b>${inr(t.tax)}</b></span>`);if(Math.abs(t.round)>=0.005)p.push(`<span>Round <b>${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></span>`);return p.join('')}
 function scanUI(){const t=scanTotals(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
@@ -279,7 +280,7 @@ function scanNewProduct(bc){const D=DB.d,cat=D.cats[0]||'';
 function scanProdSave(){const D=DB.d,g=k=>($('#sp_'+k)?$('#sp_'+k).value.trim():''),n=k=>+g(k)||0,name=g('name'),bc=g('bc');
  if(!name)return toast('Enter product name');if(bc&&D.prods.some(p=>p.bc&&String(p.bc).toUpperCase()===bc.toUpperCase()))return toast('This barcode is already used by another item');
  const p={id:uid(),name,cat:$('#sp_cat').value,price:n('price'),cost:n('cost'),gst:n('gst'),stock:g('stock')===''?1:n('stock'),min:g('min')===''?5:n('min'),bc,img:''};
- D.prods.push(p);DB.save();closeAll();scanAdd(p.id);toast('Product added: '+p.name)}
+ D.prods.push(p);DB.save();closeAll();scanAdd(p.id);toast('Product added: '+p.name);scanFocus()}
 function scanCustFill(phone){const c=DB.d.custs.find(x=>x.phone===String(phone||'').trim());if(!c)return;Scan.cust=c.name||'';Scan.phone=c.phone||'';scanSave();const e=$('#scanCustName');if(e)e.value=Scan.cust}
 function scanPay(p){Scan.pay=p;scanSave();const r=$('#scanPay');if(r)r.innerHTML=['Cash','UPI','Card','Credit'].map(x=>`<button data-pay="${x}" class="${x===p?'on':''}" onclick="scanPay('${x}')">${x===p?I('check',13):''}${x}</button>`).join('');const e=$('#scanSheetPay');if(e)e.textContent='('+p+')';const h=$('#scanPayHead');if(h)h.textContent=p}
 function scanCreate(){if(!Scan.items.length)return toast('Scan at least one product');const t=scanTotals(),D=DB.d;
@@ -301,14 +302,11 @@ function scanCommit(pr){const D=DB.d;if(Scan.busy)return;if(!Scan.items.length)r
 function scanReset(){Scan.items=[];Scan.disc=0;Scan.dtype='amt';Scan.gstOn=false;Scan.gstRate=18;Scan.pay='Cash';Scan.cust='';Scan.phone='';Scan.note='';Scan.opts=false;scanSave()}
 V.scanbill=()=>{if(!['Cash','UPI','Card','Credit'].includes(Scan.pay))Scan.pay='Cash';const t=scanTotals();
  return `<div class="scanbill${Scan.opts?' scan-opt-open':''}">
- <div class="pagehead"><div><h1>Scan Billing</h1><p>Scan a barcode to start billing</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="scanClear()">${I('trash',14)} Clear</button></div></div>
  <div class="panel card scan-top">
-  <div class="scan-hero"><div class="scan-ico">${I('scan',26)}</div><div><h2>Scanner ready</h2><p>Camera scan or use a USB / Bluetooth barcode scanner</p></div><button class="btn b" onclick="scanCam()">${I('scan',18)} Camera Scan</button></div>
-  <div class="scan-inputrow"><div class="sf">${I('scan',18)}<input id="scanInput" placeholder="Scan barcode or type and press Enter" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();scanManual(this.value)}"></div><button class="btn o" onclick="scanManual(($('#scanInput')||{}).value)">Add</button></div>
-  <p class="scan-hint">Barcode + Enter auto-adds the product. Same product scans again → quantity +1.</p>
+  <div class="scan-inputrow"><div class="sf">${I('scan',18)}<input id="scanInput" placeholder="Scan or type barcode" inputmode="none" autocomplete="off" onpointerdown="this.inputMode='text'" onkeydown="if(event.key==='Enter'){event.preventDefault();scanManual(this.value)}"></div><button class="btn b scan-cam-btn" onclick="scanCam()" aria-label="Camera scan" title="Camera scan">${I('scan',20)}</button><button class="btn o scan-add-btn" onclick="scanManual(($('#scanInput')||{}).value)">Add</button></div>
  </div>
  <div class="panel card scan-mid">
-  <div class="scan-mid-head"><h3>Scanned Products</h3><small id="scanQtyHead">${t.lines} item${t.lines===1?'':'s'} • ${t.qty} qty</small></div>
+  <div class="scan-mid-head"><h3>Scanned Products</h3><div class="scan-mid-meta"><small id="scanQtyHead">${t.lines} item${t.lines===1?'':'s'} • ${t.qty} qty</small><button class="scan-clear" onclick="scanClear()">Clear</button></div></div>
   <div class="scan-list" id="scanList">${scanListHTML()}</div>
  </div>
  </div>
@@ -318,8 +316,8 @@ V.scanbill=()=>{if(!['Cash','UPI','Card','Credit'].includes(Scan.pay))Scan.pay='
   </div>
   <div id="scanOpts" class="scan-opts" style="display:${Scan.opts?'block':'none'}">${Scan.opts?scanOptsHTML():''}</div>
  </div>`};
-AFTER.scanbill=()=>{scanUI()};
-function scanCam(){openScanner(code=>{if(scanCode(code))closeAll()})}
-function scanManual(v){const el=$('#scanInput'),c=String(v||'').trim();if(el)el.value='';if(c)scanCode(c)}
+AFTER.scanbill=()=>{scanUI();scanFocus()};
+function scanCam(){openScanner(code=>{if(scanCode(code)){closeAll();scanFocus()}})}
+function scanManual(v){const el=$('#scanInput'),c=String(v||'').trim();if(el)el.value='';if(c&&scanCode(c))scanFocus()}
 (function(){let buf='',t=0;document.addEventListener('keydown',e=>{if(location.hash!=='#scanbill')return;const tg=(e.target||{}).tagName||'';if(/INPUT|TEXTAREA|SELECT/.test(tg))return;const n=Date.now();if(n-t>80)buf='';t=n;
- if(e.key==='Enter'){if(buf.length>=3){scanCode(buf);e.preventDefault()}buf='';return}if(e.key&&e.key.length===1)buf+=e.key})})();
+ if(e.key==='Enter'){if(buf.length>=3){if(scanCode(buf))scanFocus();e.preventDefault()}buf='';return}if(e.key&&e.key.length===1)buf+=e.key})})();

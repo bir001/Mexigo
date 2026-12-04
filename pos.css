@@ -786,23 +786,28 @@ body.calcmode{padding-bottom:0}
 /* ===== STEP 8: DEDICATED SCAN-ONLY BILLING ===== */
 .scanbill{max-width:900px;margin:0 auto;padding-bottom:calc(210px + env(safe-area-inset-bottom,0px))}
 .scanbill.scan-opt-open{padding-bottom:calc(360px + env(safe-area-inset-bottom,0px))}
-.scan-top{padding:16px}
+.scan-top{padding:10px 12px}
 .scan-hero{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .scan-hero .scan-ico{width:50px;height:50px;border-radius:15px;display:grid;place-items:center;background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b);flex:none}
 .scan-hero h2{font:800 18px Sora;margin:0;line-height:1.2}
 .scan-hero p{margin:3px 0 0;color:var(--mut);font-size:12px;line-height:1.35}
 .scan-hero .btn{margin-left:auto;min-height:48px;border-radius:14px}
-.scan-inputrow{display:flex;gap:8px;margin-top:12px;align-items:stretch}
+.scan-inputrow{display:flex;gap:8px;margin-top:0;align-items:stretch}
 .scan-inputrow .sf{flex:1;min-width:0}
-.scan-inputrow .sf input{margin:0;height:50px;padding-left:44px;border-radius:14px}
-.scan-inputrow .btn{min-height:50px;border-radius:14px;white-space:nowrap}
+.scan-inputrow .sf input{margin:0;height:52px;padding-left:44px;border-radius:14px;font-size:14px}
+.scan-inputrow .btn{min-height:52px;border-radius:14px;white-space:nowrap}
+.scan-inputrow .btn.scan-cam-btn{width:52px;min-width:52px;height:52px;min-height:52px;padding:0;flex:none;display:grid;place-items:center}
+.scan-inputrow .btn.scan-add-btn{padding:0 14px;flex:none}
 .scan-hint{margin:9px 0 0;color:var(--mut);font-size:11.5px;line-height:1.4}
 .scan-mid{padding:14px 16px}
 .scan-mid-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .scan-mid-head h3{margin:0;font-size:15px}
 .scan-mid-head small{color:var(--mut);font-size:11.5px;font-weight:600;text-align:right}
-.scan-list{max-height:46vh;overflow:auto}
-.scan-empty{padding:34px 10px;text-align:center;color:var(--mut);font-size:13.5px;line-height:1.5}
+.scan-mid-meta{display:flex;align-items:center;gap:8px;min-width:0}
+.scan-mid-meta small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.scan-clear{flex:none;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--ln);background:var(--sf2);color:var(--bad);font:700 11px Sora;padding:0 10px;min-height:34px;border-radius:9px;line-height:1;cursor:pointer}
+.scan-list{max-height:50vh;overflow:auto}
+.scan-empty{padding:18px 8px;text-align:center;color:var(--mut);font-size:12.5px;line-height:1.5}
 .scan-empty b{display:block;color:var(--ink);font-size:15.5px;margin-bottom:4px}
 .scan-item{display:grid;grid-template-columns:24px minmax(0,1fr) auto auto 30px;align-items:center;gap:8px;padding:10px 0;border-bottom:1px dashed var(--ln)}
 .scan-item:last-child{border-bottom:0}
@@ -838,11 +843,12 @@ body.scanmode #toast{bottom:200px}
  .scan-hero .btn{margin-left:0;width:100%}
  .scan-inputrow{flex-wrap:nowrap}
  .scan-inputrow .sf{flex:1 1 auto}
+ .scan-inputrow .sf input{font-size:13px;padding-left:36px}
  .scan-inputrow .btn{width:auto;flex:none;padding:0 14px}
  .scanbar-in{gap:8px}
  .scan-stats{flex:1 1 100%}
  .scanbar-btns{flex:1 1 100%}
- .scan-list{max-height:40vh}
+ .scan-list{max-height:44vh}
 }
 @media(max-width:380px){
  .scan-item{grid-template-columns:20px minmax(0,1fr) auto auto 28px;gap:5px}
