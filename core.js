@@ -30,7 +30,7 @@ function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="cl
 function closeAll(){$$('video').forEach(v=>{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop());v.remove()});$('#sheet').classList.remove('open');$('#drawer').classList.remove('open');$('#ov').classList.remove('on')}
 
 /* Shared themed menu (bottom sheet). mxMenu(anchorEl, options, selectedValue, onPick). */
-const MX_TICK='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const MX_TICK='<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
 let mxMenuOpen=false,mxMenuCb=null,mxMenuGuard=false;
 function mxMenuKey(e){if(e.key==='Escape'){e.preventDefault();mxMenuClose(true)}}
 function mxMenuPop(){if(mxMenuOpen)mxMenuClose(false)}
@@ -38,9 +38,12 @@ function mxMenuClose(back){if(!mxMenuOpen)return;mxMenuOpen=false;const ov=$('#m
  if(back&&mxMenuGuard){mxMenuGuard=false;try{history.back()}catch(e){}}else mxMenuGuard=false}
 function mxMenu(anchor,options,selected,onPick,title){mxMenuClose(false);mxMenuCb=onPick;
  const ov=document.createElement('div');ov.id='mx-menu-ov';ov.className='mx-menu-ov';
- const card=document.createElement('div');card.className='mx-menu-card';card.setAttribute('role','menu');
- card.innerHTML=`<div class="mx-menu-grab"></div><div class="mx-menu-title">${esc(title||'Select')}</div>`+(options||[]).map(o=>`<button type="button" class="mx-menu-item ${o.value===selected?'on':''}" role="menuitemradio" aria-checked="${o.value===selected}" data-v="${esc(o.value)}"><span>${esc(o.label)}</span>${o.value===selected?MX_TICK:''}</button>`).join('');
+ const card=document.createElement('div');card.className='mx-menu-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',title||'Select');
+ card.innerHTML=`<div class="mx-menu-grab" aria-hidden="true"></div>
+  <div class="mx-menu-head"><div class="mx-menu-title">${esc(title||'Select')}</div><button type="button" class="mx-menu-x" aria-label="Close">${I('x',20)}</button></div>
+  <div class="mx-menu-list" role="menu">`+(options||[]).map(o=>`<button type="button" class="mx-menu-item ${o.value===selected?'on':''}" role="menuitemradio" aria-checked="${o.value===selected}" data-v="${esc(o.value)}"><span class="mx-menu-label">${esc(o.label)}</span>${o.value===selected?`<span class="mx-menu-tick">${MX_TICK}</span>`:''}</button>`).join('')+`</div>`;
  ov.appendChild(card);document.body.appendChild(ov);
+ card.querySelector('.mx-menu-x').addEventListener('click',()=>mxMenuClose(true));
  card.querySelectorAll('.mx-menu-item').forEach(b=>b.addEventListener('click',()=>{const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose(true);if(f)f(v)}));
  ov.addEventListener('click',e=>{if(e.target===ov)mxMenuClose(true)});
  mxMenuOpen=true;document.addEventListener('keydown',mxMenuKey);window.addEventListener('popstate',mxMenuPop);

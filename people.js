@@ -23,7 +23,7 @@ function partyBalTag(kind,bal){if(Math.abs(bal||0)<0.005)return '';return kind==
 function partyLegs(kind,e){return{gave:kind==='custs'?(+e.dr||0):(+e.cr||0),got:kind==='custs'?(+e.cr||0):(+e.dr||0)}}
 
 /* Inline WhatsApp glyph (bubble + handset); inherits the green .wa colour. */
-const PARTY_WA_ICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>';
+const PARTY_WA_ICON='<svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>';
 
 function partyWAUrl(kind,id,bal){const p=DB.d[kind].find(x=>x.id===id);if(!p||!p.phone)return '';
  if(bal===undefined)bal=Ledger.balance(partyKind(kind),id);if(Math.abs(bal)<0.005)return '';
@@ -36,16 +36,20 @@ function partyWAUrl(kind,id,bal){const p=DB.d[kind].find(x=>x.id===id);if(!p||!p
   :`Hello ${p.name}, ${s.name||'Mexigo'} has a payable balance of ${amt} to you. Please share the settlement details.`;
  return 'https://wa.me/'+ph+'?text='+encodeURIComponent(msg)}
 
+/* True when the saved mobile can become a valid wa.me number. */
+function partyHasPhone(p){if(!p||!p.phone)return false;let ph=String(p.phone).replace(/\D/g,'');if(ph.length===10)ph='91'+ph;else if(ph.length===11&&ph[0]==='0')ph='91'+ph.slice(1);return ph.length>=10}
+
 function partyRows(kind,lk){const st=ppState(kind),q=st.q.trim().toLowerCase();
  let rows=(DB.d[kind]||[]).filter(p=>!q||String(p.name||'').toLowerCase().includes(q)||String(p.phone||'').includes(q)).map(p=>({p,b:Ledger.balance(lk,p.id)}));
  if(st.bal)rows=rows.filter(r=>Math.abs(r.b)>0.004);
  if(st.sort==='name')rows.sort((a,b)=>String(a.p.name||'').localeCompare(String(b.p.name||'')));
  else rows.sort((a,b)=>Math.abs(b.b)-Math.abs(a.b)||String(a.p.name||'').localeCompare(String(b.p.name||'')));
- return rows.map(({p,b})=>{const bi=partyBalInfo(kind,b),label=partyBalText(kind,b),wa=partyWAUrl(kind,p.id,b);
-  return `<div class="card li party-li" onclick="partyDetail('${kind}','${p.id}')"><div class="av sm">${esc((p.name||'?')[0])}</div>
-   <div class="fl"><h4>${esc(p.name)}</h4><small class="muted">${esc(p.phone||'No mobile')}</small></div>
-   <div class="pacts">${wa?`<a class="wa" href="${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="WhatsApp reminder">${PARTY_WA_ICON}</a>`:''}
-    <span class="pill ${bi.c}">${label}${bi.a?' '+inr(bi.a):''}</span></div></div>`}).join('')||`<div class="emptybox">${st.bal?`No ${kind==='custs'?'customers':'suppliers'} with a balance`:st.q?`No matching ${kind==='custs'?'customers':'suppliers'}`:`No ${kind==='custs'?'customers':'suppliers'} yet — tap + Add`}</div>`}
+ return rows.map(({p,b})=>{const bi=partyBalInfo(kind,b),label=partyBalText(kind,b),wa=partyWAUrl(kind,p.id,b),phoneOk=partyHasPhone(p),waLabel=kind==='custs'?'Remind':'Message',waTitle=kind==='custs'?'Send reminder on WhatsApp':'Message on WhatsApp';
+  const act=wa?`<a class="wa wa-btn" href="${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="${waTitle}" aria-label="${waTitle}">${PARTY_WA_ICON}<span>${waLabel}</span></a>`
+   :`<button type="button" class="wa wa-btn off" aria-disabled="true" title="${waTitle}" aria-label="${waTitle}" onclick="event.stopPropagation();toast('${phoneOk?'No pending balance':'Add a mobile number first'}')">${PARTY_WA_ICON}<span>${waLabel}</span></button>`;
+  return `<div class="card li party-li" onclick="partyDetail('${kind}','${p.id}')"><div class="party-main"><div class="av sm">${esc((p.name||'?')[0])}</div>
+   <div class="fl"><h4>${esc(p.name)}</h4><small class="muted">${esc(p.phone||'No mobile')}</small></div></div>
+   <div class="party-actions">${act}<span class="pill bal-pill ${bi.c}">${label}${bi.a?' '+inr(bi.a):''}</span></div></div>`}).join('')||`<div class="emptybox">${st.bal?`No ${kind==='custs'?'customers':'suppliers'} with a balance`:st.q?`No matching ${kind==='custs'?'customers':'suppliers'}`:`No ${kind==='custs'?'customers':'suppliers'} yet — tap + Add`}</div>`}
 
 function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[],st=ppState(kind),title=kind==='custs'?'Customers':'Suppliers';Ledger.reconcileAll();
  const rows=L.map(p=>({p,b:Ledger.balance(lk,p.id)}));
