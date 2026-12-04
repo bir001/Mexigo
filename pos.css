@@ -186,6 +186,8 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .pp-tools .sf input{margin:0;height:46px;min-height:46px}
 .pp-sort{display:inline-flex;align-items:center;gap:6px;flex:none;height:46px;min-height:46px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:999px;background:var(--sf);color:var(--ink);font:700 13px 'Plus Jakarta Sans';white-space:nowrap;cursor:pointer}
 .pp-sort svg{flex:none;color:var(--mut)}
+.pp-scan{display:grid;place-items:center;flex:none;width:46px;min-width:46px;height:46px;min-height:46px;margin:0;padding:0;border:1.5px solid var(--ln);border-radius:999px;background:var(--sf);color:var(--ink);cursor:pointer}
+.pp-scan svg{color:var(--mut)}
 .pp-chips{display:flex;gap:8px;margin:0 0 14px;overflow-x:auto;scrollbar-width:none}
 .pp-chips::-webkit-scrollbar{display:none}
 .pp-chip{display:inline-flex;align-items:center;gap:5px;flex:none;padding:9px 15px;border-radius:999px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);font-weight:700;font-size:13px;white-space:nowrap}

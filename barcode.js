@@ -152,13 +152,27 @@ const Label={st:{id:'',type:'bar',size:'50x25',w:50,h:25,name:true,price:true,co
    await Thermal.send(new Uint8Array(o));toast('Labels sent to printer')}catch(e){toast('Printer: '+(e.message||e))}}
 };
 /* ---------- scanners ---------- */
-async function openScanner(onCode){
- openSheet('<h3>Scan code</h3><video id="cv" playsinline muted style="width:100%;border-radius:16px;background:#000;min-height:230px"></video><p class="mut" id="cm">Point the camera at a barcode or QR code</p>');
+async function openScanner(onCode,opts){
+ opts=opts||{};
+ openSheet('<h3>Scan code</h3><video id="cv" playsinline muted style="width:100%;border-radius:16px;background:#000;min-height:230px"></video><p class="mut" id="cm">Point the camera at a barcode or QR code</p>'+(opts.manual?'<div style="margin-top:12px"><label class="lb">Or enter barcode</label><div class="row" style="gap:8px"><input id="mxScanManual" autocomplete="off" placeholder="Barcode number" style="margin:0;flex:1"><button class="btn o sm" type="button" id="mxScanGo">Add</button></div></div>':''));
  let last='',lt=0;const hit=c=>{const n=Date.now();if(c===last&&n-lt<1600)return;last=c;lt=n;navigator.vibrate&&navigator.vibrate(60);onCode(String(c))};
+ if(opts.manual){const inp=$('#mxScanManual'),btn=$('#mxScanGo'),go=()=>{const c=(inp&&inp.value||'').trim();if(!c)return;if(inp)inp.value='';hit(c)};if(btn)btn.onclick=go;if(inp)inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}}}
  try{if('BarcodeDetector' in window){const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}),v=$('#cv');if(!v){st.getTracks().forEach(t=>t.stop());return}v.srcObject=st;await v.play();
    const det=new BarcodeDetector(),loop=async()=>{if(!$('#cv'))return st.getTracks().forEach(t=>t.stop());try{const r=await det.detect(v);if(r[0])hit(r[0].rawValue)}catch(e){}setTimeout(loop,130)};loop()}
   else{await loadLib(ZXLIB);const rd=new ZXing.BrowserMultiFormatReader(),v=$('#cv');rd.decodeFromConstraints({video:{facingMode:'environment'}},v,(r,e)=>{if(r)hit(r.getText())});const w=setInterval(()=>{if(!$('#cv')){try{rd.reset()}catch(e){}clearInterval(w)}},500)}}
- catch(e){const m=$('#cm');if(m)m.textContent='Camera could not start. Allow camera permission and try again.'}}
+ catch(e){const m=$('#cm');if(m)m.textContent='Camera could not start. Allow camera permission and try again.';if(opts.permissionToast&&e&&/NotAllowed|Permission|Security/i.test(e.name||''))toast('Camera permission needed')}}
+/* Reusable camera scanner wrapper: mxScan({onResult, continuous}) */
+let mxScanPop=null,mxScanHist=0;
+function mxScanCleanup(back){if(mxScanPop){window.removeEventListener('popstate',mxScanPop);mxScanPop=null}if(back&&mxScanHist){mxScanHist=0;try{history.back()}catch(e){}}}
+function mxScan(o){o=o||{};mxScanCleanup(false);
+ let last='',lt=0;
+ const onPop=()=>{mxScanPop=null;mxScanHist=0;closeAll()};
+ const onCode=code=>{const c=String(code||'').trim();if(!c)return;const n=Date.now();if(c===last&&n-lt<1500)return;last=c;lt=n;try{if(o.onResult)o.onResult(c)}catch(e){}};
+ openScanner(onCode,{manual:true,permissionToast:true});
+ mxScanPop=onPop;window.addEventListener('popstate',onPop);
+ if(!mxScanHist){try{history.pushState({mxScan:1},'');mxScanHist=1}catch(e){}}
+ const sx=document.querySelector('#sheet-body .sx');
+ if(sx)sx.onclick=()=>{mxScanCleanup(true);closeAll()}}
 function camScan(){openScanner(code=>{const p=find(code);if(p){addItem(p.id);toast('Added: '+p.name)}else toast('Not found: '+code)})}
 /* USB / Bluetooth keyboard scanners (1D and 2D) type the code fast and press Enter */
 (function(){let buf='',t=0;document.addEventListener('keydown',e=>{if(location.hash!=='#billing'||!DB.d.set.bcOn)return;if(/INPUT|TEXTAREA|SELECT/.test((e.target||{}).tagName||''))return;const n=Date.now();if(n-t>80)buf='';t=n;

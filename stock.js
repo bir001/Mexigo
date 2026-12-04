@@ -69,6 +69,31 @@ function stockCatMenu(btn){const opts=[{value:'All',label:'All categories'}].con
  mxMenu(btn,opts,SC,v=>setStockCat(v),'Category')}
 function stockSortMenu(btn){mxMenu(btn,[{value:'name',label:'Name (A-Z)'},{value:'qty',label:'Quantity (low to high)'},{value:'qtyDesc',label:'Quantity (high to low)'},{value:'value',label:'Value (high to low)'}],SSORT,v=>{SSORT=v;render()},'Sort by')}
 
+/* ---- scan to add stock (reuses shared mxScan camera helper) ---- */
+let SSC='',SSBusy=false;
+function stockScan(){mxScan({continuous:true,onResult:stockScanCode})}
+function stockScanFind(code){const c=String(code||'').trim().toLowerCase();if(!c)return null;
+ return DB.d.prods.find(p=>String(p.bc||'').trim().toLowerCase()===c)||null}
+function stockScanCode(code){const c=String(code||'').trim();if(!c)return;SSC=c;const p=stockScanFind(c);if(p)stockScanSheet(p);else stockScanNew(c)}
+function stockScanSheet(p){openSheet(`<h3>Add stock</h3><p class="mut" style="margin:4px 0 12px">${esc(p.name)}</p>
+ <div class="ln"><span>Current stock</span><b>${p.stock}</b></div>
+ <div class="fg" style="margin-top:10px"><div class="full"><label class="lb">Quantity to add</label><input id="ssQty" type="number" inputmode="numeric" min="1" step="1" value="1"></div></div>
+ <div class="pe-err" id="ssErr"></div>
+ <div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="stockScanSave('${p.id}')">Save</button></div>`);
+ setTimeout(()=>{const e=$('#ssQty');if(e){e.focus();try{e.select()}catch(x){}}},300)}
+function stockScanSave(id){const p=DB.d.prods.find(x=>x.id===id);if(!p||SSBusy)return;
+ const raw=$('#ssQty')?$('#ssQty').value:'',q=+raw,err=$('#ssErr');
+ if(raw===''||!isFinite(q)||q<=0){if(err){err.style.display='block';err.textContent='Enter a quantity greater than 0'}return}
+ SSBusy=true;p.stock=(+p.stock||0)+q;
+ StockLog.log(p.id,p.name,q,'Scan add',SSC?'Barcode '+SSC:'Scan',p.stock);
+ DB.save();SSBusy=false;
+ if($('#slist'))stockRefresh();
+ toast('Stock added');stockScan()}
+function stockScanNew(code){openSheet(`<h3>New barcode</h3><p class="mut" style="margin:4px 0 10px">This barcode is not linked to any item yet.</p>
+ <div class="ln"><span>Barcode</span><b>${esc(code)}</b></div>
+ <div class="acts"><button class="btn o" onclick="stockScan()">Skip</button><button class="btn b" onclick="stockScanCreate()">Create item</button></div>`)}
+function stockScanCreate(){const code=SSC;closeAll();prodForm('',code)}
+
 V.stock=()=>{const D=DB.d;
  if(SC!=='All'&&!D.cats.includes(SC))SC='All';
  const s=stockStats(),sortTxt={name:'Name',qty:'Qty ↑',qtyDesc:'Qty ↓',value:'Value'}[SSORT]||'Low stock',n=stockFiltered().length;
@@ -81,7 +106,7 @@ V.stock=()=>{const D=DB.d;
   <div class="stat-tap" onclick="stockCardOut()"><small>Out of stock</small><b id="stkOut" class="${s.out?'danger':''}">${s.out}</b></div>
  </div>
  <div id="stkAlert">${stockAlert()}</div>
- <div class="pp-tools" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="pp-sort" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button></div>
+ <div class="pp-tools" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="pp-scan" onclick="stockScan()" aria-label="Scan to add stock" title="Scan to add stock">${I('scan',18)}</button><button type="button" class="pp-sort" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button></div>
  <div class="pp-chips">
   <button type="button" class="pp-chip ${SC!=='All'?'on':''}" onclick="stockCatMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>${SC==='All'?'All categories':esc(SC)}</span>${I('chev',12)}</button>
   <button type="button" class="pp-chip ${SLOW?'on':''}" onclick="stockToggleLow()" id="stkLowChip">Low stock (${s.low})</button>
