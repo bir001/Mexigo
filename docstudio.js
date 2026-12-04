@@ -368,8 +368,8 @@ const Doc={
 function dsShop(){const s=DB.d.set||{};return Object.assign({},s,{stateCode:Doc._stateCode(s.stateCode||s.state||'')||Doc._gstState(s.gstin)})}
 function dsInvTotals(d){return Doc._calc(d||{},dsShop())}
 function dsTotalsBox(kind){const d=dsState(kind);if(!d)return'';
- if(kind==='inv'){const t=dsInvTotals(d);return`<span>Taxable <b>${inr(t.taxable)}</b></span><span>CGST <b>${inr(t.cgst)}</b></span><span>SGST <b>${inr(t.sgst)}</b></span>${t.igst?`<span>IGST <b>${inr(t.igst)}</b></span>`:''}<span class="tt">Total <b>${inr(t.grand)}</b></span>`}
- if(kind==='quo'){const t=dsInvTotals(d);return`<span>Subtotal <b>${inr(t.gross)}</b></span>${t.discount?`<span>Discount <b>-${inr(t.discount)}</b></span>`:''}<span>GST <b>${inr(t.taxTotal)}</b></span><span class="tt">Total <b>${inr(t.grand)}</b></span>`}
+ if(kind==='inv'){const t=dsInvTotals(d);return`<span>Taxable <b>${inr(t.taxable)}</b></span><span>Tax <b>${inr(t.taxTotal)}</b></span><span class="tt">Total <b>${inr(t.grand)}</b></span>`}
+ if(kind==='quo'){const t=dsInvTotals(d);return`<span>Subtotal <b>${inr(t.gross)}</b></span><span>GST <b>${inr(t.taxTotal)}</b></span><span class="tt">Total <b>${inr(t.grand)}</b></span>`}
  if(kind==='cn'){const t=dsCreditTotals(d.items);return`<span>Taxable <b>${inr(t.taxable)}</b></span><span>Tax <b>${inr(t.tax)}</b></span><span class="tt">Credit <b>${inr(t.total)}</b></span>`}
  const t=dsChallanTotals(d.items);return`<span>Quantity <b>${t.qty}</b></span><span class="tt">Value <b>${inr(t.total)}</b></span>`}
 function dsUpdateAmounts(kind){const d=dsState(kind);if(!d)return;(d.items||[]).forEach((i,k)=>{const el=$('#dsAmt-'+k);if(el)el.textContent=inr(kind==='cn'?dsCreditLine(i).amount:dsLine(i).amount)});const box=$('#dsTotals');if(box)box.innerHTML=dsTotalsBox(kind)}
@@ -543,9 +543,9 @@ function dsInvoiceTab(){const d=DS.inv,same=d.sameConsignee!==false;
   <div class="ds-bankline"><div><b>Bank details</b><small>${esc(bankLine)}</small></div><button class="btn o sm" onclick="dsBankSheet()">${I('sliders',14)} Edit bank details</button></div>
   <div class="fg">${dsArea('Terms / Note',d.note,"dsSet('inv','note',this.value)",'Optional terms printed on the invoice')}</div>
   <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('inv')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('inv',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('inv')">New invoice</button></div>
-  <div class="ds-fast-bar" id="dsFastBar"><div class="ds-fast-totals" id="dsTotals">${dsTotalsBox('inv')}</div><button class="btn b ds-fast-save" onclick="dsSave('inv')">${I('check',16)} Save</button></div>
+  <div class="ds-fast-bar doc-sticky-bar" id="dsFastBar"><div class="ds-fast-totals doc-sticky-totals" id="dsTotals">${dsTotalsBox('inv')}</div><button class="btn b ds-fast-save" onclick="dsSave('inv')">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>A4 Preview</b><span class="pill">A4 • 210 × 297 mm</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Tax invoice preview"></iframe></div></div></div>
- ${dsInvRegister()}<div class="ds-fast-gap" aria-hidden="true"></div>`}
+ ${dsInvRegister()}<div class="ds-fast-gap doc-sticky-gap" aria-hidden="true"></div>`}
 
 /* ---------- A4 studio: quotation tab ---------- */
 const DS_QSTATUS={draft:['Draft','low'],sent:['Sent',''],accepted:['Accepted','ok'],rejected:['Rejected','bad'],expired:['Expired','bad']};
@@ -579,9 +579,9 @@ function dsQuoteTab(){const d=DS.quo,meta=dsQuoteStatusMeta(d);
   <div class="ds-bankline"><div><b>Bank details</b><small>${esc(bankLine)}</small></div><button class="btn o sm" onclick="dsBankSheet()">${I('sliders',14)} Edit bank details</button></div>
   <div class="fg">${dsArea('Terms &amp; Conditions',d.terms,"dsSet('quo','terms',this.value)",'Payment terms, delivery time, validity…')}${dsArea('Notes',d.note,"dsSet('quo','note',this.value)",'Optional note printed on the quotation')}</div>
   <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('quo')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('quo',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('quo')">New quotation</button>${d.id?`<button class="btn y" onclick="dsConvert('${d.id}')">${I('zap',17)} Convert to Tax Invoice</button>`:''}</div>
-  <div class="ds-fast-bar" id="dsFastBar"><div class="ds-fast-totals" id="dsTotals">${dsTotalsBox('quo')}</div><button class="btn b ds-fast-save" onclick="dsSave('quo')">${I('check',16)} Save</button></div>
+  <div class="ds-fast-bar doc-sticky-bar" id="dsFastBar"><div class="ds-fast-totals doc-sticky-totals" id="dsTotals">${dsTotalsBox('quo')}</div><button class="btn b ds-fast-save" onclick="dsSave('quo')">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>A4 Preview</b><span class="pill">A4 • estimate</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Quotation preview"></iframe></div></div></div>
- ${dsQuoteRegister()}<div class="ds-fast-gap" aria-hidden="true"></div>`}
+ ${dsQuoteRegister()}<div class="ds-fast-gap doc-sticky-gap" aria-hidden="true"></div>`}
 
 /* ---------- STEP 4: quotation manager (mx_studio_v1 quotes) ---------- */
 function dsQuoteRows(){const arr=StudioStore.allQuotes().slice().sort((a,b)=>(b.updated||b.t||0)-(a.updated||a.t||0)),q=DS.q.trim().toLowerCase(),f=DS.qf||'all';
@@ -724,9 +724,9 @@ V.challan=()=>{dsEnsure();const chals=DocStore.load().challans||[],n=chals.lengt
   <div class="fg">${dsField('Consignee Name',DS.chl.consignee,"dsSet('chal','consignee',this.value)")}${dsField('Mobile',DS.chl.phone,"dsSet('chal','phone',this.value)",'tel')}${dsField('GSTIN',DS.chl.gstin,"dsSet('chal','gstin',this.value)")}${dsField('Place of Supply',DS.chl.pos,"dsSet('chal','pos',this.value)")}${dsField('Challan No.',DS.chl.no,"dsSet('chal','no',this.value)")}${dsField('Challan Date',DS.chl.date,"dsSet('chal','date',this.value)",'date')}<div><label class="lb">Status</label><select onchange="dsSet('chal','status',this.value)">${[['draft','Draft'],['dispatched','Dispatched'],['delivered','Delivered']].map(s=>`<option value="${s[0]}" ${String(DS.chl.status||'draft').toLowerCase()===s[0]?'selected':''}>${s[1]}</option>`).join('')}</select></div>${dsField('Transporter Name',DS.chl.transport,"dsSet('chal','transport',this.value)",'text','list="dsChalTransport" placeholder="Transporter name"')}${dsField('Vehicle No.',DS.chl.vehicle,"dsSet('chal','vehicle',this.value)",'text','list="dsChalVehicle" placeholder="Vehicle no."')}${dsField('E-Way Bill No.',DS.chl.eway,"dsSet('chal','eway',this.value)")}${dsField('Distance (km)',DS.chl.distance,"dsSet('chal','distance',this.value)",'number','list="dsChalDistance" placeholder="Distance"')}<div class="full"><label class="lb">Consignee Address</label><input value="${esc(DS.chl.addr)}" oninput="dsSet('chal','addr',this.value)" placeholder="Delivery address"></div><div class="full"><label class="lb">Notes</label><input value="${esc(DS.chl.notes)}" oninput="dsSet('chal','notes',this.value)" placeholder="Optional declaration"></div><datalist id="dsChalTransport">${chalSug('transport')}</datalist><datalist id="dsChalVehicle">${chalSug('vehicle')}</datalist><datalist id="dsChalDistance">${chalSug('distance')}</datalist></div>
   ${dsItemEditor('chal')}
   <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('chal')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('chal')">${I('down',17)} Download PDF</button></div></div>
-  <div class="ds-fast-bar" id="dsFastBar"><div class="ds-fast-totals ds-fast-totals-2" id="dsTotals">${dsTotalsBox('chal')}</div><button class="btn b ds-fast-save" onclick="dsSave('chal')">${I('check',16)} Save</button></div>
+  <div class="ds-fast-bar doc-sticky-bar" id="dsFastBar"><div class="ds-fast-totals ds-fast-totals-2 doc-sticky-totals doc-sticky-totals-2" id="dsTotals">${dsTotalsBox('chal')}</div><button class="btn b ds-fast-save" onclick="dsSave('chal')">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>A4 Preview</b><span class="pill">${n} saved</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Delivery challan preview"></iframe></div></div></div>
- ${dsChallanRegister()}<div class="ds-fast-gap" aria-hidden="true"></div>`};
+ ${dsChallanRegister()}<div class="ds-fast-gap doc-sticky-gap" aria-hidden="true"></div>`};
 
 V.creditnote=()=>{dsEnsure();const D=DB.d,bills=D.bills.filter(b=>!b.cancelled).slice(0,120),custs=D.custs||[],n=(DocStore.load().credits||[]).length;
  return`<div class="pagehead ds-pagehead"><div class="ds-pagehead-title"><h1>Credit Note</h1><p>Party account credit • discount, rate difference or adjustment</p></div><div class="ds-pagehead-acts"><button class="btn o sm" onclick="go('salesreturn')">${I('undo',15)} Sales Return</button><button class="btn o sm" onclick="dsReset('cn')">${I('plus',15)} New</button></div></div>
@@ -740,9 +740,9 @@ V.creditnote=()=>{dsEnsure();const D=DB.d,bills=D.bills.filter(b=>!b.cancelled).
   ${dsItemEditor('cn')}
   <p class="muted" style="font-size:12px;margin:4px 0 0">Saving posts a credit entry to the selected customer ledger. Stock is not changed here; use Sales Return when goods come back.</p>
   <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('cn')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('cn',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('cn')">New credit note</button></div>
-  <div class="ds-fast-bar" id="dsFastBar"><div class="ds-fast-totals ds-fast-totals-2" id="dsTotals">${dsTotalsBox('cn')}</div><button class="btn b ds-fast-save" onclick="dsSave('cn')">${I('check',16)} Save</button></div>
+  <div class="ds-fast-bar doc-sticky-bar" id="dsFastBar"><div class="ds-fast-totals doc-sticky-totals" id="dsTotals">${dsTotalsBox('cn')}</div><button class="btn b ds-fast-save" onclick="dsSave('cn')">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Credit Note Preview</b><span class="pill">${n} saved</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Credit note preview"></iframe></div></div></div>
- ${dsCreditRegister()}<div class="ds-fast-gap" aria-hidden="true"></div>`};
+ ${dsCreditRegister()}<div class="ds-fast-gap doc-sticky-gap" aria-hidden="true"></div>`};
 
 function dsBillPick(id){const old=DS.cn||{},fresh=dsNewCredit(id);DS.cn=Object.assign(fresh,{no:old.no||fresh.no,date:old.date||fresh.date,reason:old.reason||fresh.reason,notes:old.notes||fresh.notes});if(old.id&&old.kind!=='credit')DS.cn.kind=old.kind||'legacy';render()}
 
