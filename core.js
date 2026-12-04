@@ -18,7 +18,7 @@ const THEMES=[['royal','Royal Blue','#1F5BFF','#0B3BD6'],['dark','Dark','#22C55E
 const THEME_IDS=THEMES.map(t=>t[0]);
 (()=>{const t=document.documentElement.dataset.theme;if(!THEME_IDS.includes(t)){document.documentElement.dataset.theme='royal';try{localStorage.removeItem('mx_theme')}catch(e){}}})();
 const MENU=[
- {t:'Sell',items:[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['scanbill','scan','Scan Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['returns','undo','Returns']]},
+ {t:'Sell',items:[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['scanbill','scan','Scan Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['creditnote','file','Credit Note'],['salesreturn','undo','Sales Return'],['returns','truck','Purchase Returns']]},
  {t:'Buy & Stock',items:[['stock','store','Inventory & Purchase'],['products','box','Products & Categories'],['suppliers','truck','Suppliers']]},
  {t:'People',items:[['customers','users','Customers'],['suppliers','truck','Suppliers']]},
  {t:'Insights',items:[['reports','chart','Reports']]},

@@ -64,8 +64,9 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   </div>
   <div class="bl-more-sec">Returns</div>
   <div class="hd-grid">
-   ${homeTile('undo','Credit Note',"go('creditnote')")}
-   ${homeTile('undo','Sales Return',"go('returns')")}
+   ${homeTile('file','Credit Note',"go('creditnote')")}
+   ${homeTile('undo','Sales Return',"go('salesreturn')")}
+   ${homeTile('truck','Purchase Returns',"go('returns')")}
   </div>
   <div class="bl-more-sec">Purchases</div>
   <div class="hd-grid">
@@ -185,7 +186,7 @@ function blPurchaseView(id){const p=DB.d.buys.find(x=>x.id===id);if(!p)return to
  <div class="acts"><button class="btn o" onclick="Print.a4('purchase','${p.id}')">A4 Purchase Bill</button><button class="btn o" onclick="closeAll()">Close</button></div>`)}
 function blMore(){const tile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span class="hd-ic">${I(ic,21)}</span><span>${label}</span></button>`;
  return `<div class="bl-card bl-more">
-  <div class="bl-more-sec">Sales &amp; Orders</div><div class="hd-grid">${tile('undo','Credit Notes',"go('creditnote')")}</div>
+  <div class="bl-more-sec">Sales &amp; Orders</div><div class="hd-grid">${tile('file','Credit Notes',"go('creditnote')")}${tile('undo','Sales Return',"go('salesreturn')")}${tile('truck','Purchase Returns',"go('returns')")}</div>
   <div class="bl-more-sec">Purchases</div><div class="hd-grid">${tile('truck','Purchase','buyForm()')}</div>
   <div class="bl-more-sec">Compliance</div><div class="hd-grid">${tile('list','Challan',"go('challan')")}</div>
   <div class="bl-more-sec">Finance &amp; Tools</div><div class="hd-grid">${tile('store','Stock',"go('stock')")}</div>

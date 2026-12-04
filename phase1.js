@@ -38,7 +38,7 @@ function topBalances(){const all=[];
 function dayBook(){const rows=[],D=DB.d;
  (D.bills||[]).forEach(b=>{if(b.cancelled)return;rows.push({t:b.t,type:'Sales invoice',party:b.cust||b.note||'Walk-in',amt:+b.total||0,ic:'receipt',act:`billView('${b.id}')`})});
  (D.buys||[]).forEach(b=>rows.push({t:b.t,type:'Purchase',party:b.sup||'Supplier',amt:(+b.qty||0)*(+b.cost||0),ic:'truck',act:"go('stock')"}));
- (D.rets||[]).forEach(r=>rows.push({t:r.t,type:'Sales return',party:'Bill #'+r.billNo,amt:-(+r.amt||0),ic:'undo',act:"go('returns')"}));
+ (D.rets||[]).forEach(r=>rows.push({t:r.t,type:'Sales return',party:'Bill #'+r.billNo,amt:-(+r.amt||0),ic:'undo',act:"go('salesreturn')"}));
  (D.prets||[]).forEach(r=>rows.push({t:r.t,type:'Purchase return',party:r.sup||r.name||'Supplier',amt:-((+r.qty||0)*(+r.cost||0)),ic:'undo',act:"go('returns')"}));
  ['cust','sup'].forEach(k=>{(k==='cust'?(D.custs||[]):(D.sups||[])).forEach(p=>{(Ledger.raw(k,p.id)||[]).forEach(e=>{
   const label=e.type==='jama'?'Payment received':e.type==='pay'?'Payment paid':e.type==='credit'?'Credit note':k==='cust'?'Credit sale':'Credit purchase';

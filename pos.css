@@ -597,6 +597,7 @@ body.calcmode{padding-bottom:0}
 .ds-item-row:first-child{border-top:0}
 .ds-item-row.chal{grid-template-columns:minmax(150px,1.8fr) 90px 62px 62px 80px 82px 30px;min-width:620px}
 .ds-item-row.credit{grid-template-columns:minmax(180px,1fr) 92px 88px;min-width:400px}
+.ds-item-row.credit-manual{grid-template-columns:minmax(150px,1.6fr) 80px 60px 76px 64px 82px 30px;min-width:600px}
 .ds-item-head{border-top:0;padding:0 0 4px}
 .ds-item-head span{color:var(--mut);font:700 10px Sora;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
 .ds-item-row input{margin:0;padding:9px 8px;border-radius:10px;font-size:12.5px;min-width:0}
@@ -695,7 +696,7 @@ body.calcmode{padding-bottom:0}
 .a4-noup{border:1px dashed #000;padding:2.5mm 3mm;margin-bottom:3mm;background:#fff;color:#000;font-size:2.4mm}
 .a4-khata-table th,.a4-khata-table td{font-size:2.4mm;padding:1.35mm 1.4mm}
 .a4-challan .a4-sign{min-height:22mm}
-.a4-credit .a4-sign{min-height:22mm}
+.a4-credit .a4-sign,.a4-return .a4-sign{min-height:22mm}
 @media print{.a4-live .a4doc{box-shadow:none}.a4-tally-table tr,.a4-khata-table tr{page-break-inside:avoid}}
 
 /* ===== BATCH 3: Pro Label Studio landing, rat-tail editor, live preview, auto designs ===== */
