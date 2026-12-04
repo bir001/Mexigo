@@ -116,6 +116,101 @@ function mxEnhanceStart(){if(mxSelStarted)return;mxSelStarted=true;
 (function(){try{const P=window.HTMLSelectElement&&HTMLSelectElement.prototype;if(!P)return;const d=Object.getOwnPropertyDescriptor(P,'value');if(!d||!d.set||d.set.__mxHook)return;
  const set=d.set;const hooked=function(v){const r=set.call(this,v);try{mxSelSync(this)}catch(e){}return r};hooked.__mxHook=1;
  Object.defineProperty(P,'value',{get:d.get,set:hooked,configurable:true,enumerable:d.enumerable})}catch(e){}})();
+/* Themed date input enhancer: native input stays in the DOM, a themed trigger opens a calendar sheet. */
+const MX_CAL='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>';
+const MX_LEFT='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
+const MX_RIGHT='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+let mxDateStarted=false,mxDateTimer=null,mxCalOpen=false,mxCalGuard=false;
+
+function mxDateSkip(inp){if(!inp||inp.tagName!=='INPUT'||String(inp.type).toLowerCase()!=='date'||inp.__mxDate||inp.getAttribute('data-mx'))return true;
+ if(inp.closest&&(inp.closest('#printarea')||inp.closest('#ld')))return true;
+ return location.hash==='#labels'}
+
+function mxDateISO(y,m,d){return y+'-'+String(m+1).padStart(2,'0')+'-'+String(d).padStart(2,'0')}
+function mxDateParts(v){const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(v||''));if(!m)return null;const y=+m[1],mo=+m[2]-1,d=+m[3],t=new Date(y,mo,d);if(t.getFullYear()!==y||t.getMonth()!==mo||t.getDate()!==d)return null;return{y,mo,d}}
+function mxDateShow(v){const p=mxDateParts(v);return p?String(p.d).padStart(2,'0')+'/'+String(p.mo+1).padStart(2,'0')+'/'+p.y:''}
+function mxDateToday(){const d=new Date();return mxDateISO(d.getFullYear(),d.getMonth(),d.getDate())}
+function mxDateClamp(v){const p=mxDateParts(v);return p?mxDateISO(p.y,p.mo,p.d):''}
+function mxDateBounds(inp){const min=mxDateClamp(inp.getAttribute('min')),max=mxDateClamp(inp.getAttribute('max'));return{min:min||'',max:max||''}}
+function mxDateIn(v,b){return !!v&&(!b.min||v>=b.min)&&(!b.max||v<=b.max)}
+
+function mxDateTitle(inp){try{const l=inp.labels&&inp.labels[0];if(l&&l.textContent.trim())return l.textContent.trim().replace(/\s+/g,' ')}catch(e){}
+ const al=inp.getAttribute&&inp.getAttribute('aria-label');if(al&&al.trim())return al.trim();
+ let host=inp,p=inp.parentNode;if(p&&p.classList&&p.classList.contains('mx-date-wrap')){host=p;p=p.parentNode}
+ if(host){const prev=host.previousElementSibling;if(prev&&prev.tagName==='LABEL'&&prev.textContent.trim())return prev.textContent.trim().replace(/\s+/g,' ')}
+ if(p){const lab=p.children&&[...p.children].find(c=>c.tagName==='LABEL');if(lab&&lab.textContent.trim())return lab.textContent.trim().replace(/\s+/g,' ')}
+ return 'Date'}
+
+function mxDateSync(inp){const btn=inp&&inp.__mxDateBtn;if(!btn)return;
+ const v=mxDateClamp(inp.value),txt=mxDateShow(v),el=btn.querySelector('.mx-date-val');
+ if(el)el.textContent=txt||'Select date';
+ btn.disabled=!!inp.disabled;if(inp.disabled)btn.setAttribute('aria-disabled','true');else btn.removeAttribute('aria-disabled');
+ const cls='mx-date-btn'+(inp.className?' '+inp.className:'');if(btn.className!==cls)btn.className=cls;
+ const t=mxDateTitle(inp);btn.setAttribute('aria-label',t+(txt?': '+txt:''));
+ if(inp.required)btn.setAttribute('aria-required','true');else btn.removeAttribute('aria-required')}
+
+function mxCalKey(e){if(e.key==='Escape'){e.preventDefault();mxCalClose(true)}}
+function mxCalPop(){if(mxCalOpen)mxCalClose(false)}
+function mxCalClose(back){if(!mxCalOpen)return;mxCalOpen=false;const ov=$('#mx-cal-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxCalKey);window.removeEventListener('popstate',mxCalPop);
+ if(back&&mxCalGuard){mxCalGuard=false;try{history.back()}catch(e){}}else mxCalGuard=false}
+
+function mxDateOpen(inp){mxCalClose(false);const b=mxDateBounds(inp),cur=mxDateClamp(inp.value),today=mxDateToday();
+ let sel=mxDateIn(cur,b)?cur:(mxDateIn(today,b)?today:(b.min&&mxDateIn(b.min,b)?b.min:(b.max&&mxDateIn(b.max,b)?b.max:today)));
+ let p=mxDateParts(sel)||mxDateParts(today)||{y:new Date().getFullYear(),mo:new Date().getMonth(),d:1},view={y:p.y,mo:p.mo};
+ const ov=document.createElement('div');ov.id='mx-cal-ov';ov.className='mx-cal-ov';
+ const card=document.createElement('div');card.className='mx-cal-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',mxDateTitle(inp));
+ card.innerHTML=`<div class="mx-cal-grab" aria-hidden="true"></div><div class="mx-cal-head"><button type="button" class="mx-cal-nav" data-nav="-1" aria-label="Previous month">${MX_LEFT}</button><div class="mx-cal-title"></div><button type="button" class="mx-cal-nav" data-nav="1" aria-label="Next month">${MX_RIGHT}</button></div><div class="mx-cal-week" aria-hidden="true">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<span>${d}</span>`).join('')}</div><div class="mx-cal-grid" role="grid"></div><div class="mx-cal-acts"><button type="button" class="mx-cal-btn o" data-cal="today">Today</button><button type="button" class="mx-cal-btn o" data-cal="cancel">Cancel</button><button type="button" class="mx-cal-btn b" data-cal="ok">OK</button></div>`;
+ ov.appendChild(card);document.body.appendChild(ov);
+ const grid=card.querySelector('.mx-cal-grid'),title=card.querySelector('.mx-cal-title');
+ const commit=v=>{v=mxDateClamp(v);if(!v||!mxDateIn(v,b))return;inp.value=v;try{inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){}mxCalClose(true)};
+ const render=()=>{title.textContent=new Date(view.y,view.mo,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
+  const first=new Date(view.y,view.mo,1).getDay(),days=new Date(view.y,view.mo+1,0).getDate(),mname=new Date(view.y,view.mo,1).toLocaleDateString('en-IN',{month:'long'});
+  let h='';for(let i=0;i<first;i++)h+='<span class="mx-cal-day mx-cal-blank" aria-hidden="true"></span>';
+  for(let d=1;d<=days;d++){const iso=mxDateISO(view.y,view.mo,d),on=iso===sel,isToday=iso===today,off=!mxDateIn(iso,b);h+=`<button type="button" class="mx-cal-day${on?' sel':''}${isToday?' today':''}" data-d="${iso}"${off?' disabled aria-disabled="true"':''} aria-label="${d} ${mname} ${view.y}"${on?' aria-pressed="true"':''}>${d}</button>`}
+  grid.innerHTML=h};
+ card.addEventListener('click',e=>{const nav=e.target.closest('[data-nav]');if(nav){view.mo+=+nav.getAttribute('data-nav');if(view.mo<0){view.mo=11;view.y--}if(view.mo>11){view.mo=0;view.y++}render();return}
+  const day=e.target.closest('[data-d]');if(day&&!day.disabled){commit(day.getAttribute('data-d'));return}
+  const act=e.target.closest('[data-cal]');if(!act)return;const a=act.getAttribute('data-cal');
+  if(a==='cancel')mxCalClose(true);else if(a==='ok'){if(sel)commit(sel)}else if(a==='today'){let v=today;if(!mxDateIn(v,b))v=b.max&&today>b.max?b.max:(b.min||today);commit(v)}});
+ ov.addEventListener('click',e=>{if(e.target===ov)mxCalClose(true)});
+ render();mxCalOpen=true;document.addEventListener('keydown',mxCalKey);window.addEventListener('popstate',mxCalPop);
+ try{history.pushState({mxCal:1},'');mxCalGuard=true}catch(e){mxCalGuard=false}
+ const pick=grid.querySelector('.mx-cal-day.sel')||grid.querySelector('.mx-cal-day:not(.mx-cal-blank):not(:disabled)');if(pick&&pick.focus)try{pick.focus({preventScroll:true})}catch(e){pick.focus()}}
+
+function mxEnhanceDate(inp){if(mxDateSkip(inp))return false;let wrap=null;
+ try{
+  inp.__mxDate=1;inp.setAttribute('data-mx','1');inp.setAttribute('tabindex','-1');
+  wrap=document.createElement('span');wrap.className='mx-date-wrap';
+  const btn=document.createElement('button');btn.type='button';btn.className='mx-date-btn'+(inp.className?' '+inp.className:'');
+  btn.setAttribute('aria-haspopup','dialog');btn.innerHTML=`<span class="mx-date-val"></span><span class="mx-date-ico">${MX_CAL}</span>`;
+  inp.parentNode.insertBefore(wrap,inp);wrap.appendChild(inp);wrap.appendChild(btn);
+  inp.__mxDateWrap=wrap;inp.__mxDateBtn=btn;
+  mxDateSync(inp);
+  inp.addEventListener('input',()=>mxDateSync(inp));inp.addEventListener('change',()=>mxDateSync(inp));
+  btn.addEventListener('click',e=>{e.preventDefault();if(inp.disabled)return;mxDateOpen(inp)});
+  try{const mo=new MutationObserver(()=>mxDateSync(inp));mo.observe(inp,{attributes:true,attributeFilter:['disabled','class','min','max','required','aria-label']});inp.__mxDateObs=mo}catch(e){}
+  return true;
+ }catch(e){
+  try{if(wrap){if(wrap.parentNode)wrap.parentNode.insertBefore(inp,wrap);wrap.remove()}}catch(_){}
+  try{inp.__mxDate=0;delete inp.__mxDate;inp.removeAttribute('data-mx');inp.__mxDateWrap=null;inp.__mxDateBtn=null}catch(_){}
+  console.warn('date enhance',e);return false}}
+
+function mxEnhanceDates(root){const scope=root||document;let list=[];let n=0;
+ if(scope.nodeType===1&&scope.tagName==='INPUT')list=[scope];
+ else if(scope.querySelectorAll)list=[...scope.querySelectorAll('input[type="date"]')];
+ list.forEach(i=>{try{if(mxEnhanceDate(i))n++}catch(e){console.warn('date enhance',e)}});
+ return n}
+
+function mxDateStart(){if(mxDateStarted)return;mxDateStarted=true;
+ try{mxEnhanceDates(document)}catch(e){console.warn('date enhance',e)}
+ try{const mo=new MutationObserver(()=>{if(mxDateTimer)clearTimeout(mxDateTimer);mxDateTimer=setTimeout(()=>{mxDateTimer=null;try{mxEnhanceDates(document)}catch(e){}},60)});
+  mo.observe(document.body,{childList:true,subtree:true})}catch(e){}}
+
+/* Keep trigger text in sync when JS sets date input.value directly. */
+(function(){try{const P=window.HTMLInputElement&&HTMLInputElement.prototype;if(!P)return;const d=Object.getOwnPropertyDescriptor(P,'value');if(!d||!d.set||d.set.__mxDateHook)return;
+ const set=d.set;const hooked=function(v){const r=set.call(this,v);try{if(String(this.type).toLowerCase()==='date')mxDateSync(this)}catch(e){}return r};hooked.__mxDateHook=1;
+ Object.defineProperty(P,'value',{get:d.get,set:hooked,configurable:true,enumerable:d.enumerable})}catch(e){}})();
+
 const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:'royal'};
 function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(THEMES.find(t=>t[0]===c)||THEMES[0])[1];
  $('#drawer').innerHTML=`<div class="dh"><div class="logo"><i class="wm"><span class="wmx">mexi</span><span class="wmg">go</span></i></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
@@ -140,3 +235,28 @@ const Dlg={cb:null,
  confirm(msg,ok,o={}){this.cb=ok;openSheet(`<h3>${esc(o.title||'Please confirm')}</h3><p class="mut" style="margin:6px 0 18px;line-height:1.45">${esc(msg)}</p><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn ${o.danger?'dng':'b'}" onclick="Dlg.go()">${esc(o.yes||'OK')}</button></div>`)},
  prompt(title,label,def,ok,btn){this.cb=ok;openSheet(`<h3>${esc(title)}</h3><label class="lb">${esc(label)}</label><input id="dlgin" value="${esc(def)}" onkeydown="if(event.key==='Enter')Dlg.go(1)"><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="Dlg.go(1)">${esc(btn||'Save')}</button></div>`);setTimeout(()=>{const e=$('#dlgin');e&&e.focus()},350)},
  go(p){const v=p?($('#dlgin')||{}).value:undefined,f=this.cb;closeAll();this.cb=null;f&&f(v)}};
+
+/* Promise-based themed dialogs. Call sites only; window.alert/confirm/prompt are not overridden. */
+let mxDlgOpen=false,mxDlgResolve=null,mxDlgGuard=false;
+function mxDlgKey(e){if(e.key==='Escape'){e.preventDefault();mxDlgClose(null)}}
+function mxDlgPop(){if(mxDlgOpen)mxDlgClose(null,false)}
+function mxDlgClose(v,back){if(!mxDlgOpen)return;mxDlgOpen=false;const ov=$('#mx-dlg-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxDlgKey);window.removeEventListener('popstate',mxDlgPop);
+ const r=mxDlgResolve;mxDlgResolve=null;if(back!==false&&mxDlgGuard){mxDlgGuard=false;try{history.back()}catch(e){}}else mxDlgGuard=false;if(r)r(v)}
+function mxDialog(o){o=o||{};if(mxDlgOpen)mxDlgClose(null,false);
+ return new Promise(res=>{mxDlgResolve=res;
+  const ov=document.createElement('div');ov.id='mx-dlg-ov';ov.className='mx-dlg-ov';
+  const card=document.createElement('div');card.className='mx-dlg-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',o.title||'Dialog');
+  const input=o.input?`<input id="mx-dlg-in" class="mx-dlg-in" value="${esc(o.value||'')}" autocomplete="off">`:'';
+  const btns=(o.buttons||[]).map((b,i)=>`<button type="button" class="mx-dlg-btn ${b.cls||''}" data-mx-act="${i}">${esc(b.label)}</button>`).join('');
+  card.innerHTML=`${o.title?`<div class="mx-dlg-title">${esc(o.title)}</div>`:''}${o.message?`<div class="mx-dlg-msg">${esc(o.message)}</div>`:''}${input}<div class="mx-dlg-acts">${btns}</div>`;
+  ov.appendChild(card);document.body.appendChild(ov);
+  const inp=card.querySelector('#mx-dlg-in');
+  ov.addEventListener('click',e=>{if(e.target===ov)mxDlgClose(null)});
+  card.querySelectorAll('[data-mx-act]').forEach(btn=>btn.addEventListener('click',()=>{const b=(o.buttons||[])[+btn.getAttribute('data-mx-act')];if(!b)return;if(o.input)mxDlgClose(b.value===null?null:(inp?inp.value:''));else mxDlgClose(b.value)}));
+  if(inp){inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();mxDlgClose(inp.value)}});setTimeout(()=>{try{inp.focus();inp.select()}catch(e){}},80)}
+  mxDlgOpen=true;document.addEventListener('keydown',mxDlgKey);window.addEventListener('popstate',mxDlgPop);
+  try{history.pushState({mxDlg:1},'');mxDlgGuard=true}catch(e){mxDlgGuard=false}})}
+
+function mxAlert(message,title){return mxDialog({title:title||'Notice',message:message,buttons:[{label:'OK',cls:'b',value:true}]})}
+function mxConfirm(message,o){o=o||{};return mxDialog({title:o.title||'Please confirm',message:message,buttons:[{label:o.cancelText||'Cancel',cls:'o',value:false},{label:o.okText||'OK',cls:o.danger?'danger':'b',value:true}]}).then(v=>v===true)}
+function mxPrompt(message,def){return mxDialog({title:'Enter value',message:message,input:true,value:def||'',buttons:[{label:'Cancel',cls:'o',value:null},{label:'OK',cls:'b',value:true}]})}

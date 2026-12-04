@@ -1,4 +1,4 @@
-DB.load();try{mxEnhanceStart()}catch(e){console.warn('select enhancer',e)}
+DB.load();try{mxEnhanceStart()}catch(e){console.warn('select enhancer',e)}try{mxDateStart()}catch(e){console.warn('date enhancer',e)}
 $('#hset').innerHTML=I('user',22);$('#hmenu').innerHTML=I('dots',22);$('#hbt').innerHTML=I('bt',20)+'<i class="dot none"></i>';
 const opens=+(localStorage.getItem('mx_open')||0);localStorage.setItem('mx_open',opens+1);if(opens<6)$('#hmenu').classList.add('pulse');
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}

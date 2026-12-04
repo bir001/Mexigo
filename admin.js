@@ -4,6 +4,19 @@ const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
 function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()">${I('x',18)}</button>`+h;$('#sheet').classList.add('open');$('#ov').classList.add('on')}
 function closeAll(){if(A.liveUn){try{A.liveUn()}catch(e){};A.liveUn=null}$('#sheet').classList.remove('open');$('#ov').classList.remove('on')}
+/* Admin-only themed confirm (admin.html does not load core.js; Label Studio keeps its own shim). */
+let mxAdmDlgOpen=false,mxAdmDlgRes=null,mxAdmDlgGuard=false;
+function mxAdmDlgKey(e){if(e.key==='Escape'){e.preventDefault();mxAdmDlgClose(false)}}
+function mxAdmDlgPop(){if(mxAdmDlgOpen)mxAdmDlgClose(false,false)}
+function mxAdmDlgClose(v,back){if(!mxAdmDlgOpen)return;mxAdmDlgOpen=false;const ov=$('#mx-adm-dlg');if(ov)ov.remove();document.removeEventListener('keydown',mxAdmDlgKey);window.removeEventListener('popstate',mxAdmDlgPop);
+ const r=mxAdmDlgRes;mxAdmDlgRes=null;if(back!==false&&mxAdmDlgGuard){mxAdmDlgGuard=false;try{history.back()}catch(e){}}else mxAdmDlgGuard=false;if(r)r(v)}
+function mxAdminConfirm(msg,okText){if(mxAdmDlgOpen)mxAdmDlgClose(false,false);
+ return new Promise(res=>{mxAdmDlgRes=res;const ov=document.createElement('div');ov.id='mx-adm-dlg';ov.className='mx-dlg-ov';
+  ov.innerHTML=`<div class="mx-dlg-card" role="dialog" aria-modal="true" aria-label="Please confirm"><div class="mx-dlg-title">Please confirm</div><div class="mx-dlg-msg">${esc(msg)}</div><div class="mx-dlg-acts"><button type="button" class="mx-dlg-btn o" data-a="0">Cancel</button><button type="button" class="mx-dlg-btn danger" data-a="1">${esc(okText||'Delete')}</button></div></div>`;
+  document.body.appendChild(ov);ov.addEventListener('click',e=>{if(e.target===ov)mxAdmDlgClose(false)});
+  ov.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>mxAdmDlgClose(b.getAttribute('data-a')==='1')));
+  mxAdmDlgOpen=true;document.addEventListener('keydown',mxAdmDlgKey);window.addEventListener('popstate',mxAdmDlgPop);
+  try{history.pushState({mxAdmDlg:1},'');mxAdmDlgGuard=true}catch(e){mxAdmDlgGuard=false}})}
 $('#lo').innerHTML=I('lock',20);
 const A={users:[],reqs:[],plans:[],tab:'ov',q:'',f:'all',lead:'all'};
 const DAY=864e5,LEADS=['new','contacted','interested','converted','lost'];
@@ -76,7 +89,7 @@ function planSheet(id){const p=id==='new'?{id:'',name:'',tag:'',m:0,y:0,was:0,li
  openSheet(`<h3>${id==='new'?'New plan':esc(p.name)}</h3><div class="fg">${f('name','Name',p.name)}${f('tag','Tagline',p.tag)}${f('m','Monthly ₹',p.m,'number')}${f('y','Yearly ₹ (total)',p.y,'number')}${f('was','Strike-through ₹',p.was,'number')}${f('br','Branches',p.limits.branches,'number')}${f('dv','Devices',p.limits.devices,'number')}<div><label class="lb">Cloud sync</label><select id="p_cloud"><option value="1" ${p.cloud?'selected':''}>Yes</option><option value="0" ${!p.cloud?'selected':''}>No</option></select></div><div><label class="lb">Label designer</label><select id="p_des"><option value="1" ${p.designer?'selected':''}>Yes</option><option value="0" ${!p.designer?'selected':''}>No</option></select></div><div><label class="lb">Most popular</label><select id="p_pop"><option value="0">No</option><option value="1" ${p.pop?'selected':''}>Yes</option></select></div><div class="full">${f('link','Payment link (Razorpay / UPI link, optional)',p.link)}</div><div class="full"><label class="lb">Features (one per line)</label><textarea id="p_feat" rows="6" style="width:100%">${esc((p.feat||[]).join('\n'))}</textarea></div></div><button class="btn b w" onclick="savePlan('${id}')">Save</button>${id!=='new'?`<button class="btn o w danger" style="margin-top:8px" onclick="delPlan('${id}')">Delete</button>`:''}`)}
 async function savePlan(id){const g=k=>$('#p_'+k).value,pid=id==='new'?g('name').toLowerCase().replace(/[^a-z0-9]+/g,'-'):id;if(!pid)return toast('Enter a name');
  await db.doc('plans/'+pid).set({id:pid,name:g('name'),tag:g('tag'),m:+g('m'),y:+g('y'),was:+g('was'),limits:{branches:+g('br')||1,devices:+g('dv')||1},cloud:g('cloud')==='1',designer:g('des')==='1',pop:g('pop')==='1',link:g('link').trim(),feat:g('feat').split('\n').map(x=>x.trim()).filter(Boolean)});closeAll();await loadAll();view();toast('Plan saved')}
-async function delPlan(id){if(!confirm('Delete plan?'))return;await db.doc('plans/'+id).delete();closeAll();await loadAll();view()}
+async function delPlan(id){if(!(await mxAdminConfirm('Delete plan?','Delete')))return;await db.doc('plans/'+id).delete();closeAll();await loadAll();view()}
 
 /* ---------- customer data archive (JSON files in the owner's Google Drive, PDF on demand) ---------- */
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
