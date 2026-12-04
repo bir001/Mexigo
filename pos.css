@@ -202,6 +202,13 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .mx-menu-item.on{background:color-mix(in srgb,var(--b2) 16%,var(--sf));color:var(--b)}
 .mx-menu-item.on:hover,.mx-menu-item.on:active{background:color-mix(in srgb,var(--b2) 22%,var(--sf))}
 .mx-menu-tick{display:inline-flex;flex:none;color:var(--b)}
+.mx-menu-card.mx-menu-select{max-height:70vh}
+.mx-menu-search{position:sticky;top:0;z-index:2;padding:2px 0 8px;background:var(--sf)}
+.mx-menu-search input{width:100%;height:42px;min-height:42px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:12px;background:var(--bg2);color:var(--ink);font-size:14px}
+.mx-menu-search input:focus{border-color:var(--b);box-shadow:0 0 0 3px color-mix(in srgb,var(--b) 15%,transparent)}
+.mx-menu-item:disabled{opacity:.45;cursor:not-allowed}
+.mx-menu-item:disabled:hover,.mx-menu-item:disabled:active{background:transparent}
+.mx-menu-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @keyframes mxUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @keyframes mxFade{from{opacity:0}to{opacity:1}}
 .pbal{border-radius:20px;padding:15px;background:var(--bg2);margin:8px 0 12px;text-align:center;border:1px solid var(--ln)}
@@ -735,6 +742,7 @@ body.calcmode{padding-bottom:0}
 .ds-form .fg{gap:12px}
 .ds-form .lb{display:block;margin:0 0 6px;font-size:12px;font-weight:700;color:var(--mut)}
 .ds-form input:not([type=checkbox]),.ds-form select{width:100%;height:46px;min-height:46px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px}
+.ds-form .mx-select-btn{width:100%;height:46px;min-height:46px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px}
 .ds-form textarea{width:100%;min-height:86px;margin:0;padding:12px 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px;line-height:1.45;resize:none;white-space:pre-wrap;overflow-wrap:anywhere}
 .ds-form input[type=checkbox]{width:18px;height:18px;min-height:18px;margin:0;padding:0;border-radius:4px}
 .ds-actions{display:flex;flex-direction:column;gap:10px;margin-top:12px}
@@ -832,6 +840,7 @@ body.calcmode{padding-bottom:0}
 .bl-search input{width:100%;height:46px;min-height:46px;margin:0;padding:0 14px 0 42px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px}
 .bl-period{min-width:0}
 .bl-period select{width:100%;height:46px;min-height:46px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px;font-weight:600}
+.bl-period .mx-select-btn{width:100%;height:46px;min-height:46px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px;font-weight:600}
 .bl-sum{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .bl-sum>div{min-width:0;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--b) 8%,var(--sf));border:1px solid var(--ln)}
 .bl-sum small{display:block;font-size:11.5px;font-weight:700;color:var(--mut);white-space:nowrap}
