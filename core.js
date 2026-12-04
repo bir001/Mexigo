@@ -28,6 +28,24 @@ function menuLinks(cur=location.hash.slice(1)||'home'){return MENU.map(g=>`<h5>$
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
 function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()" aria-label="Close">${I('x',18)}</button>`+h;$('#sheet').scrollTop=0;$('#sheet').classList.add('open');$('#ov').classList.add('on')}
 function closeAll(){$$('video').forEach(v=>{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop());v.remove()});$('#sheet').classList.remove('open');$('#drawer').classList.remove('open');$('#ov').classList.remove('on')}
+
+/* Shared themed menu (bottom sheet). mxMenu(anchorEl, options, selectedValue, onPick). */
+const MX_TICK='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+let mxMenuOpen=false,mxMenuCb=null,mxMenuGuard=false;
+function mxMenuKey(e){if(e.key==='Escape'){e.preventDefault();mxMenuClose(true)}}
+function mxMenuPop(){if(mxMenuOpen)mxMenuClose(false)}
+function mxMenuClose(back){if(!mxMenuOpen)return;mxMenuOpen=false;const ov=$('#mx-menu-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxMenuKey);window.removeEventListener('popstate',mxMenuPop);mxMenuCb=null;
+ if(back&&mxMenuGuard){mxMenuGuard=false;try{history.back()}catch(e){}}else mxMenuGuard=false}
+function mxMenu(anchor,options,selected,onPick,title){mxMenuClose(false);mxMenuCb=onPick;
+ const ov=document.createElement('div');ov.id='mx-menu-ov';ov.className='mx-menu-ov';
+ const card=document.createElement('div');card.className='mx-menu-card';card.setAttribute('role','menu');
+ card.innerHTML=`<div class="mx-menu-grab"></div><div class="mx-menu-title">${esc(title||'Select')}</div>`+(options||[]).map(o=>`<button type="button" class="mx-menu-item ${o.value===selected?'on':''}" role="menuitemradio" aria-checked="${o.value===selected}" data-v="${esc(o.value)}"><span>${esc(o.label)}</span>${o.value===selected?MX_TICK:''}</button>`).join('');
+ ov.appendChild(card);document.body.appendChild(ov);
+ card.querySelectorAll('.mx-menu-item').forEach(b=>b.addEventListener('click',()=>{const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose(true);if(f)f(v)}));
+ ov.addEventListener('click',e=>{if(e.target===ov)mxMenuClose(true)});
+ mxMenuOpen=true;document.addEventListener('keydown',mxMenuKey);window.addEventListener('popstate',mxMenuPop);
+ try{history.pushState({mxMenu:1},'');mxMenuGuard=true}catch(e){mxMenuGuard=false}
+ const first=card.querySelector('.mx-menu-item.on')||card.querySelector('.mx-menu-item');if(first&&first.focus)try{first.focus({preventScroll:true})}catch(e){first.focus()}}
 const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:'royal'};
 function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(THEMES.find(t=>t[0]===c)||THEMES[0])[1];
  $('#drawer').innerHTML=`<div class="dh"><div class="logo"><i class="wm"><span class="wmx">mexi</span><span class="wmg">go</span></i></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>

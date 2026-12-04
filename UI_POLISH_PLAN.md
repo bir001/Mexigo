@@ -21,6 +21,7 @@ Prompt: `Read ARCHITECTURE.md and UI_POLISH_PLAN.md. Do ONLY STEP <N>.`
    - Incognito me test: kya sab purane tabs khul rahe hain (Home, Bills, Fast Calc, Challan, Quotation, Tax Invoice, Credit Note, Parties, Stock, Reports, Settings)
 9. Agar koi purana feature toot gaya to step ruk jaye aur pehle usko fix karo. Naya kaam aage mat badhao.
 10. UI English me hi rahe.
+11. Naye code me native select/alert/confirm/prompt use nahi karna; shared themed components use karo.
 
 ---
 
@@ -421,3 +422,9 @@ Done when: naya logo splash me, default theme first open par, cache problem nahi
 - [ ] sirf allowed CSS variables use hue
 - [ ] git commit + push
 - [ ] Incognito test: Home, Bills, New Bill, Fast Calc, Stock, Parties, Reports, Challan, Quotation, Tax Invoice, Credit Note, Settings sab khulte hain
+
+---
+
+## STEP 13C - App-wide native controls sweep
+
+Kaam: poore app me jahan bhi native <select>, alert(), confirm(), prompt(), native date/time picker popup dikhta hai, unhe themed component se badlo (mxMenu, themed confirm sheet, themed date picker). Naye steps me native controls use mat karo, sirf shared components. Done when: koi bhi screen par phone ka default popup/dialog nahi dikhta.

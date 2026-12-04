@@ -6,6 +6,7 @@ const PPL={custs:{q:'',sort:'balance',bal:false},sups:{q:'',sort:'balance',bal:f
 function ppState(kind){if(!PPL[kind])PPL[kind]={q:'',sort:'balance',bal:false};return PPL[kind]}
 function ppSearch(kind,v){ppState(kind).q=v;const el=$('#partyList');if(el)el.innerHTML=partyRows(kind,partyKind(kind))}
 function ppSort(kind,v){ppState(kind).sort=v;render()}
+function ppSortMenu(btn,kind){const st=ppState(kind);mxMenu(btn,[{value:'balance',label:'Balance'},{value:'name',label:'Name'}],st.sort,v=>ppSort(kind,v),'Sort by')}
 function ppBal(kind){const st=ppState(kind);st.bal=!st.bal;render()}
 function partyBalText(kind,bal){if(Math.abs(bal||0)<0.005)return 'Settled';if(kind==='custs')return bal>0?'To receive':'Advance';return bal>0?'To pay':'Advance paid'}
 const PARTYV={kind:'custs',id:''};
@@ -20,6 +21,9 @@ function partyBalInfo(kind,bal){const a=Math.abs(bal||0);
 /* Tally-style Dr / Cr tag for a running balance. */
 function partyBalTag(kind,bal){if(Math.abs(bal||0)<0.005)return '';return kind==='custs'?(bal>0?'Dr':'Cr'):(bal>0?'Cr':'Dr')}
 function partyLegs(kind,e){return{gave:kind==='custs'?(+e.dr||0):(+e.cr||0),got:kind==='custs'?(+e.cr||0):(+e.dr||0)}}
+
+/* Inline WhatsApp glyph (bubble + handset); inherits the green .wa colour. */
+const PARTY_WA_ICON='<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>';
 
 function partyWAUrl(kind,id,bal){const p=DB.d[kind].find(x=>x.id===id);if(!p||!p.phone)return '';
  if(bal===undefined)bal=Ledger.balance(partyKind(kind),id);if(Math.abs(bal)<0.005)return '';
@@ -40,7 +44,7 @@ function partyRows(kind,lk){const st=ppState(kind),q=st.q.trim().toLowerCase();
  return rows.map(({p,b})=>{const bi=partyBalInfo(kind,b),label=partyBalText(kind,b),wa=partyWAUrl(kind,p.id,b);
   return `<div class="card li party-li" onclick="partyDetail('${kind}','${p.id}')"><div class="av sm">${esc((p.name||'?')[0])}</div>
    <div class="fl"><h4>${esc(p.name)}</h4><small class="muted">${esc(p.phone||'No mobile')}</small></div>
-   <div class="pacts">${wa?`<a class="wa" href="${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="WhatsApp reminder">${I('chat',16)}</a>`:''}
+   <div class="pacts">${wa?`<a class="wa" href="${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" aria-label="WhatsApp reminder">${PARTY_WA_ICON}</a>`:''}
     <span class="pill ${bi.c}">${label}${bi.a?' '+inr(bi.a):''}</span></div></div>`}).join('')||`<div class="emptybox">${st.bal?`No ${kind==='custs'?'customers':'suppliers'} with a balance`:st.q?`No matching ${kind==='custs'?'customers':'suppliers'}`:`No ${kind==='custs'?'customers':'suppliers'} yet — tap + Add`}</div>`}
 
 function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[],st=ppState(kind),title=kind==='custs'?'Customers':'Suppliers';Ledger.reconcileAll();
@@ -48,7 +52,7 @@ function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[],st=ppState(kind
  const total=rows.reduce((s,r)=>s+(r.b>0?r.b:0),0),adv=rows.reduce((s,r)=>s+(r.b<0?-r.b:0),0),open=rows.filter(r=>Math.abs(r.b)>0.004).length;
  return `<div class="pagehead"><div><h1>${title}</h1><p>${L.length} ${title.toLowerCase()} • ${open} with balance</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="go('${kind==='custs'?'suppliers':'customers'}')">${kind==='custs'?'Suppliers':'Customers'}</button><button class="btn b sm" onclick="perForm('${kind}')">+ Add</button></div></div>
  <div class="pstats"><div class="rec"><small>${title}</small><b>${L.length}</b></div><div><small>${kind==='custs'?'To receive':'To pay'}</small><b class="${kind==='custs'?'dr':'pay'}">${inr(total)}</b></div><div><small>Advance</small><b>${inr(adv)}</b></div></div>
- <div class="pp-tools"><div class="sf">${I('search',18)}<input placeholder="Search name or mobile…" value="${esc(st.q)}" oninput="ppSearch('${kind}',this.value)"></div><select class="pp-sort" onchange="ppSort('${kind}',this.value)" aria-label="Sort parties"><option value="balance" ${st.sort==='balance'?'selected':''}>Sort: Balance</option><option value="name" ${st.sort==='name'?'selected':''}>Sort: Name</option></select></div>
+ <div class="pp-tools"><div class="sf">${I('search',18)}<input placeholder="Search name or mobile…" value="${esc(st.q)}" oninput="ppSearch('${kind}',this.value)"></div><button type="button" class="pp-sort" onclick="ppSortMenu(this,'${kind}')" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${st.sort==='name'?'Name':'Balance'}</span>${I('chev',12)}</button></div>
  <div class="pp-chips"><button class="pp-chip ${st.bal?'on':''}" onclick="ppBal('${kind}')">With balance</button></div>
  <div id="partyList">${partyRows(kind,lk)}</div>`}
 
