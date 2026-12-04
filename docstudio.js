@@ -492,7 +492,7 @@ function dsBankSave(){const s=DB.d.set||{},g=id=>{const e=$('#'+id);return e?Str
 function dsInvoiceTab(){const d=DS.inv,same=d.sameConsignee!==false;
  const bankLine=[d.bankName,d.bankAcc?'A/c '+d.bankAcc:'',d.upiId?'UPI '+d.upiId:''].filter(Boolean).join(' • ')||'Not set yet';
  return`<div class="ds-studio"><div class="ds-form panel card ds-inv-form">
-  <div class="ds-form-head"><div><h3>${d.id?'Edit':'New'} Tax Invoice</h3><p class="muted">Tally Prime style • GST • bank details • UPI QR</p></div><span class="pill ${d.id?'ok':'low'}">${d.paid?'Paid':d.id?'Saved':'Draft'}</span></div>
+  <div class="ds-form-head"><div><h3>${d.id?'Edit':'New'} Tax Invoice</h3><p class="muted">GST invoice with bank details and UPI QR</p></div><span class="pill ${d.id?'ok':'low'}">${d.paid?'Paid':d.id?'Saved':'Draft'}</span></div>
   <div class="fg">
    <div><label class="lb">Party Name</label><input id="dsPartyName" list="dsCustList" value="${esc(d.party)}" placeholder="Type or pick a saved customer" oninput="dsInvPartyPick(this.value)"></div>
    <div><label class="lb">GSTIN</label><input id="dsPartyGstin" value="${esc(d.gstin)}" oninput="dsSet('inv','gstin',this.value)"></div>
@@ -509,10 +509,10 @@ function dsInvoiceTab(){const d=DS.inv,same=d.sameConsignee!==false;
   ${dsInvItemEditor(d)}
   <div class="ds-bankline"><div><b>Bank details</b><small>${esc(bankLine)}</small></div><button class="btn o sm" onclick="dsBankSheet()">${I('sliders',14)} Edit bank details</button></div>
   <div class="fg">${dsArea('Terms / Note',d.note,"dsSet('inv','note',this.value)",'Optional terms printed on the invoice')}</div>
-  <div class="ds-actions"><button class="btn b ds-save" onclick="dsSave('inv')">${I('check',17)} Save Invoice</button><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('inv')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('inv',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('inv')">New invoice</button></div>
+  <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('inv')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('inv',null,1)">${I('down',17)} Download PDF</button></div><button class="btn o" onclick="dsReset('inv')">New invoice</button></div>
   <div class="ds-fast-bar" id="dsFastBar"><div class="ds-fast-totals" id="dsTotals">${dsTotalsBox('inv')}</div><button class="btn b ds-fast-save" onclick="dsSave('inv')">${I('check',16)} Save</button></div>
- </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>Live A4 Tally Preview</b><span class="pill">A4 • 210 × 297 mm</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Tax invoice preview"></iframe></div></div></div>
- ${dsInvRegister()}`}
+ </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>A4 Preview</b><span class="pill">A4 • 210 × 297 mm</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Tax invoice preview"></iframe></div></div></div>
+ ${dsInvRegister()}<div class="ds-fast-gap" aria-hidden="true"></div>`}
 
 /* ---------- A4 studio: quotation tab ---------- */
 const DS_QSTATUS={draft:['Draft','low'],sent:['Sent',''],accepted:['Accepted','ok'],expired:['Expired','bad']};
@@ -696,7 +696,7 @@ function dsBillPick(id){const old=DS.cn||{},fresh=dsNewCredit(id);DS.cn=Object.a
 
 /* STEP 3C: Home opens Tax Invoice and Quotation as separate routes. */
 V.taxinvoice=()=>{dsEnsure();DS.tab='invoice';const n=StudioStore.all().length;
- return`<div class="ds-screen ds-screen-docs"><div class="pagehead ds-pagehead"><div class="ds-pagehead-title"><h1>Tax Invoice</h1><p>Tally-style A4 tax invoice • ${n} saved</p></div><div class="ds-pagehead-acts"><button class="btn b" onclick="Doc.invoiceDemo()">${I('printer',15)} Demo invoice</button><button class="btn o" onclick="go('a4templates')">${I('file',15)} A4 Studio</button></div></div>${dsInvoiceTab()}</div>`};
+ return`<div class="ds-screen ds-screen-docs"><div class="pagehead ds-pagehead"><div class="ds-pagehead-title"><h1>Tax Invoice</h1><p>Create GST invoices • ${n} saved</p></div></div>${dsInvoiceTab()}</div>`};
 AFTER.taxinvoice=()=>dsPreview();
 
 /* STEP 4: real Quotation manager with A4 preview, print / PDF and conversion. */

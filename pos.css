@@ -874,7 +874,8 @@ body.scanmode #toast{bottom:200px}
 .ds-fast-fields span{display:block;margin:0 0 3px 2px;font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;line-height:1}
 .ds-form .ds-fast-fields input{width:100%;height:40px;min-height:40px;margin:0;padding:0 8px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:13px;min-width:0}
 .ds-form.ds-inv-form{overflow:visible}
-.ds-fast-bar{position:sticky;bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));z-index:12;display:flex;align-items:stretch;gap:8px;padding:8px 10px;margin:10px 0 0;border-radius:16px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh)}
+.ds-fast-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,0px));width:min(94%,720px);z-index:36;display:flex;align-items:stretch;gap:8px;padding:8px 10px;border-radius:16px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh)}
+.ds-fast-gap{height:calc(88px + env(safe-area-inset-bottom,0px))}
 .ds-fast-totals{flex:1;min-width:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px 8px;align-items:center;font-size:10px;color:var(--mut)}
 .ds-fast-totals span{display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:0;white-space:nowrap}
 .ds-fast-totals b{max-width:100%;font:700 12px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
