@@ -1077,3 +1077,22 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .doc-sticky-bar--inline{position:static;left:auto;bottom:auto;transform:none;width:auto;z-index:auto;flex-wrap:wrap;gap:8px;margin-top:12px;padding:10px 12px;border-radius:16px}
 .doc-sticky-bar--inline .doc-sticky-totals{flex:1 1 100%}
 .doc-sticky-bar--inline .ds-fast-save{align-self:flex-end;margin-left:auto}
+
+/* Step 14F: compact item suggestions, scan button and one-row Challan Save card */
+.ds-items-tools{display:flex;align-items:center;gap:6px;flex:none}
+.ds-scan-mini{width:36px;height:36px;min-height:36px;flex:none;display:grid;place-items:center;padding:0;border:1.5px solid var(--ln);border-radius:11px;background:var(--sf);color:var(--b);cursor:pointer}
+.ds-scan-mini:active{transform:scale(.96)}
+.ds-suggest{position:fixed;z-index:90;overflow-y:auto;padding:4px;border:1px solid var(--ln);border-radius:12px;background:var(--sf);box-shadow:var(--sh)}
+.ds-sug-row{display:flex;flex-direction:column;align-items:flex-start;gap:1px;width:100%;padding:7px 9px;border:0;border-top:1px dashed var(--ln);border-radius:8px;background:transparent;color:var(--ink);text-align:left;cursor:pointer;font:600 13px Sora,sans-serif}
+.ds-sug-row:first-child{border-top:0}
+.ds-sug-row:active{background:var(--bg)}
+.ds-sug-row span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-sug-row small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;font-weight:500;color:var(--mut)}
+.doc-sticky-bar--compact{flex-wrap:nowrap;align-items:center;gap:8px;padding:8px 10px}
+.doc-sticky-bar--compact .doc-sticky-totals{flex:1 1 auto;min-width:0}
+.doc-sticky-bar--compact .ds-fast-save{flex:none;align-self:center;margin-left:0;min-width:76px;height:38px;min-height:38px;padding:0 12px;white-space:nowrap}
+@media(max-width:430px){
+ .doc-sticky-bar--compact .doc-sticky-totals{font-size:10px;gap:0 5px}
+ .doc-sticky-bar--compact .doc-sticky-totals b{font-size:12.5px}
+ .doc-sticky-bar--compact .ds-fast-save{min-width:66px;padding:0 9px;font-size:12px}
+}

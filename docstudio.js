@@ -444,7 +444,7 @@ function dsInvState(v){const d=DS.inv;if(!d)return;d.pos=v;d.state=IN_STATE_NAME
 function dsInvSame(v){const d=DS.inv;if(!d)return;d.sameConsignee=!!v;render()}
 function dsInvRowHtml(i,k){const l=dsLine(i);return`<div class="ds-fast-row">
  <div class="ds-fast-main">
-  <input id="dsItName-${k}" class="ds-fast-name" list="dsProdList" value="${esc(i.name)}" placeholder="Item name or search product" oninput="dsInvProdPick(${k},this.value)" onkeydown="dsInvKey(event,${k},'name')">
+  <input id="dsItName-${k}" class="ds-fast-name" value="${esc(i.name)}" placeholder="Item name or search product" oninput="dsInvProdPick(${k},this.value)" onkeydown="dsInvKey(event,${k},'name')">
   <b class="ds-fast-amt" id="dsAmt-${k}">${inr(l.amount)}</b>
   <div class="ds-fast-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsInvItemDup(${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsInvDelRow(${k})">${I('x',14)}</button></div>
  </div>
@@ -458,21 +458,57 @@ function dsInvRowHtml(i,k){const l=dsLine(i);return`<div class="ds-fast-row">
 </div>`}
 function dsInvRowsHtml(){return ((DS.inv&&DS.inv.items)||[]).map((i,k)=>dsInvRowHtml(i,k)).join('')}
 function dsInvPaintRows(){const w=$('#dsInvRows');if(w)w.innerHTML=dsInvRowsHtml();dsUpdateAmounts('inv');dsPreviewSoon()}
-function dsInvFocus(k,field){const map={name:'dsItName',hsn:'dsItHsn',qty:'dsItQty',rate:'dsItRate',disc:'dsItDisc',gst:'dsItGst'},e=$('#'+(map[field]||map.name)+'-'+k);if(!e)return;try{e.focus();if(e.select&&e.type==='number')e.select()}catch(x){}}
-function dsInvAddRow(){const d=DS.inv;if(!d)return;d.items.push(dsBlankItem());const k=d.items.length-1,w=$('#dsInvRows');if(w)w.insertAdjacentHTML('beforeend',dsInvRowHtml(d.items[k],k));dsUpdateAmounts('inv');dsPreviewSoon();dsInvFocus(k,'name')}
+function dsInvFocus(k,field){const map={name:'dsItName',hsn:'dsItHsn',qty:'dsItQty',rate:'dsItRate',disc:'dsItDisc',gst:'dsItGst'},e=$('#'+(map[field]||map.name)+'-'+k);if(!e)return;try{e.focus({preventScroll:true});if(e.select&&e.type==='number')e.select()}catch(x){try{e.focus()}catch(y){}}}
+function dsInvAddRow(){const d=DS.inv;if(!d)return;d.items.push(dsBlankItem());const k=d.items.length-1,w=$('#dsInvRows');if(w)w.insertAdjacentHTML('beforeend',dsInvRowHtml(d.items[k],k));dsUpdateAmounts('inv');dsPreviewSoon();dsFocusRow('inv',k,'qty')}
 function dsInvDelRow(i){const d=DS.inv;if(!d)return;d.items.splice(i,1);if(!d.items.length)d.items.push(dsBlankItem());dsInvPaintRows()}
 function dsInvItemDup(i){const d=DS.inv;if(!d||!d.items||!d.items[i])return;d.items.splice(i+1,0,dsInvItem(JSON.parse(JSON.stringify(d.items[i]))));dsInvPaintRows();dsInvFocus(i+1,'name')}
 function dsInvKey(e,k,field){if(!e||e.key!=='Enter')return;e.preventDefault();const order=['name','hsn','qty','rate','disc','gst'],at=order.indexOf(field);if(at<0)return;if(at<order.length-1){dsInvFocus(k,order[at+1]);return}if(k===(((DS.inv&&DS.inv.items)||[]).length-1))dsInvAddRow();else dsInvFocus(k+1,'name')}
+/* STEP 14F: compact item suggestions, scan-to-add and smooth row add */
+function dsSuggestClose(){const e=$('#dsSuggest');if(e)e.remove()}
+function dsSuggestInput(kind,k){return kind==='inv'?$('#dsItName-'+k):$('#'+dsFastId(kind,'name',k))}
+function dsSuggestShow(kind,k){const input=dsSuggestInput(kind,k);if(!input)return;
+ const q=String(input.value||'').trim().toLowerCase(),box=$('#dsSuggest');
+ if(!q){dsSuggestClose();return}
+ const prods=(DB.d.prods||[]).filter(p=>String(p.name||'').toLowerCase().includes(q)).slice(0,5);
+ if(!prods.length||prods.some(p=>String(p.name||'').toLowerCase()===q)){dsSuggestClose();return}
+ let el=box;if(!el){el=document.createElement('div');el.id='dsSuggest';el.className='ds-suggest';document.body.appendChild(el)}
+ el.innerHTML=prods.map((p,i)=>`<button type="button" class="ds-sug-row" data-si="${i}"><span>${esc(p.name)}</span><small>${inr(p.price)}${p.stock!==undefined?' • Stock '+p.stock:''}</small></button>`).join('');
+ const r=input.getBoundingClientRect(),w=Math.max(180,Math.min(r.width||220,window.innerWidth-16));
+ el.style.width=w+'px';el.style.left=Math.max(8,Math.min(r.left,window.innerWidth-w-8))+'px';el.style.top=(r.bottom+4)+'px';el.style.maxHeight=Math.max(90,Math.min(220,window.innerHeight-r.bottom-12))+'px';
+ el.querySelectorAll('.ds-sug-row').forEach((b,i)=>b.onclick=()=>{dsSuggestClose();dsSuggestFill(kind,k,prods[i])})}
+function dsSuggestSync(kind,k,it){const set=(id,v)=>{const e=$('#'+id);if(e)e.value=v===undefined||v===null?'':v};
+ if(kind==='inv'){set('dsItName-'+k,it.name);set('dsItHsn-'+k,it.hsn);set('dsItRate-'+k,it.rate);set('dsItGst-'+k,it.gst||'')}
+ else{set(dsFastId(kind,'name',k),it.name);set(dsFastId(kind,'hsn',k),it.hsn);set(dsFastId(kind,'rate',k),it.rate);if(kind==='quo')set(dsFastId(kind,'gst',k),it.gst||'');if(kind==='chal')set(dsFastId(kind,'unit',k),it.unit||'PCS')}}
+function dsSuggestFill(kind,k,p){const d=dsState(kind),it=d&&d.items&&d.items[k];if(!it)return;
+ it.name=p.name||'';if(p.hsn)it.hsn=p.hsn;if(p.price!==undefined)it.rate=+p.price||0;
+ if(kind==='inv'||kind==='quo'){const g=+p.gst||0;it.gst=g;it.cgst=g/2;it.sgst=g/2;it.igst=0}
+ if(kind==='chal'&&p.unit)it.unit=p.unit;
+ dsSuggestSync(kind,k,it);dsUpdateAmounts(kind);dsPreviewSoon();dsFocusRow(kind,k,'qty')}
+function dsFocusRow(kind,k,field){const e=kind==='inv'?$('#'+({name:'dsItName-',hsn:'dsItHsn-',qty:'dsItQty-',rate:'dsItRate-',disc:'dsItDisc-',gst:'dsItGst-'}[field]||'dsItQty-')+k):$('#'+dsFastId(kind,field,k));if(!e)return;
+ const row=e.closest&&e.closest('.ds-fast-row');if(row&&row.scrollIntoView){try{row.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}}
+ try{e.focus({preventScroll:true})}catch(x){try{e.focus()}catch(y){}}}
+function dsItemBlank(i){return !!i&&!String(i.name||'').trim()&&!String(i.hsn||'').trim()&&(!(+i.qty)||+i.qty===1)&&!(+i.rate)}
+function dsScanAdd(kind){if(typeof mxScan!=='function')return toast('Scanner not available');
+ mxScan({onResult:code=>{const c=String(code||'').trim().toLowerCase(),p=(DB.d.prods||[]).find(x=>String(x.bc||'').trim().toLowerCase()===c);
+  if(!p){toast('Item not found');return}
+  if(typeof mxScanCleanup==='function')mxScanCleanup(true);closeAll();dsScanProduct(kind,p)}})}
+function dsScanProduct(kind,p){const d=dsState(kind);if(!d)return;d.items=d.items||[];let k=d.items.length-1,reuse=k>=0&&dsItemBlank(d.items[k]);
+ if(!reuse){d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());k=d.items.length-1;
+  if(kind==='inv'){const w=$('#dsInvRows');if(w)w.insertAdjacentHTML('beforeend',dsInvRowHtml(d.items[k],k))}
+  else{const w=$('#dsFastRows-'+kind);if(w)w.insertAdjacentHTML('beforeend',dsFastRowHtml(kind,d.items[k],k))}}
+ dsSuggestFill(kind,k,p)}
+document.addEventListener('click',e=>{const s=$('#dsSuggest');if(s&&!s.contains(e.target)&&!(e.target.closest&&e.target.closest('.ds-fast-name')))dsSuggestClose()},true);
+window.addEventListener('scroll',e=>{const s=$('#dsSuggest');if(s&&e.target&&s.contains(e.target))return;dsSuggestClose()},true);window.addEventListener('resize',dsSuggestClose);
 /* STEP 11: shared compact item rows for Quotation and Challan (Step 10 component). */
 function dsFastId(kind,field,k){return 'dsIt-'+kind+'-'+field+'-'+k}
-function dsFastFocus(kind,k,field){const e=$('#'+dsFastId(kind,field,k));if(!e)return;try{e.focus();if(e.select&&e.type==='number')e.select()}catch(x){}}
+function dsFastFocus(kind,k,field){const e=$('#'+dsFastId(kind,field,k));if(!e)return;try{e.focus({preventScroll:true});if(e.select&&e.type==='number')e.select()}catch(x){try{e.focus()}catch(y){}}}
 function dsFastRowHtml(kind,i,k){const chal=kind==='chal',l=dsLine(i),f=field=>{let raw=field[0]==='unit'?(i.unit||'PCS'):i[field[0]];if((field[0]==='discPct'||field[0]==='gst')&&!raw)raw='';return`<label><span>${field[1]}</span><input id="${dsFastId(kind,field[0],k)}" ${field[2]||''} value="${esc(raw!==undefined&&raw!==null?raw:'')}" placeholder="${field[1]}" oninput="dsItemSet('${kind}',${k},'${field[0]}',this.value)" onkeydown="dsFastKey('${kind}',event,${k},'${field[0]}')"></label>`};
  const fields=chal
   ?f(['hsn','HSN','inputmode="numeric"'])+f(['qty','Qty','type="number" inputmode="decimal"'])+f(['unit','Unit'])+f(['rate','Rate','type="number" inputmode="decimal"'])
   :f(['hsn','HSN','inputmode="numeric"'])+f(['qty','Qty','type="number" inputmode="decimal"'])+f(['rate','Rate','type="number" inputmode="decimal"'])+f(['discPct','Disc %','type="number" inputmode="decimal"'])+f(['gst','GST %','type="number" inputmode="decimal"']);
  return`<div class="ds-fast-row${chal?' chal':''}">
   <div class="ds-fast-main">
-   <input id="${dsFastId(kind,'name',k)}" class="ds-fast-name" list="dsProdList" value="${esc(i.name)}" placeholder="Item name or search product" oninput="dsFastProdPick('${kind}',${k},this.value)" onkeydown="dsFastKey('${kind}',event,${k},'name')">
+   <input id="${dsFastId(kind,'name',k)}" class="ds-fast-name" value="${esc(i.name)}" placeholder="Item name or search product" oninput="dsFastProdPick('${kind}',${k},this.value)" onkeydown="dsFastKey('${kind}',event,${k},'name')">
    <b class="ds-fast-amt" id="dsAmt-${k}">${inr(chal?dsNum((+i.qty||0)*(+i.rate||0)):l.amount)}</b>
    <div class="ds-fast-btns"><button title="Duplicate item" aria-label="Duplicate item" onclick="dsFastDup('${kind}',${k})">${I('copy',14)}</button><button class="del" title="Remove item" aria-label="Remove item" onclick="dsFastDel('${kind}',${k})">${I('x',14)}</button></div>
   </div>
@@ -480,7 +516,7 @@ function dsFastRowHtml(kind,i,k){const chal=kind==='chal',l=dsLine(i),f=field=>{
  </div>`}
 function dsFastRowsHtml(kind){const d=dsState(kind);return ((d&&d.items)||[]).map((i,k)=>dsFastRowHtml(kind,i,k)).join('')}
 function dsFastPaint(kind){const w=$('#dsFastRows-'+kind);if(w)w.innerHTML=dsFastRowsHtml(kind);dsUpdateAmounts(kind);dsPreviewSoon()}
-function dsFastAdd(kind){const d=dsState(kind);if(!d)return;d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());const k=d.items.length-1,w=$('#dsFastRows-'+kind);if(w)w.insertAdjacentHTML('beforeend',dsFastRowHtml(kind,d.items[k],k));dsUpdateAmounts(kind);dsPreviewSoon();dsFastFocus(kind,k,'name')}
+function dsFastAdd(kind){const d=dsState(kind);if(!d)return;d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());const k=d.items.length-1,w=$('#dsFastRows-'+kind);if(w)w.insertAdjacentHTML('beforeend',dsFastRowHtml(kind,d.items[k],k));dsUpdateAmounts(kind);dsPreviewSoon();dsFocusRow(kind,k,'qty')}
 function dsFastDel(kind,i){const d=dsState(kind);if(!d)return;d.items.splice(i,1);if(!d.items.length)d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());dsFastPaint(kind)}
 function dsFastDup(kind,i){const d=dsState(kind);if(!d||!d.items||!d.items[i])return;const copy=JSON.parse(JSON.stringify(d.items[i]));d.items.splice(i+1,0,kind==='chal'?{name:copy.name||'',hsn:copy.hsn||'',qty:+copy.qty||1,unit:copy.unit||'PCS',rate:+copy.rate||0}:dsInvItem(copy));dsFastPaint(kind);dsFastFocus(kind,i+1,'name')}
 function dsFastKey(kind,e,k,field){if(!e||e.key!=='Enter')return;e.preventDefault();const order=kind==='chal'?['name','hsn','qty','unit','rate']:['name','hsn','qty','rate','discPct','gst'],at=order.indexOf(field);if(at<0)return;if(at<order.length-1){dsFastFocus(kind,k,order[at+1]);return}const d=dsState(kind);if(k===(((d&&d.items)||[]).length-1))dsFastAdd(kind);else dsFastFocus(kind,k+1,'name')}
@@ -488,14 +524,14 @@ function dsFastProdPick(kind,k,val){const d=dsState(kind),it=d&&d.items&&d.items
  if(name){const p=(DB.d.prods||[]).find(x=>String(x.name||'').toLowerCase()===name);
   if(p){if(p.hsn)it.hsn=p.hsn;if(p.price!==undefined)it.rate=+p.price||0;const g=+p.gst||0;if(kind==='quo'){it.gst=g;it.cgst=g/2;it.sgst=g/2;it.igst=0}
    const set=(f,v)=>{const e=$('#'+dsFastId(kind,f,k));if(e)e.value=v};set('hsn',it.hsn);set('rate',it.rate);if(kind==='quo')set('gst',it.gst)}}
- dsUpdateAmounts(kind);dsPreviewSoon()}
-function dsFastItemEditor(kind,title){const prods=(DB.d.prods||[]).map(p=>`<option value="${esc(p.name)}">${esc((p.price!==undefined?'₹'+(+p.price||0):'')+(p.gst?' • GST '+p.gst+'%':''))}</option>`).join('');
- return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>${title}</b><button class="btn o sm" onclick="dsFastAdd('${kind}')">${I('plus',14)} Add item</button></div><div id="dsFastRows-${kind}">${dsFastRowsHtml(kind)}</div><datalist id="dsProdList">${prods}</datalist></div>`}
+ dsUpdateAmounts(kind);dsPreviewSoon();dsSuggestShow(kind,k)}
+function dsFastItemEditor(kind,title){
+ return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>${title}</b><span class="ds-items-tools"><button type="button" class="ds-scan-mini" title="Scan barcode" aria-label="Scan barcode" onclick="dsScanAdd('${kind}')">${I('scan',16)}</button><button class="btn o sm" onclick="dsFastAdd('${kind}')">${I('plus',14)} Add item</button></span></div><div id="dsFastRows-${kind}">${dsFastRowsHtml(kind)}</div></div>`}
 function dsInvProdPick(k,val){const d=DS.inv,it=d&&d.items&&d.items[k];if(!it)return;it.name=val;const name=String(val||'').trim().toLowerCase();
  if(name){const p=(DB.d.prods||[]).find(x=>String(x.name||'').toLowerCase()===name);
   if(p){if(p.hsn)it.hsn=p.hsn;if(p.price!==undefined)it.rate=+p.price||0;const g=+p.gst||0;it.gst=g;it.cgst=g/2;it.sgst=g/2;it.igst=0;
    const set=(id,v)=>{const e=$('#'+id+'-'+k);if(e)e.value=v};set('dsItHsn',it.hsn);set('dsItRate',it.rate);set('dsItGst',it.gst)}}
- dsUpdateAmounts('inv');dsPreviewSoon()}
+ dsUpdateAmounts('inv');dsPreviewSoon();dsSuggestShow('inv',k)}
 function dsInvPartyPick(val){const d=DS.inv;if(!d)return;d.party=val;const name=String(val||'').trim().toLowerCase();
  if(!name){dsPreviewSoon();return}
  const c=(DB.d.custs||[]).find(x=>String(x.name||'').toLowerCase()===name);if(!c){dsPreviewSoon();return}
@@ -508,8 +544,8 @@ function dsInvPartyPick(val){const d=DS.inv;if(!d)return;d.party=val;const name=
  const code=Doc._stateCode(state)||Doc._gstState(gstin);if(code){d.pos=code;d.state=IN_STATE_NAMES[code]||d.state||''}
  const set=(id,v)=>{const e=$('#'+id);if(e)e.value=v};set('dsPartyPhone',d.phone||'');set('dsPartyGstin',d.gstin||'');set('dsPartyAddr',d.addr||'');
  const sel=$('#dsPartyState');if(sel&&code)sel.value=code;dsUpdateAmounts('inv');dsPreviewSoon()}
-function dsInvItemEditor(d){const prods=(DB.d.prods||[]).map(p=>`<option value="${esc(p.name)}">${esc((p.price!==undefined?'₹'+(+p.price||0):'')+(p.gst?' • GST '+p.gst+'%':''))}</option>`).join('');
- return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>Items &amp; GST</b><button class="btn o sm" onclick="dsInvAddRow()">${I('plus',14)} Add item</button></div><div id="dsInvRows">${(d.items||[]).map((i,k)=>dsInvRowHtml(i,k)).join('')}</div><datalist id="dsProdList">${prods}</datalist></div>`}
+function dsInvItemEditor(d){
+ return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>Items &amp; GST</b><span class="ds-items-tools"><button type="button" class="ds-scan-mini" title="Scan barcode" aria-label="Scan barcode" onclick="dsScanAdd('inv')">${I('scan',16)}</button><button class="btn o sm" onclick="dsInvAddRow()">${I('plus',14)} Add item</button></span></div><div id="dsInvRows">${(d.items||[]).map((i,k)=>dsInvRowHtml(i,k)).join('')}</div></div>`}
 
 function dsBankSheet(){const s=DB.d.set||{},f=(id,l,v)=>`<div class="full"><label class="lb">${l}</label><input id="${id}" value="${esc(v||'')}"></div>`;
  openSheet(`<h3>Bank details</h3><p class="muted" style="font-size:12.5px;margin:0 0 10px">Saved in Settings and printed on every A4 invoice.</p>
@@ -724,7 +760,7 @@ V.challan=()=>{dsEnsure();const chals=DocStore.load().challans||[],n=chals.lengt
   <div class="fg">${dsField('Consignee Name',DS.chl.consignee,"dsSet('chal','consignee',this.value)")}${dsField('Mobile',DS.chl.phone,"dsSet('chal','phone',this.value)",'tel')}${dsField('GSTIN',DS.chl.gstin,"dsSet('chal','gstin',this.value)")}${dsField('Place of Supply',DS.chl.pos,"dsSet('chal','pos',this.value)")}${dsField('Challan No.',DS.chl.no,"dsSet('chal','no',this.value)")}${dsField('Challan Date',DS.chl.date,"dsSet('chal','date',this.value)",'date')}<div><label class="lb">Status</label><select onchange="dsSet('chal','status',this.value)">${[['draft','Draft'],['dispatched','Dispatched'],['delivered','Delivered']].map(s=>`<option value="${s[0]}" ${String(DS.chl.status||'draft').toLowerCase()===s[0]?'selected':''}>${s[1]}</option>`).join('')}</select></div>${dsField('Transporter Name',DS.chl.transport,"dsSet('chal','transport',this.value)",'text','list="dsChalTransport" placeholder="Transporter name"')}${dsField('Vehicle No.',DS.chl.vehicle,"dsSet('chal','vehicle',this.value)",'text','list="dsChalVehicle" placeholder="Vehicle no."')}${dsField('E-Way Bill No.',DS.chl.eway,"dsSet('chal','eway',this.value)")}${dsField('Distance (km)',DS.chl.distance,"dsSet('chal','distance',this.value)",'number','list="dsChalDistance" placeholder="Distance"')}<div class="full"><label class="lb">Consignee Address</label><input value="${esc(DS.chl.addr)}" oninput="dsSet('chal','addr',this.value)" placeholder="Delivery address"></div><div class="full"><label class="lb">Notes</label><input value="${esc(DS.chl.notes)}" oninput="dsSet('chal','notes',this.value)" placeholder="Optional declaration"></div><datalist id="dsChalTransport">${chalSug('transport')}</datalist><datalist id="dsChalVehicle">${chalSug('vehicle')}</datalist><datalist id="dsChalDistance">${chalSug('distance')}</datalist></div>
   ${dsItemEditor('chal')}
   <div class="ds-actions"><div class="ds-actions-grid"><button class="btn o" onclick="dsPrint('chal')">${I('printer',17)} Print</button><button class="btn o" onclick="dsPrint('chal')">${I('down',17)} Download PDF</button></div></div>
-  <div class="ds-fast-bar doc-sticky-bar doc-sticky-bar--inline" id="dsFastBar"><div class="ds-fast-totals ds-fast-totals-2 doc-sticky-totals doc-sticky-totals-2" id="dsTotals">${dsTotalsBox('chal')}</div><button class="btn b ds-fast-save" onclick="dsSave('chal')">${I('check',16)} Save</button></div>
+  <div class="ds-fast-bar doc-sticky-bar doc-sticky-bar--inline doc-sticky-bar--compact" id="dsFastBar"><div class="ds-fast-totals ds-fast-totals-2 doc-sticky-totals doc-sticky-totals-2" id="dsTotals">${dsTotalsBox('chal')}</div><button class="btn b ds-fast-save" onclick="dsSave('chal')">${I('check',16)} Save</button></div>
  </div><div class="ds-preview panel card"><div class="ds-preview-head"><b>A4 Preview</b><span class="pill">${n} saved</span></div><div class="a4-live ds-a4-wrap"><iframe id="dsPreview" class="ds-a4-frame" title="Delivery challan preview"></iframe></div></div></div>
  ${dsChallanRegister()}`};
 
