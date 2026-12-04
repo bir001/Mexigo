@@ -520,6 +520,20 @@ body.calcmode{padding-bottom:0}
 .a4-sign{padding:2.5mm 3mm;min-height:24mm;display:flex;flex-direction:column;justify-content:space-between}
 .a4-stamp{font-size:2.6mm;text-align:center;border-top:1px solid #000;padding-top:1.5mm;margin-top:2mm}
 .a4-foot{border-top:1px solid #000;margin-top:4mm;padding-top:2mm;font-size:2.4mm;color:#000;text-align:center}
+/* STEP 13B2: account statement table + summary */
+.a4-table.a4-statement-table th:nth-child(1),.a4-table.a4-statement-table td:nth-child(1){width:13%}
+.a4-table.a4-statement-table th:nth-child(2),.a4-table.a4-statement-table td:nth-child(2){width:13%}
+.a4-table.a4-statement-table th:nth-child(3),.a4-table.a4-statement-table td:nth-child(3){width:32%}
+.a4-table.a4-statement-table th:nth-child(4),.a4-table.a4-statement-table td:nth-child(4){width:13%}
+.a4-table.a4-statement-table th:nth-child(5),.a4-table.a4-statement-table td:nth-child(5){width:13%}
+.a4-table.a4-statement-table th:nth-child(6),.a4-table.a4-statement-table td:nth-child(6){width:16%}
+.a4-statement-table tr.opening td,.a4-statement-table tr.closing td{font-weight:700;background:#f2f2f2}
+.a4-statement-sum{display:grid;grid-template-columns:repeat(3,1fr);border:1px solid #000;margin-bottom:3mm}
+.a4-statement-sum>div{padding:2.5mm 3mm;border-right:1px solid #000}
+.a4-statement-sum>div:last-child{border-right:0}
+.a4-statement-sum span{display:block;font-size:2.4mm;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#000;margin-bottom:1mm}
+.a4-statement-sum b{font-size:3.4mm}
+.a4-statement-note{font-size:2.5mm;color:#000;margin:0 0 3mm}
 @media print{
  #printarea{background:#fff!important;color:#000!important}
  .rc.a4doc{width:auto;min-height:auto;padding:12mm;box-shadow:none;background:#fff!important;color:#000!important}

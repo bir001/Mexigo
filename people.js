@@ -60,6 +60,8 @@ function partyWAUrl(kind,id,bal){const p=DB.d[kind].find(x=>x.id===id);if(!p||!p
 
 /* True when the saved mobile can become a valid wa.me number. */
 function partyHasPhone(p){if(!p||!p.phone)return false;let ph=String(p.phone).replace(/\D/g,'');if(ph.length===10)ph='91'+ph;else if(ph.length===11&&ph[0]==='0')ph='91'+ph.slice(1);return ph.length>=10}
+/* Normalized wa.me number (country code included) or '' when unusable. */
+function partyWaPhone(p){if(!p||!p.phone)return '';let ph=String(p.phone).replace(/\D/g,'');if(ph.length===10)ph='91'+ph;else if(ph.length===11&&ph[0]==='0')ph='91'+ph.slice(1);return ph.length>=10?ph:''}
 
 function partyRows(kind,lk){const st=ppState(kind),q=st.q.trim().toLowerCase();
  let rows=(DB.d[kind]||[]).filter(p=>!q||String(p.name||'').toLowerCase().includes(q)||String(p.phone||'').includes(q)).map(p=>({p,b:Ledger.balance(lk,p.id)}));
@@ -111,7 +113,7 @@ V.party=()=>{const kind=PARTYV.kind||'custs',id=PARTYV.id,p=(DB.d[kind]||[]).fin
  return `<div class="pagehead"><div><h1>Party Ledger</h1><p>${esc(p.name)} • ${kind==='custs'?'Customer':'Supplier'}</p></div><button class="btn o sm" onclick="go('${back}')">${I('back',15)} Back</button></div>
  <div class="card pd-head"><div class="pd-top"><div class="av">${esc((p.name||'?')[0])}</div><div class="pd-id"><b>${esc(p.name)}</b><small>${esc(p.phone||'No mobile number')}</small>${gst}${addr}</div><span class="pill ${bi.c}">${partyBalText(kind,bal)}</span></div>
   <div class="pd-nums"><div class="pd-num"><small>Account opening</small><b>${inr(Math.abs(open))} ${partyBalTag(kind,open)}</b></div><div class="pd-num"><small>Current balance</small><b>${inr(Math.abs(bal))}</b></div></div>
-  <div class="acts" style="margin-top:10px"><button class="btn o w" onclick="perForm('${kind}','${id}')">Edit party</button></div></div>
+  <div class="acts" style="margin-top:10px"><button class="btn o" onclick="perForm('${kind}','${id}')">Edit party</button><button class="btn b" onclick="partyStatementMenu(this,'${kind}','${id}')">${I('file',16)} Statement</button></div></div>
  <div class="pp-chips">${chips}</div>${custom}
  <div class="pd-period"><div><small>Opening</small><b>${inr(Math.abs(period.start))} ${partyBalTag(kind,period.start)}</b></div><div><small>Closing</small><b>${inr(Math.abs(period.closing))} ${partyBalTag(kind,period.closing)}</b></div></div>
  <div class="lgh"><b>Ledger</b><small>${period.rows.length} entr${period.rows.length===1?'y':'ies'} • newest first</small></div>
