@@ -10,6 +10,7 @@ function ppSortMenu(btn,kind){const st=ppState(kind);mxMenu(btn,[{value:'balance
 function ppBal(kind){const st=ppState(kind);st.bal=!st.bal;render()}
 function partyBalText(kind,bal){if(Math.abs(bal||0)<0.005)return 'Settled';if(kind==='custs')return bal>0?'To receive':'Advance';return bal>0?'To pay':'Advance paid'}
 const PARTYV={kind:'custs',id:'',filter:'all',from:'',to:''};
+let PARTY_PAY_BUSY=false;
 
 const partyKind=k=>k==='custs'?'cust':'sup';
 const partyToday=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
@@ -107,13 +108,16 @@ V.party=()=>{const kind=PARTYV.kind||'custs',id=PARTYV.id,p=(DB.d[kind]||[]).fin
  const back=kind==='custs'?'customers':'suppliers',st=PARTYV,filt=st.filter||'all';
  const chips=[['all','All'],['month','This month'],['last','Last month'],['custom','Custom']].map(x=>`<button class="pp-chip ${filt===x[0]?'on':''}" onclick="partyFilterSet('${x[0]}')">${x[1]}</button>`).join('');
  const custom=filt==='custom'?`<div class="pd-dates"><div><label class="lb">From</label><input id="pdFrom" type="date" value="${esc(st.from)}" onchange="partyFilterCustom()"></div><div><label class="lb">To</label><input id="pdTo" type="date" value="${esc(st.to)}" onchange="partyFilterCustom()"></div></div>`:'';
- const rows=period.rows.map(e=>{const meta=partyTypeMeta(kind,e),dr=+e.dr||0,cr=+e.cr||0,tag=partyBalTag(kind,e.bal),canOpen=e.kind==='bill'||e.kind==='buy',act=canOpen?(e.kind==='bill'?`billView('${e.ref}')`:`blPurchaseView('${e.ref}')`):'';
-  return `<div class="pd-row${canOpen?' tap':''}"${canOpen?` onclick="${act}"`:''}><div class="pd-l"><div class="pd-l1"><span class="pill ${meta.c}">${meta.t}</span><b>${esc(e.label)}</b></div><small>${partyDate(e.t)}${e.note?' • '+esc(e.note):''}</small></div><div class="pd-r">${dr?`<b class="pd-dr">${inr(dr)} Dr</b>`:cr?`<b class="pd-cr">${inr(cr)} Cr</b>`:'<b>—</b>'}<small>Bal ${inr(Math.abs(e.bal))}${tag?' '+tag:''}</small></div></div>`}).join('');
+ const rows=period.rows.map(e=>{const meta=partyTypeMeta(kind,e),dr=+e.dr||0,cr=+e.cr||0,tag=partyBalTag(kind,e.bal),canOpen=e.kind==='bill'||e.kind==='buy',canDel=e.kind==='manual'&&(e.raw==='jama'||e.raw==='pay'),act=canOpen?(e.kind==='bill'?`billView('${e.ref}')`:`blPurchaseView('${e.ref}')`):'';
+  const del=canDel?` oncontextmenu="event.preventDefault();partyPayMenu(this,'${kind}','${id}','${e.id}')"`:'';
+  const more=canDel?`<button type="button" class="pd-more" aria-label="Payment options" onclick="event.stopPropagation();partyPayMenu(this,'${kind}','${id}','${e.id}')">${I('menu',16)}</button>`:'';
+  return `<div class="pd-row${canOpen?' tap':''}"${canOpen?` onclick="${act}"`:''}${del}><div class="pd-l"><div class="pd-l1"><span class="pill ${meta.c}">${meta.t}</span><b>${esc(e.label)}</b></div><small>${partyDate(e.t)}${e.note?' • '+esc(e.note):''}</small></div><div class="pd-r">${dr?`<b class="pd-dr">${inr(dr)} Dr</b>`:cr?`<b class="pd-cr">${inr(cr)} Cr</b>`:'<b>—</b>'}<small>Bal ${inr(Math.abs(e.bal))}${tag?' '+tag:''}</small></div>${more}</div>`}).join('');
  const gst=p.gstin?`<small>GSTIN ${esc(p.gstin)}</small>`:'',addr=p.addr?`<small>${esc(p.addr)}</small>`:'';
  return `<div class="pagehead"><div><h1>Party Ledger</h1><p>${esc(p.name)} • ${kind==='custs'?'Customer':'Supplier'}</p></div><button class="btn o sm" onclick="go('${back}')">${I('back',15)} Back</button></div>
  <div class="card pd-head"><div class="pd-top"><div class="av">${esc((p.name||'?')[0])}</div><div class="pd-id"><b>${esc(p.name)}</b><small>${esc(p.phone||'No mobile number')}</small>${gst}${addr}</div><span class="pill ${bi.c}">${partyBalText(kind,bal)}</span></div>
   <div class="pd-nums"><div class="pd-num"><small>Account opening</small><b>${inr(Math.abs(open))} ${partyBalTag(kind,open)}</b></div><div class="pd-num"><small>Current balance</small><b>${inr(Math.abs(bal))}</b></div></div>
-  <div class="acts" style="margin-top:10px"><button class="btn o" onclick="perForm('${kind}','${id}')">Edit party</button><button class="btn b" onclick="partyStatementMenu(this,'${kind}','${id}')">${I('file',16)} Statement</button></div></div>
+  <div class="acts" style="margin-top:10px"><button class="btn b" onclick="perPay('${kind}','${id}')">${I('rupee',16)} ${kind==='custs'?'Receive payment':'Make payment'}</button></div>
+  <div class="acts" style="margin-top:8px"><button class="btn o" onclick="perForm('${kind}','${id}')">Edit party</button><button class="btn o" onclick="partyStatementMenu(this,'${kind}','${id}')">${I('file',16)} Statement</button></div></div>
  <div class="pp-chips">${chips}</div>${custom}
  <div class="pd-period"><div><small>Opening</small><b>${inr(Math.abs(period.start))} ${partyBalTag(kind,period.start)}</b></div><div><small>Closing</small><b>${inr(Math.abs(period.closing))} ${partyBalTag(kind,period.closing)}</b></div></div>
  <div class="lgh"><b>Ledger</b><small>${period.rows.length} entr${period.rows.length===1?'y':'ies'} • newest first</small></div>
@@ -134,22 +138,38 @@ function khataPdf(kind,id){const p=(DB.d[kind]||[]).find(x=>x.id===id);if(!p)ret
  Print.raw(html,'A4',0);toast('Choose Save as PDF in the print dialog')}
 
 function partyEntry(kind,id,type,def){const p=DB.d[kind].find(x=>x.id===id);if(!p)return;
+ PARTY_PAY_BUSY=false;
  const lk=partyKind(kind),bal=Ledger.balance(lk,id),bi=partyBalInfo(kind,bal);
- const title=type==='jama'?'You Got · Payment received':type==='pay'?'You Gave · Payment paid':kind==='custs'?'You Gave · Credit sale':'You Got · Credit purchase';
- const hint=type==='udhaar'?(kind==='custs'?'Money the customer will pay later (increases receivable)':'Credit purchase (increases payable)'):'Money received / paid now (reduces the balance)';
+ const title=type==='jama'?'Receive payment':type==='pay'?'Make payment':kind==='custs'?'Credit sale':'Credit purchase';
+ const hint=type==='jama'?'Money received from the customer.':type==='pay'?'Money paid to the supplier.':type==='udhaar'?(kind==='custs'?'Money the customer will pay later (increases receivable)':'Credit purchase (increases payable)'):'Money received / paid now (reduces the balance)';
+ const modes=['Cash','UPI','Card','Bank'];
  openSheet(`<h3>${title}</h3><p class="muted" style="margin:4px 0 12px">${esc(p.name)} • ${bi.t} ${inr(bi.a)}</p>
- <label class="lb">Amount</label><input id="peAmt" type="number" inputmode="decimal" min="0" value="${def>0?def:''}" placeholder="0">
+ <label class="lb">Amount</label><input id="peAmt" type="number" inputmode="decimal" min="0" step="0.01" value="${def>0?def:''}" placeholder="0" oninput="partyPayInput()">
+ <p id="peErr" class="pe-err" role="alert"></p>
  <label class="lb">Date</label><input id="peDate" type="date" value="${partyToday()}">
- <label class="lb">Note (optional)</label><input id="peNote" placeholder="e.g. cash / UPI reference">
+ <label class="lb">Mode</label><input id="peMode" type="hidden" value="Cash"><div class="pay-row" role="group" aria-label="Payment mode">${modes.map(m=>`<button type="button" class="${m==='Cash'?'on':''}" aria-pressed="${m==='Cash'}" onclick="partyPayMode(this,'${m}')">${m}</button>`).join('')}</div>
+ <label class="lb">Note (optional)</label><input id="peNote" placeholder="e.g. reference or remark">
  <p class="muted" style="font-size:12px;margin:0 0 8px">${hint}</p>
- <div class="acts"><button class="btn o" onclick="partyOpen('${kind}','${id}')">Back</button><button class="btn b" onclick="partyEntrySave('${kind}','${id}','${type}')">Save entry</button></div>`)}
+ <div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button id="peSave" class="btn b" onclick="partyEntrySave('${kind}','${id}','${type}')">Save</button></div>`)}
 
-function partyEntrySave(kind,id,type){const a=Math.abs(+$('#peAmt').value||0);if(!(a>0))return toast('Enter an amount');
- const d=$('#peDate').value;let t=Date.now();if(d){const x=new Date(d+'T12:00:00');if(!isNaN(x.getTime()))t=x.getTime()}
- Ledger.add(partyKind(kind),id,type,a,$('#peNote').value,t);Ledger.sync(partyKind(kind),id);DB.save();
- closeAll();partyOpen(kind,id);toast('Ledger entry saved')}
+function partyPayInput(){const e=$('#peErr');if(e)e.classList.remove('on')}
+function partyPayMode(btn,m){if(!btn||!btn.parentNode)return;btn.parentNode.querySelectorAll('button').forEach(b=>{const on=b===btn;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on?'true':'false')});const i=$('#peMode');if(i)i.value=m}
 
-function partyEntryDel(kind,id,eid){Dlg.confirm('Delete this ledger entry?',()=>{Ledger.del(partyKind(kind),id,eid);Ledger.sync(partyKind(kind),id);DB.save();partyOpen(kind,id)},{yes:'Delete',danger:1})}
+function partyEntrySave(kind,id,type){if(PARTY_PAY_BUSY)return;
+ const amt=$('#peAmt'),a=Math.abs(+((amt&&amt.value)||0));
+ if(!(a>0)){const e=$('#peErr');if(e){e.textContent='Enter an amount greater than 0';e.classList.add('on')}if(amt)amt.focus();return}
+ PARTY_PAY_BUSY=true;const saveBtn=$('#peSave');if(saveBtn)saveBtn.disabled=true;
+ const d=$('#peDate')?$('#peDate').value:'';let t=Date.now();if(d){const x=new Date(d+'T12:00:00');if(!isNaN(x.getTime()))t=x.getTime()}
+ const modeEl=$('#peMode'),mode=modeEl?String(modeEl.value||'').trim():'';
+ const rawNote=($('#peNote')?$('#peNote').value:'').trim(),note=mode?(rawNote?mode+' · '+rawNote:mode):rawNote;
+ Ledger.add(partyKind(kind),id,type,a,note,t);Ledger.sync(partyKind(kind),id);DB.save();
+ closeAll();partyOpen(kind,id);toast('Payment saved')}
+
+function partyEntryDel(kind,id,eid){const it=Ledger.raw(partyKind(kind),id).find(x=>x.id===eid);
+ if(!it||(it.type!=='jama'&&it.type!=='pay'))return toast('Only payment entries can be deleted');
+ Dlg.confirm('Delete this payment? The party balance will be updated.',()=>{Ledger.del(partyKind(kind),id,eid);Ledger.sync(partyKind(kind),id);DB.save();partyOpen(kind,id);toast('Payment deleted')},{yes:'Delete',danger:1})}
+
+function partyPayMenu(btn,kind,id,eid){mxMenu(btn,[{value:'del',label:'Delete payment'}],'',v=>{if(v==='del')partyEntryDel(kind,id,eid)},'Payment')}
 
 function perForm(kind,id){const c=DB.d[kind].find(x=>x.id===id)||{name:'',phone:''},lk=partyKind(kind);
  const open=id?Ledger.open(lk,id):0,dir=kind==='custs'?'To receive':'To pay';

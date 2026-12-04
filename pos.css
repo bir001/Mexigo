@@ -233,6 +233,10 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .pd-list{display:flex;flex-direction:column;gap:8px}
 .pd-row{display:flex;align-items:center;gap:10px;background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:10px 12px;box-shadow:var(--sh)}
 .pd-row.tap{cursor:pointer}
+.pd-more{flex:none;width:34px;height:34px;border-radius:10px;border:1px solid var(--ln);background:var(--sf);color:var(--mut);display:grid;place-items:center;padding:0}
+.pd-more:active{transform:scale(.95)}
+.pe-err{display:none;color:var(--bad);font-size:12px;font-weight:600;margin:-2px 0 8px}
+.pe-err.on{display:block}
 .pd-l{flex:1;min-width:0}
 .pd-l1{display:flex;align-items:center;gap:6px;min-width:0}
 .pd-l1 b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
