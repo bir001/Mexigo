@@ -1117,3 +1117,17 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
  .ds-form .ds-cn-grid input{font-size:12.5px}
  .ds-cn-amt{font-size:12.5px}
 }
+
+/* Step 14G-fix: stacked totals card + register header */
+.doc-sticky-bar--stack{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px;padding:10px 12px}
+.doc-sticky-bar--stack .doc-sticky-totals{flex:none;width:100%}
+.doc-sticky-bar--stack .ds-fast-save{width:100%;min-width:0;height:46px;min-height:46px;padding:0 12px;border-radius:999px;align-self:stretch;margin-left:0;font-size:14px}
+@media(max-width:430px){.doc-sticky-bar--stack .ds-fast-save{height:44px;min-height:44px;font-size:13.5px}}
+.ds-reg-head--stack{flex-direction:column;align-items:stretch;gap:8px}
+.ds-reg-head--stack .ds-reg-title{min-width:0}
+.ds-reg-head--stack .sf{max-width:none;width:100%;flex:none;min-width:0}
+.ds-reg-head--stack .sf input{width:100%;margin:0}
+.ds-reg-chips{display:flex;gap:8px;overflow-x:auto;margin:0;padding:0 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.ds-reg-chips::-webkit-scrollbar{display:none}
+.ds-reg-chips button{flex:none;padding:8px 12px;border-radius:999px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);font-weight:600;font-size:12.5px;white-space:nowrap}
+.ds-reg-chips button.on{background:var(--grad);color:#fff;border-color:transparent}
