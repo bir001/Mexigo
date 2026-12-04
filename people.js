@@ -9,7 +9,7 @@ function ppSort(kind,v){ppState(kind).sort=v;render()}
 function ppSortMenu(btn,kind){const st=ppState(kind);mxMenu(btn,[{value:'balance',label:'Balance'},{value:'name',label:'Name'}],st.sort,v=>ppSort(kind,v),'Sort by')}
 function ppBal(kind){const st=ppState(kind);st.bal=!st.bal;render()}
 function partyBalText(kind,bal){if(Math.abs(bal||0)<0.005)return 'Settled';if(kind==='custs')return bal>0?'To receive':'Advance';return bal>0?'To pay':'Advance paid'}
-const PARTYV={kind:'custs',id:''};
+const PARTYV={kind:'custs',id:'',filter:'all',from:'',to:''};
 
 const partyKind=k=>k==='custs'?'cust':'sup';
 const partyToday=()=>{const d=new Date();d.setMinutes(d.getMinutes()-d.getTimezoneOffset());return d.toISOString().slice(0,10)};
@@ -21,6 +21,28 @@ function partyBalInfo(kind,bal){const a=Math.abs(bal||0);
 /* Tally-style Dr / Cr tag for a running balance. */
 function partyBalTag(kind,bal){if(Math.abs(bal||0)<0.005)return '';return kind==='custs'?(bal>0?'Dr':'Cr'):(bal>0?'Cr':'Dr')}
 function partyLegs(kind,e){return{gave:kind==='custs'?(+e.dr||0):(+e.cr||0),got:kind==='custs'?(+e.cr||0):(+e.dr||0)}}
+function partyDate(t){return t?fmtD(t).split(',')[0]:'Opening'}
+function partyTypeMeta(kind,e){
+ if(e.kind==='open')return{t:'Opening',c:''};
+ if(e.kind==='bill')return{t:'Sale',c:'bad'};
+ if(e.kind==='buy')return{t:'Purchase',c:'low'};
+ if(e.kind==='ret'||e.kind==='pret')return{t:'Return',c:'low'};
+ const r=e.raw||'';
+ if(r==='jama'||r==='pay')return{t:'Payment',c:'ok'};
+ if(r==='credit')return{t:'Credit Note',c:'ok'};
+ if(r==='udhaar')return kind==='custs'?{t:'Sale',c:'bad'}:{t:'Purchase',c:'low'};
+ return{t:'Entry',c:''}}
+function partyFilterSet(f){PARTYV.filter=f;if(f!=='custom'){PARTYV.from='';PARTYV.to=''}render()}
+function partyFilterCustom(){const f=$('#pdFrom'),t=$('#pdTo');PARTYV.from=f?f.value:PARTYV.from;PARTYV.to=t?t.value:PARTYV.to;PARTYV.filter='custom';render()}
+function partyPeriod(kind,id){const st=PARTYV,now=new Date();let fromT=0,toT=0;
+ if(st.filter==='month'){fromT=new Date(now.getFullYear(),now.getMonth(),1).getTime();toT=new Date(now.getFullYear(),now.getMonth()+1,0,23,59,59,999).getTime()}
+ else if(st.filter==='last'){fromT=new Date(now.getFullYear(),now.getMonth()-1,1).getTime();toT=new Date(now.getFullYear(),now.getMonth(),0,23,59,59,999).getTime()}
+ else if(st.filter==='custom'){fromT=st.from?new Date(st.from+'T00:00:00').getTime():0;toT=st.to?new Date(st.to+'T23:59:59').getTime():0}
+ const all=Ledger.entries(partyKind(kind),id);
+ const start=fromT?all.filter(e=>(e.t||0)<fromT).reduce((s,e)=>s+(+e.dr||0)-(+e.cr||0),0):Ledger.open(partyKind(kind),id);
+ const rows=all.filter(e=>!e.t?!fromT:(!fromT||e.t>=fromT)&&(!toT||e.t<=toT));
+ const closing=rows.length?rows[0].bal:start;
+ return{all,rows,start:Ledger.round(start),closing:Ledger.round(closing),fromT,toT}}
 
 /* Inline WhatsApp glyph (bubble + handset); inherits the green .wa colour. */
 const PARTY_WA_ICON='<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 01-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 01-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.03 6.988 2.898a9.825 9.825 0 012.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0012.05 0C5.495 0 .16 5.335.157 11.892c0 2.096.547 4.142 1.588 5.945L.057 24l6.305-1.654a11.882 11.882 0 005.683 1.448h.005c6.554 0 11.89-5.335 11.893-11.893a11.821 11.821 0 00-3.48-8.413z"/></svg>';
@@ -47,7 +69,7 @@ function partyRows(kind,lk){const st=ppState(kind),q=st.q.trim().toLowerCase();
  return rows.map(({p,b})=>{const bi=partyBalInfo(kind,b),label=partyBalText(kind,b),wa=partyWAUrl(kind,p.id,b),phoneOk=partyHasPhone(p),waLabel=kind==='custs'?'Remind':'Message',waTitle=kind==='custs'?'Send reminder on WhatsApp':'Message on WhatsApp';
   const act=wa?`<a class="wa wa-btn" href="${wa}" target="_blank" rel="noopener" onclick="event.stopPropagation()" title="${waTitle}" aria-label="${waTitle}">${PARTY_WA_ICON}<span>${waLabel}</span></a>`
    :`<button type="button" class="wa wa-btn off" aria-disabled="true" title="${waTitle}" aria-label="${waTitle}" onclick="event.stopPropagation();toast('${phoneOk?'No pending balance':'Add a mobile number first'}')">${PARTY_WA_ICON}<span>${waLabel}</span></button>`;
-  return `<div class="card li party-li" onclick="partyDetail('${kind}','${p.id}')"><div class="party-main"><div class="av sm">${esc((p.name||'?')[0])}</div>
+  return `<div class="card li party-li" onclick="partyOpen('${kind}','${p.id}')"><div class="party-main"><div class="av sm">${esc((p.name||'?')[0])}</div>
    <div class="fl"><h4>${esc(p.name)}</h4><small class="muted">${esc(p.phone||'No mobile')}</small></div></div>
    <div class="party-actions">${act}<span class="pill bal-pill ${bi.c}">${label}${bi.a?' '+inr(bi.a):''}</span></div></div>`}).join('')||`<div class="emptybox">${st.bal?`No ${kind==='custs'?'customers':'suppliers'} with a balance`:st.q?`No matching ${kind==='custs'?'customers':'suppliers'}`:`No ${kind==='custs'?'customers':'suppliers'} yet — tap + Add`}</div>`}
 
@@ -63,7 +85,7 @@ function parties(kind){const lk=partyKind(kind),L=DB.d[kind]||[],st=ppState(kind
 V.customers=()=>parties('custs');
 V.suppliers=()=>parties('sups');
 
-function partyOpen(kind,id){PARTYV.kind=kind;PARTYV.id=id;go('party')}
+function partyOpen(kind,id){if(PARTYV.kind!==kind||PARTYV.id!==id){PARTYV.filter='all';PARTYV.from='';PARTYV.to=''}PARTYV.kind=kind;PARTYV.id=id;go('party')}
 function partyDetail(kind,id){const p=(DB.d[kind]||[]).find(x=>x.id===id);if(!p)return toast('Party not found');
  Ledger.reconcileAll();const lk=partyKind(kind),bal=Ledger.balance(lk,id),open=Ledger.open(lk,id),label=partyBalText(kind,bal),bi=partyBalInfo(kind,bal);
  openSheet(`<h3>${esc(p.name)}</h3><p class="muted" style="margin:4px 0 12px">${kind==='custs'?'Customer':'Supplier'} • <span class="pill ${bi.c}">${label}</span></p>
@@ -79,20 +101,22 @@ function partyView(kind,id){partyOpen(kind,id)}
 V.party=()=>{const kind=PARTYV.kind||'custs',id=PARTYV.id,p=(DB.d[kind]||[]).find(x=>x.id===id);
  if(!p)return `<div class="pagehead"><div><h1>Ledger</h1><p>Party not found</p></div><button class="btn o sm" onclick="go('${kind==='custs'?'customers':'suppliers'}')">Back</button></div><div class="emptybox">This party may have been deleted.</div>`;
  Ledger.reconcileAll();
- const lk=partyKind(kind),bal=Ledger.balance(lk,id),bi=partyBalInfo(kind,bal),ents=Ledger.entries(lk,id),wa=partyWAUrl(kind,id,bal);
- const back=kind==='custs'?'customers':'suppliers',gaveType=kind==='custs'?'udhaar':'pay',gotType=kind==='custs'?'jama':'udhaar';
- const gaveTxt=kind==='custs'?'You Gave':'You Gave',gotTxt=kind==='custs'?'You Got':'You Got';
+ const lk=partyKind(kind),bal=Ledger.balance(lk,id),bi=partyBalInfo(kind,bal),open=Ledger.open(lk,id),period=partyPeriod(kind,id);
+ const back=kind==='custs'?'customers':'suppliers',st=PARTYV,filt=st.filter||'all';
+ const chips=[['all','All'],['month','This month'],['last','Last month'],['custom','Custom']].map(x=>`<button class="pp-chip ${filt===x[0]?'on':''}" onclick="partyFilterSet('${x[0]}')">${x[1]}</button>`).join('');
+ const custom=filt==='custom'?`<div class="pd-dates"><div><label class="lb">From</label><input id="pdFrom" type="date" value="${esc(st.from)}" onchange="partyFilterCustom()"></div><div><label class="lb">To</label><input id="pdTo" type="date" value="${esc(st.to)}" onchange="partyFilterCustom()"></div></div>`:'';
+ const rows=period.rows.map(e=>{const meta=partyTypeMeta(kind,e),dr=+e.dr||0,cr=+e.cr||0,tag=partyBalTag(kind,e.bal),canOpen=e.kind==='bill'||e.kind==='buy',act=canOpen?(e.kind==='bill'?`billView('${e.ref}')`:`blPurchaseView('${e.ref}')`):'';
+  return `<div class="pd-row${canOpen?' tap':''}"${canOpen?` onclick="${act}"`:''}><div class="pd-l"><div class="pd-l1"><span class="pill ${meta.c}">${meta.t}</span><b>${esc(e.label)}</b></div><small>${partyDate(e.t)}${e.note?' • '+esc(e.note):''}</small></div><div class="pd-r">${dr?`<b class="pd-dr">${inr(dr)} Dr</b>`:cr?`<b class="pd-cr">${inr(cr)} Cr</b>`:'<b>—</b>'}<small>Bal ${inr(Math.abs(e.bal))}${tag?' '+tag:''}</small></div></div>`}).join('');
+ const gst=p.gstin?`<small>GSTIN ${esc(p.gstin)}</small>`:'',addr=p.addr?`<small>${esc(p.addr)}</small>`:'';
  return `<div class="pagehead"><div><h1>Party Ledger</h1><p>${esc(p.name)} • ${kind==='custs'?'Customer':'Supplier'}</p></div><button class="btn o sm" onclick="go('${back}')">${I('back',15)} Back</button></div>
- <div class="card khata-head"><div class="av">${esc((p.name||'?')[0])}</div><div class="khata-id"><b>${esc(p.name)}</b><small>${esc(p.phone||'No mobile number')} • ${kind==='custs'?'Receivable account':'Payable account'}</small></div><span class="pill ${bi.c}">${bi.t}</span></div>
- <div class="pbal ${bal>0.005?(kind==='custs'?'due':'pay'):bal<-0.005?'adv':'ok'}"><small>${bi.t}</small><strong>${inr(bi.a)}</strong><span class="pbal-tag">${partyBalTag(kind,bal)||'Settled'}</span></div>
- <div class="acts khata-acts"><button class="btn b" onclick="partyEntry('${kind}','${id}','${gaveType}',0)">${I(kind==='custs'?'file':'rupee',17)} ${gaveTxt}</button><button class="btn o" onclick="partyEntry('${kind}','${id}','${gotType}',${Math.abs(bal)>0.004?Math.abs(bal):0})">${I(kind==='custs'?'rupee':'truck',17)} ${gotTxt}</button></div>
- <div class="acts khata-tools">${wa?`<a class="btn o w" href="${wa}" target="_blank" rel="noopener">${I('chat',17)} WhatsApp reminder</a>`:''}<button class="btn o" onclick="khataPdf('${kind}','${id}')">${I('down',17)} Download / Print PDF</button></div>
- <div class="lgh"><b>Ledger statement</b><small>${ents.length} entr${ents.length===1?'y':'ies'} • running balance</small></div>
- <div class="khata-wrap"><table class="khata-table"><thead><tr><th>Date</th><th>Particulars</th><th class="r">You Gave</th><th class="r">You Got</th><th class="r">Balance</th><th></th></tr></thead><tbody>
- ${ents.map(e=>{const l=partyLegs(kind,e),tag=partyBalTag(kind,e.bal);return `<tr><td class="nowrap">${e.t?fmtD(e.t).split(',')[0]:'Opening'}</td><td><b>${esc(e.label)}</b>${e.note?`<small>${esc(e.note)}</small>`:''}</td><td class="r gave">${l.gave?inr(l.gave):'—'}</td><td class="r got">${l.got?inr(l.got):'—'}</td><td class="r"><b>${inr(Math.abs(e.bal))}</b><small>${tag||''}</small></td><td>${e.manual?`<button class="lgdel" onclick="partyEntryDel('${kind}','${id}','${e.id}')" aria-label="Delete entry">${I('x',13)}</button>`:''}</td></tr>`}).join('')||'<tr><td colspan="6"><div class="emptybox">No ledger entries yet.</div></td></tr>'}
- </tbody></table></div>
- <p class="muted" style="font-size:11.5px;margin-top:8px">Credit bills, returns and credit purchases appear here automatically. Cash bills do not affect this ledger. The bottom balance follows the selected party account.</p>
- <div class="acts"><button class="btn o" onclick="perForm('${kind}','${id}')">Edit party</button><button class="btn o danger" onclick="perDel('${kind}','${id}')">Delete</button></div>`}
+ <div class="card pd-head"><div class="pd-top"><div class="av">${esc((p.name||'?')[0])}</div><div class="pd-id"><b>${esc(p.name)}</b><small>${esc(p.phone||'No mobile number')}</small>${gst}${addr}</div><span class="pill ${bi.c}">${partyBalText(kind,bal)}</span></div>
+  <div class="pd-nums"><div class="pd-num"><small>Account opening</small><b>${inr(Math.abs(open))} ${partyBalTag(kind,open)}</b></div><div class="pd-num"><small>Current balance</small><b>${inr(Math.abs(bal))}</b></div></div>
+  <div class="acts" style="margin-top:10px"><button class="btn o w" onclick="perForm('${kind}','${id}')">Edit party</button></div></div>
+ <div class="pp-chips">${chips}</div>${custom}
+ <div class="pd-period"><div><small>Opening</small><b>${inr(Math.abs(period.start))} ${partyBalTag(kind,period.start)}</b></div><div><small>Closing</small><b>${inr(Math.abs(period.closing))} ${partyBalTag(kind,period.closing)}</b></div></div>
+ <div class="lgh"><b>Ledger</b><small>${period.rows.length} entr${period.rows.length===1?'y':'ies'} • newest first</small></div>
+ <div class="pd-list">${rows||'<div class="emptybox">No transactions yet</div>'}</div>
+ <p class="muted" style="font-size:11.5px;margin-top:10px">Credit bills, returns, purchases and payments appear here automatically. Cash bills do not affect this ledger.</p>`}
 
 /* A4 ledger statement (white paper / black ink only). */
 function khataPdf(kind,id){const p=(DB.d[kind]||[]).find(x=>x.id===id);if(!p)return toast('Party not found');
