@@ -379,9 +379,9 @@ function dsItemSet(kind,i,field,val){const d=dsState(kind),it=d&&d.items&&d.item
  else it[field]=(field==='name'||field==='hsn'||field==='unit')?val:(+val||0);
  dsUpdateAmounts(kind);dsPreviewSoon()}
 function dsCreditQty(i,val){const it=DS.cn&&DS.cn.items&&DS.cn.items[i];if(!it)return;it.qty=Math.max(0,Math.min(+it.max||0,+val||0));dsUpdateAmounts('cn');dsPreview()}
-function dsCreditManualSet(i,field,val){const it=DS.cn&&DS.cn.items&&DS.cn.items[i];if(!it)return;if(field==='name'||field==='hsn')it[field]=val;else if(field==='gst'){it.gst=+val||0;it.cgst=it.gst/2;it.sgst=it.gst/2;it.igst=0}else it[field]=+val||0;dsUpdateAmounts('cn');dsPreviewSoon()}
-function dsCreditManualAdd(){if(!DS.cn)return;DS.cn.items=DS.cn.items||[];DS.cn.items.push({name:'',hsn:'',qty:1,rate:0,gst:0,cgst:0,sgst:0,igst:0});render()}
-function dsCreditManualDel(i){if(!DS.cn||!DS.cn.items)return;DS.cn.items.splice(i,1);if(!DS.cn.items.length)DS.cn.items.push({name:'',hsn:'',qty:1,rate:0,gst:0,cgst:0,sgst:0,igst:0});render()}
+function dsCreditManualSet(i,field,val){const it=DS.cn&&DS.cn.items&&DS.cn.items[i];if(!it)return;if(field==='name'||field==='hsn')it[field]=val;else if(field==='gst'){it.gst=+val||0;it.cgst=it.gst/2;it.sgst=it.gst/2;it.igst=0}else it[field]=+val||0;dsUpdateAmounts('cn');dsPreviewSoon();if(field==='name')dsSuggestShow('cn',i)}
+function dsCreditManualAdd(){if(!DS.cn)return;DS.cn.items=DS.cn.items||[];DS.cn.items.push({name:'',hsn:'',qty:1,rate:0,gst:0,cgst:0,sgst:0,igst:0});const k=DS.cn.items.length-1,w=$('#dsCnRows');if(w)w.insertAdjacentHTML('beforeend',dsCreditManualRowHtml(DS.cn.items[k],k));dsUpdateAmounts('cn');dsPreviewSoon();dsFocusRow('cn',k,'qty')}
+function dsCreditManualDel(i){if(!DS.cn||!DS.cn.items)return;DS.cn.items.splice(i,1);if(!DS.cn.items.length&&!DS.cn.billId)DS.cn.items.push({name:'',hsn:'',qty:1,rate:0,gst:0,cgst:0,sgst:0,igst:0});render()}
 function dsCreditParty(id){const d=DS.cn;if(!d)return;const c=(DB.d.custs||[]).find(x=>x.id===id);d.custId=c?c.id:'';if(c){d.party=c.name||d.party;d.phone=c.phone||'';d.gstin=c.gstin||'';d.addr=c.addr||''}render()}
 function dsItemAdd(kind){const d=dsState(kind);if(!d)return;if(kind==='cn')return toast('Credit note items come from the original bill');d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());render()}
 function dsItemDel(kind,i){const d=dsState(kind);if(!d)return;d.items.splice(i,1);if(!d.items.length)d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());render()}
@@ -433,10 +433,31 @@ function dsItemEditor(kind){const d=dsState(kind);
  if(kind==='chal')return dsFastItemEditor('chal','Challan Items');
  const rows=(d.items||[]).map((i,k)=>{const l=dsLine(i);return`<div class="ds-item-row"><input value="${esc(i.name)}" placeholder="Item name" oninput="dsItemSet('${kind}',${k},'name',this.value)"><input value="${esc(i.hsn)}" placeholder="HSN/SAC" oninput="dsItemSet('${kind}',${k},'hsn',this.value)"><input type="number" inputmode="decimal" value="${i.qty}" oninput="dsItemSet('${kind}',${k},'qty',this.value)"><input type="number" inputmode="decimal" value="${i.rate}" oninput="dsItemSet('${kind}',${k},'rate',this.value)"><input type="number" inputmode="decimal" value="${i.disc||''}" placeholder="0" oninput="dsItemSet('${kind}',${k},'disc',this.value)"><input type="number" inputmode="decimal" value="${i.cgst||''}" placeholder="0" oninput="dsItemSet('${kind}',${k},'cgst',this.value)"><input type="number" inputmode="decimal" value="${i.sgst||''}" placeholder="0" oninput="dsItemSet('${kind}',${k},'sgst',this.value)"><input type="number" inputmode="decimal" value="${i.igst||''}" placeholder="0" oninput="dsItemSet('${kind}',${k},'igst',this.value)"><b class="ds-line-amt" id="dsAmt-${k}">${inr(l.amount)}</b><button class="ds-del" onclick="dsItemDel('${kind}',${k})" aria-label="Remove">${I('x',14)}</button></div>`}).join('');
  return`<div class="ds-items"><div class="ds-items-head"><b>Items &amp; Tax</b><button class="btn o sm" onclick="dsItemAdd('${kind}')">${I('plus',14)} Add item</button></div><div class="ds-items-scroll"><div class="ds-item-row ds-item-head"><span>Item</span><span>HSN/SAC</span><span>Qty</span><span>Rate</span><span>Disc ₹</span><span>CGST %</span><span>SGST %</span><span>IGST %</span><span>Amount</span><span></span></div>${rows}</div></div>`}
-function dsCreditItems(d){if(!d.billId){const rows=(d.items||[]).map((i,k)=>{const l=dsCreditLine(i);return`<div class="ds-item-row credit-manual"><input value="${esc(i.name)}" placeholder="Credit description" oninput="dsCreditManualSet(${k},'name',this.value)"><input value="${esc(i.hsn)}" placeholder="HSN/SAC" oninput="dsCreditManualSet(${k},'hsn',this.value)"><input type="number" inputmode="decimal" min="0" value="${i.qty||''}" oninput="dsCreditManualSet(${k},'qty',this.value)"><input type="number" inputmode="decimal" min="0" value="${i.rate||''}" oninput="dsCreditManualSet(${k},'rate',this.value)"><input type="number" inputmode="decimal" min="0" value="${i.gst||''}" placeholder="0" oninput="dsCreditManualSet(${k},'gst',this.value)"><b class="ds-line-amt" id="dsAmt-${k}">${inr(l.amount)}</b><button class="ds-del" onclick="dsCreditManualDel(${k})" aria-label="Remove">${I('x',14)}</button></div>`}).join('');
- return`<div class="ds-items"><div class="ds-items-head"><b>Credit items</b><button class="btn o sm" onclick="dsCreditManualAdd()">${I('plus',14)} Add item</button></div><div class="ds-items-scroll"><div class="ds-item-row credit-manual ds-item-head"><span>Description</span><span>HSN/SAC</span><span>Qty</span><span>Rate</span><span>GST %</span><span>Amount</span><span></span></div>${rows}</div></div>`}
- const rows=(d.items||[]).map((i,k)=>{const l=dsCreditLine(i);return`<div class="ds-item-row credit"><div class="ds-credit-name"><b>${esc(i.name)}</b><small>Max ${i.max} • ${inr(i.rate)}${i.gst?' + GST '+i.gst+'%':''}</small></div><input type="number" inputmode="decimal" min="0" max="${i.max}" value="${i.qty||''}" placeholder="0" oninput="dsCreditQty(${k},this.value)"><b class="ds-line-amt" id="dsAmt-${k}">${inr(l.amount)}</b></div>`}).join('');
- return`<div class="ds-items"><div class="ds-items-head"><b>Credit items from bill</b><small>Enter credit quantity</small></div><div class="ds-items-scroll"><div class="ds-item-row credit ds-item-head"><span>Item</span><span>Credit Qty</span><span>Amount</span></div>${rows}</div></div>`}
+function dsCreditManualRowHtml(i,k){const l=dsCreditLine(i);return`<div class="ds-cn-card">
+ <div class="ds-cn-top">
+  <input id="dsIt-cn-name-${k}" class="ds-cn-name" value="${esc(i.name)}" placeholder="Credit description" oninput="dsCreditManualSet(${k},'name',this.value)">
+  <input id="dsIt-cn-hsn-${k}" class="ds-cn-hsn" value="${esc(i.hsn)}" placeholder="HSN/SAC" inputmode="numeric" oninput="dsCreditManualSet(${k},'hsn',this.value)">
+  <button class="ds-del" onclick="dsCreditManualDel(${k})" aria-label="Remove">${I('x',14)}</button>
+ </div>
+ <div class="ds-cn-grid">
+  <label><span>Qty</span><input id="dsIt-cn-qty-${k}" type="number" inputmode="decimal" min="0" value="${i.qty||''}" placeholder="0" oninput="dsCreditManualSet(${k},'qty',this.value)"></label>
+  <label><span>Rate</span><input id="dsIt-cn-rate-${k}" type="number" inputmode="decimal" min="0" value="${i.rate||''}" placeholder="0" oninput="dsCreditManualSet(${k},'rate',this.value)"></label>
+  <label><span>GST %</span><input id="dsIt-cn-gst-${k}" type="number" inputmode="decimal" min="0" value="${i.gst||''}" placeholder="0" oninput="dsCreditManualSet(${k},'gst',this.value)"></label>
+  <label><span>Amount</span><b class="ds-cn-amt" id="dsAmt-${k}">${inr(l.amount)}</b></label>
+ </div>
+</div>`}
+function dsCreditItems(d){if(!d.billId){const rows=(d.items||[]).map((i,k)=>dsCreditManualRowHtml(i,k)).join('');
+ return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>Credit items</b><span class="ds-items-tools"><button type="button" class="ds-scan-mini" title="Scan barcode" aria-label="Scan barcode" onclick="dsScanAdd('cn')">${I('scan',16)}</button><button class="btn o sm" onclick="dsCreditManualAdd()">${I('plus',14)} Add item</button></span></div><div id="dsCnRows">${rows}</div></div>`}
+ const rows=(d.items||[]).map((i,k)=>{const l=dsCreditLine(i);return`<div class="ds-cn-card">
+  <div class="ds-cn-top"><div class="ds-cn-title"><b>${esc(i.name)}</b><small>Max ${i.max} available</small></div><button class="ds-del" onclick="dsCreditManualDel(${k})" aria-label="Remove">${I('x',14)}</button></div>
+  <div class="ds-cn-grid">
+   <label><span>Credit Qty</span><input type="number" inputmode="decimal" min="0" max="${i.max}" value="${i.qty||''}" placeholder="0" oninput="dsCreditQty(${k},this.value)"></label>
+   <label><span>Rate</span><b class="ds-cn-amt">${inr(i.rate)}</b></label>
+   <label><span>GST %</span><b class="ds-cn-amt">${i.gst||0}%</b></label>
+   <label><span>Amount</span><b class="ds-cn-amt" id="dsAmt-${k}">${inr(l.amount)}</b></label>
+  </div>
+ </div>`}).join('');
+ return`<div class="ds-items ds-fast-items"><div class="ds-items-head"><b>Credit items from bill</b><small>Enter credit quantity</small></div><div id="dsCnRows">${rows||'<div class="emptybox">No items in this bill.</div>'}</div></div>`}
 
 /* ---------- A4 studio: tax invoice tab ---------- */
 function dsStateOptions(cur){const code=Doc._stateCode(cur||'');return'<option value="">Select state…</option>'+Object.keys(IN_STATE_NAMES).map(c=>`<option value="${c}" ${c===code?'selected':''}>${esc(IN_STATE_NAMES[c])} (${c})</option>`).join('')}
@@ -470,7 +491,7 @@ function dsSuggestShow(kind,k){const input=dsSuggestInput(kind,k);if(!input)retu
  const q=String(input.value||'').trim().toLowerCase(),box=$('#dsSuggest');
  if(!q){dsSuggestClose();return}
  const prods=(DB.d.prods||[]).filter(p=>String(p.name||'').toLowerCase().includes(q)).slice(0,5);
- if(!prods.length||prods.some(p=>String(p.name||'').toLowerCase()===q)){dsSuggestClose();return}
+ if(!prods.length||(kind!=='cn'&&prods.some(p=>String(p.name||'').toLowerCase()===q))){dsSuggestClose();return}
  let el=box;if(!el){el=document.createElement('div');el.id='dsSuggest';el.className='ds-suggest';document.body.appendChild(el)}
  el.innerHTML=prods.map((p,i)=>`<button type="button" class="ds-sug-row" data-si="${i}"><span>${esc(p.name)}</span><small>${inr(p.price)}${p.stock!==undefined?' • Stock '+p.stock:''}</small></button>`).join('');
  const r=input.getBoundingClientRect(),w=Math.max(180,Math.min(r.width||220,window.innerWidth-16));
@@ -478,14 +499,15 @@ function dsSuggestShow(kind,k){const input=dsSuggestInput(kind,k);if(!input)retu
  el.querySelectorAll('.ds-sug-row').forEach((b,i)=>b.onclick=()=>{dsSuggestClose();dsSuggestFill(kind,k,prods[i])})}
 function dsSuggestSync(kind,k,it){const set=(id,v)=>{const e=$('#'+id);if(e)e.value=v===undefined||v===null?'':v};
  if(kind==='inv'){set('dsItName-'+k,it.name);set('dsItHsn-'+k,it.hsn);set('dsItRate-'+k,it.rate);set('dsItGst-'+k,it.gst||'')}
+ else if(kind==='cn'){set(dsFastId('cn','name',k),it.name);set(dsFastId('cn','hsn',k),it.hsn);set(dsFastId('cn','qty',k),it.qty);set(dsFastId('cn','rate',k),it.rate);set(dsFastId('cn','gst',k),it.gst||'')}
  else{set(dsFastId(kind,'name',k),it.name);set(dsFastId(kind,'hsn',k),it.hsn);set(dsFastId(kind,'rate',k),it.rate);if(kind==='quo')set(dsFastId(kind,'gst',k),it.gst||'');if(kind==='chal')set(dsFastId(kind,'unit',k),it.unit||'PCS')}}
 function dsSuggestFill(kind,k,p){const d=dsState(kind),it=d&&d.items&&d.items[k];if(!it)return;
  it.name=p.name||'';if(p.hsn)it.hsn=p.hsn;if(p.price!==undefined)it.rate=+p.price||0;
- if(kind==='inv'||kind==='quo'){const g=+p.gst||0;it.gst=g;it.cgst=g/2;it.sgst=g/2;it.igst=0}
+ if(kind==='inv'||kind==='quo'||kind==='cn'){const g=+p.gst||0;it.gst=g;it.cgst=g/2;it.sgst=g/2;it.igst=0}
  if(kind==='chal'&&p.unit)it.unit=p.unit;
  dsSuggestSync(kind,k,it);dsUpdateAmounts(kind);dsPreviewSoon();dsFocusRow(kind,k,'qty')}
 function dsFocusRow(kind,k,field){const e=kind==='inv'?$('#'+({name:'dsItName-',hsn:'dsItHsn-',qty:'dsItQty-',rate:'dsItRate-',disc:'dsItDisc-',gst:'dsItGst-'}[field]||'dsItQty-')+k):$('#'+dsFastId(kind,field,k));if(!e)return;
- const row=e.closest&&e.closest('.ds-fast-row');if(row&&row.scrollIntoView){try{row.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}}
+ const row=e.closest&&(e.closest('.ds-fast-row')||e.closest('.ds-cn-card'));if(row&&row.scrollIntoView){try{row.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(x){}}
  try{e.focus({preventScroll:true})}catch(x){try{e.focus()}catch(y){}}}
 function dsItemBlank(i){return !!i&&!String(i.name||'').trim()&&!String(i.hsn||'').trim()&&(!(+i.qty)||+i.qty===1)&&!(+i.rate)}
 function dsScanAdd(kind){if(typeof mxScan!=='function')return toast('Scanner not available');
@@ -493,11 +515,12 @@ function dsScanAdd(kind){if(typeof mxScan!=='function')return toast('Scanner not
   if(!p){toast('Item not found');return}
   if(typeof mxScanCleanup==='function')mxScanCleanup(true);closeAll();dsScanProduct(kind,p)}})}
 function dsScanProduct(kind,p){const d=dsState(kind);if(!d)return;d.items=d.items||[];let k=d.items.length-1,reuse=k>=0&&dsItemBlank(d.items[k]);
- if(!reuse){d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:dsBlankItem());k=d.items.length-1;
+ if(!reuse){d.items.push(kind==='chal'?{name:'',hsn:'',qty:1,unit:'PCS',rate:0}:kind==='cn'?{name:'',hsn:'',qty:1,rate:0,gst:0,cgst:0,sgst:0,igst:0}:dsBlankItem());k=d.items.length-1;
   if(kind==='inv'){const w=$('#dsInvRows');if(w)w.insertAdjacentHTML('beforeend',dsInvRowHtml(d.items[k],k))}
+  else if(kind==='cn'){const w=$('#dsCnRows');if(w)w.insertAdjacentHTML('beforeend',dsCreditManualRowHtml(d.items[k],k))}
   else{const w=$('#dsFastRows-'+kind);if(w)w.insertAdjacentHTML('beforeend',dsFastRowHtml(kind,d.items[k],k))}}
  dsSuggestFill(kind,k,p)}
-document.addEventListener('click',e=>{const s=$('#dsSuggest');if(s&&!s.contains(e.target)&&!(e.target.closest&&e.target.closest('.ds-fast-name')))dsSuggestClose()},true);
+document.addEventListener('click',e=>{const s=$('#dsSuggest');if(s&&!s.contains(e.target)&&!(e.target.closest&&(e.target.closest('.ds-fast-name')||e.target.closest('.ds-cn-name'))))dsSuggestClose()},true);
 window.addEventListener('scroll',e=>{const s=$('#dsSuggest');if(s&&e.target&&s.contains(e.target))return;dsSuggestClose()},true);window.addEventListener('resize',dsSuggestClose);
 /* STEP 11: shared compact item rows for Quotation and Challan (Step 10 component). */
 function dsFastId(kind,field,k){return 'dsIt-'+kind+'-'+field+'-'+k}

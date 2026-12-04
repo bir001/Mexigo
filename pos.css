@@ -1096,3 +1096,24 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
  .doc-sticky-bar--compact .doc-sticky-totals b{font-size:12.5px}
  .doc-sticky-bar--compact .ds-fast-save{min-width:66px;padding:0 9px;font-size:12px}
 }
+
+/* Step 14G: compact item cards for Credit Note and Sales Return */
+.ds-cn-card{border:1px solid var(--ln);border-radius:12px;background:var(--sf);padding:8px 9px;margin:7px 0}
+.ds-cn-card:first-child{margin-top:2px}
+.ds-cn-top{display:flex;align-items:center;gap:6px;min-width:0}
+.ds-cn-top .ds-del{flex:none;width:30px;height:30px;min-height:30px}
+.ds-cn-title{flex:1;min-width:0}
+.ds-cn-title b{display:block;font:700 13px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-cn-title small{display:block;margin-top:1px;font-size:11px;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ds-form .ds-cn-top input.ds-cn-name{flex:1;min-width:0;height:40px;min-height:40px;margin:0;padding:0 10px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:13.5px;font-weight:600}
+.ds-form .ds-cn-top input.ds-cn-hsn{width:76px;flex:none;height:40px;min-height:40px;margin:0;padding:0 7px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:12.5px}
+.ds-cn-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:7px}
+.ds-cn-grid label{display:block;min-width:0;margin:0}
+.ds-cn-grid span{display:block;margin:0 0 3px 2px;font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;line-height:1}
+.ds-form .ds-cn-grid input{width:100%;height:38px;min-height:38px;margin:0;padding:0 8px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:13px;min-width:0}
+.ds-cn-amt{display:flex;align-items:center;justify-content:flex-end;height:38px;min-height:38px;padding:0 9px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);font:700 13px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media(max-width:359px){
+ .ds-form .ds-cn-top input.ds-cn-hsn{width:64px;font-size:12px}
+ .ds-form .ds-cn-grid input{font-size:12.5px}
+ .ds-cn-amt{font-size:12.5px}
+}
