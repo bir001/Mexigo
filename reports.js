@@ -396,6 +396,185 @@ function rpInsights(sp){const out=[],cm={};
  if(!out.length)out.push('Not enough data yet. Add a few bills to see insights.');
  return `<div class="rp-list">${out.slice(0,5).map(t=>`<div class="rp-insight"><i></i><span>${esc(t)}</span></div>`).join('')}</div>`}
 function rpSec(title,sub,body){return `<div class="rp-sec"><h3>${title}</h3>${sub?`<p class="rp-sub">${sub}</p>`:''}${body}</div>`}
+/* ---- Step 16B: Reports trading-style analysis (plain SVG, existing data only) ---- */
+const RPA_KEY='mx_reports_analysis_v1';
+const RPA_PERIODS=[['today','Today'],['7','7 Days'],['30','30 Days'],['90','90 Days'],['thismonth','This month'],['custom','Custom']];
+const RPA_VIEWS=[['svp','Sales vs Purchase'],['profit','Profit'],['modes','Payment modes'],['items','Top items']];
+const RPA_TYPES={svp:[['bar','Bar'],['line','Line'],['area','Area']],profit:[['bar','Bar'],['line','Line'],['area','Area']],modes:[['donut','Donut'],['bar','Bar']],items:[['donut','Donut'],['bar','Bar']]};
+const RPA_PALETTE=['var(--b)','var(--gold)','var(--ok)','var(--b2)'];
+let RPA={p:'7',v:'svp',c:'bar',cum:0,cmp:0,rf:'',rt:'',all:0},RPAD=null,RPA_TIP=null;
+function rpaSave(){try{if(typeof localStorage!=='undefined')localStorage.setItem(RPA_KEY,JSON.stringify(RPA))}catch(e){}}
+(function(){try{const o=JSON.parse((typeof localStorage!=='undefined'&&localStorage.getItem(RPA_KEY))||'null');if(!o||typeof o!=='object')return;
+ if(RPA_PERIODS.some(x=>x[0]===o.p))RPA.p=o.p;if(RPA_VIEWS.some(x=>x[0]===o.v))RPA.v=o.v;
+ if(['bar','line','area','donut'].includes(o.c))RPA.c=o.c;
+ if(typeof o.rf==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o.rf))RPA.rf=o.rf;
+ if(typeof o.rt==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(o.rt))RPA.rt=o.rt;
+ RPA.cum=o.cum?1:0;RPA.cmp=o.cmp?1:0;RPA.all=o.all?1:0;
+ if(RPA.c==='bar')RPA.cmp=0;
+ if(!(RPA_TYPES[RPA.v]||[]).some(t=>t[0]===RPA.c))RPA.c=(RPA_TYPES[RPA.v]||RPA_TYPES.svp)[0][0];
+ if(RPA.p==='custom'){const a=rpaDay(RPA.rf),b=rpaDay(RPA.rt);if(!a||!b||a>b||Math.round((b-a)/864e5)+1>366)RPA.p='7'}
+}catch(e){}})();
+function rpaDay(s){if(!s)return 0;const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(String(s));if(m)return new Date(+m[1],+m[2]-1,+m[3]).getTime();const t=+s;return isFinite(t)&&t>0?sod(t):0}
+function rpaDateStr(t){const d=new Date(+t||Date.now());return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function rpaFmtDay(t){return new Date(+t).toLocaleDateString('en-IN',{day:'2-digit',month:'short'})}
+function rpaRange(a,b){const x=rpaFmtDay(a),y=rpaFmtDay(b);return x===y?x:x+' – '+y}
+function rpaMoney(v){v=+v||0;const a=Math.abs(v);return (v<0?'-':'')+'₹'+(a>=1000?hdShort(a):String(Math.round(a)))}
+function rpaDelta(cur,prev){if(prev==null||!isFinite(prev)||prev===0)return null;return (cur-prev)/Math.abs(prev)*100}
+function rpaDeltaHTML(d){if(d==null||!isFinite(d))return '<span class="rpa-delta rpa-flat">—</span>';
+ const up=d>0.05,down=d<-0.05;return `<span class="rpa-delta ${up?'rpa-up':down?'rpa-down':'rpa-flat'}">${up?'▲':down?'▼':'—'} ${Math.abs(Math.round(d))}%</span>`}
+function rpaSpan(){const now=Date.now(),t0=sod(now),t1=t0+864e5-1;
+ if(RPA.p==='today')return[t0,t1];
+ if(RPA.p==='7')return[t0-6*864e5,t1];
+ if(RPA.p==='30')return[t0-29*864e5,t1];
+ if(RPA.p==='90')return[t0-89*864e5,t1];
+ if(RPA.p==='thismonth')return[new Date(now.getFullYear(),now.getMonth(),1).getTime(),t1];
+ if(RPA.p==='custom'){const a=rpaDay(RPA.rf),b=rpaDay(RPA.rt)||t0;if(a&&b>=a)return[a,b+864e5-1]}
+ return[t0-6*864e5,t1]}
+function rpaDays(s){return Math.max(1,Math.round((s[1]-s[0]+1)/864e5))}
+function rpaPrevSpan(s){const d=rpaDays(s);return[s[0]-d*864e5,s[0]-1]}
+function rpaBuckets(s){const days=rpaDays(s),start=s[0],end=s[1],out=[];const multi=new Date(start).getFullYear()!==new Date(end).getFullYear();
+ if(days<=14){for(let i=0;i<days;i++){const st=start+i*864e5,en=Math.min(end,st+864e5-1);
+  out.push({start:st,end:en,label:new Date(st).toLocaleDateString('en-IN',days<=7?{weekday:'short'}:{day:'2-digit',month:'short'})})}return out}
+ if(days<=90){for(let i=0;i<Math.ceil(days/7);i++){const st=start+i*7*864e5,en=Math.min(end,st+7*864e5-1);
+  out.push({start:st,end:en,label:new Date(st).toLocaleDateString('en-IN',{day:'2-digit',month:'short'})})}return out}
+ let cur=new Date(start);
+ while(cur.getTime()<=end){const y=cur.getFullYear(),m=cur.getMonth(),nxt=new Date(y,m+1,1).getTime();
+  const st=Math.max(start,cur.getTime()),en=Math.min(end,nxt-1);
+  out.push({start:st,end:en,label:new Date(st).toLocaleDateString('en-IN',multi?{month:'short',year:'2-digit'}:{month:'short'})});
+  cur=new Date(nxt)}
+ return out}
+function rpaBucketRows(bs){const D=DB.d,rets=D.rets||[],buys=D.buys||[];
+ return bs.map(b=>{const bills=D.bills.filter(x=>!x.cancelled&&x.t>=b.start&&x.t<=b.end);let sales=0,tax=0,cost=0;
+  bills.forEach(x=>{sales+=+x.total||0;tax+=+x.tax||0;(x.items||[]).forEach(i=>{cost+=(+i.cost||0)*(+i.qty||0)})});
+  const ret=rets.filter(r=>r.t>=b.start&&r.t<=b.end).reduce((a,r)=>a+(+r.amt||0),0);
+  const buy=buys.filter(x=>x.t>=b.start&&x.t<=b.end).reduce((a,x)=>a+(+x.qty||0)*(+x.cost||0),0);
+  return {...b,sales,tax,cost,ret,buy,profit:sales-tax-cost-ret}})}
+function rpaCumulate(rows){let s=0,b=0,p=0;return rows.map(r=>{s+=r.sales;b+=r.buy;p+=r.profit;return {...r,sales:s,buy:b,profit:p}})}
+function rpaPrevRows(rows,dur){return rpaBucketRows(rows.map(r=>({start:r.start-dur,end:r.end-dur,label:r.label})))}
+function rpaModes(s){const m={};DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,s)).forEach(b=>{const k=b.pay||'Cash';m[k]=(m[k]||0)+(+b.total||0)});
+ const total=Object.values(m).reduce((a,v)=>a+(+v||0),0),colors={Cash:'var(--b)',UPI:'var(--b2)',Card:'var(--gold)',Credit:'var(--ok)'};
+ return {total,items:Object.entries(m).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]).map((q,i)=>({label:q[0],value:q[1],color:colors[q[0]]||'var(--mut)',pct:total?q[1]/total*100:0}))}}
+function rpaItems(s){const arr=rpItemStats(s).filter(x=>x.qty>0||x.revenue>0).sort((a,b)=>b.revenue-a.revenue);
+ const total=arr.reduce((a,x)=>a+x.revenue,0);return {total,items:arr.map(x=>({...x,pct:total?x.revenue/total*100:0}))}}
+function rpaBalances(s){if(typeof Ledger==='undefined'||!Ledger||typeof Ledger.entries!=='function')return null;
+ try{if(Ledger.reconcileAll)Ledger.reconcileAll()}catch(e){return null}
+ const asOf=(kind,list)=>{let open=0,close=0;(list||[]).forEach(p=>{let es;try{es=Ledger.entries(kind,p.id)}catch(e){es=null}if(!es)return;
+  let o=0,c=0;es.forEach(e=>{const d=(+e.dr||0)-(+e.cr||0),t=+e.t||0;if(t<=s[1])c+=d;if(t<s[0])o+=d});
+  if(o>0)open+=o;if(c>0)close+=c});return {open:Math.round(open*100)/100,close:Math.round(close*100)/100}};
+ return {rec:asOf('cust',DB.d.custs||[]),pay:asOf('sup',DB.d.sups||[])}}
+function rpaScale(vals){let lo=Math.min(0,...vals),hi=Math.max(0,...vals);if(!isFinite(lo))lo=0;if(!isFinite(hi))hi=0;if(lo===hi)hi=lo+1;
+ const span=hi-lo,step=Math.max(1,hdNice(span/3));lo=Math.floor(lo/step)*step;hi=Math.ceil(hi/step)*step;if(lo===hi)hi=lo+step;
+ const ticks=[];for(let v=lo;v<=hi+step*.001;v+=step)ticks.push(Math.round(v*100)/100);return {lo,hi,ticks}}
+function rpaSeriesSvg(type,rows,o){const W=320,H=180,L=42,R=8,T=14,B=26,pw=W-L-R,ph=H-T-B,vals=[];
+ rows.forEach(r=>o.series.forEach(s=>vals.push(+r[s.key]||0)));if(o.prevRows)o.prevRows.forEach(r=>vals.push(+r[o.prevKey]||0));
+ const sc=rpaScale(vals),Y=v=>H-B-((+v||0)-sc.lo)/(sc.hi-sc.lo)*ph,X=i=>L+(pw/rows.length)*(i+.5);
+ const grid=sc.ticks.map(v=>{const y=Y(v);return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W-R}" y2="${y.toFixed(1)}" stroke="var(--ln)" stroke-width="1"/><text x="${L-4}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--mut)">${rpaMoney(v)}</text>`}).join('');
+ const n=rows.length,gw=pw/n,m=o.series.length;let marks='';
+ if(type==='bar'){const bw=Math.min(m===1?20:12,Math.max(3,gw*(m===1?.46:.27))),gap=Math.max(1.5,bw*.18),start=(gw-(m*bw+(m-1)*gap))/2;
+  marks=rows.map((r,i)=>o.series.map((s,j)=>{const v=+r[s.key]||0,y0=Y(0),y=Y(v),x=L+gw*i+start+j*(bw+gap),col=s.key==='profit'?(v>=0?'var(--ok)':'var(--bad)'):s.color;
+   return `<rect x="${x.toFixed(1)}" y="${Math.min(y,y0).toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,Math.abs(y-y0)).toFixed(1)}" rx="2" fill="${col}"/>`}).join('')).join('')
+ }else{const parts=[];
+  if(type==='area')o.series.forEach(s=>{const pts=rows.map((r,i)=>`${X(i).toFixed(1)},${Y(r[s.key]).toFixed(1)}`);parts.push(`<polygon points="${X(0).toFixed(1)},${Y(0).toFixed(1)} ${pts.join(' ')} ${X(n-1).toFixed(1)},${Y(0).toFixed(1)}" fill="${s.color}" opacity=".12"/>`)});
+  o.series.forEach(s=>{const pts=rows.map((r,i)=>`${X(i).toFixed(1)},${Y(r[s.key]).toFixed(1)}`);parts.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`);
+   if(n<=12)rows.forEach((r,i)=>parts.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(r[s.key]).toFixed(1)}" r="1.8" fill="${s.color}"/>`))});
+  if(o.prevRows){const pts=o.prevRows.map((r,i)=>`${X(i).toFixed(1)},${Y(r[o.prevKey]).toFixed(1)}`);parts.push(`<polyline points="${pts.join(' ')}" fill="none" stroke="var(--mut)" stroke-width="1.5" stroke-dasharray="4 3" opacity=".9"/>`)}
+  marks=parts.join('')}
+ const step=Math.ceil(n/6),xlab=rows.map((r,i)=>{const show=i===n-1||(i%step===0&&n-1-i>=Math.ceil(step/2));return show?`<text x="${X(i).toFixed(1)}" y="${H-6}" text-anchor="middle" font-size="10" fill="var(--mut)">${esc(r.label)}</text>`:''}).join('');
+ const hits=rows.map((r,i)=>`<rect data-hit="${i}" x="${(L+gw*i).toFixed(1)}" y="${T}" width="${gw.toFixed(1)}" height="${ph}" fill="transparent" style="cursor:pointer" onclick="rpaPick(${i})"/>`).join('');
+ return `<svg id="rpaChart" class="rpa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Reports analysis chart">${grid}${marks}${xlab}${hits}</svg>`}
+function rpaDonutSvg(items){const total=items.reduce((a,x)=>a+(+x.value||0),0);if(!total)return '';
+ const C=2*Math.PI*40;let off=0;
+ const segs=items.map((p,i)=>{const len=(+p.value||0)/total*C;const el=`<circle data-hit="${i}" cx="60" cy="60" r="40" fill="none" stroke="${p.color}" stroke-width="18" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 60 60)" style="cursor:pointer" onclick="rpaPick(${i})"/>`;off+=len;return el}).join('');
+ const legend=items.map(p=>`<div class="rpa-dleg"><i style="background:${p.color}"></i><span>${esc(p.label)}</span><b>${Math.round((+p.value||0)/total*100)}%</b></div>`).join('');
+ return `<div class="rpa-donut"><svg id="rpaChart" class="rpa-chart rpa-donut-svg" viewBox="0 0 120 120" role="img" aria-label="Breakdown chart">${segs}<text x="60" y="57" text-anchor="middle" font-size="9" fill="var(--mut)">Total</text><text x="60" y="69" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink)">${rpaMoney(total)}</text></svg><div class="rpa-dlegend">${legend}</div></div>`}
+function rpaHBarSvg(items){const W=320,rowH=30,H=items.length*rowH+4,L=94,A=74,maxW=W-L-A,max=Math.max(1,...items.map(x=>Math.abs(+x.value||0)));
+ const rows=items.map((p,i)=>{const y=i*rowH+4,w=Math.max(0,Math.round(Math.abs(+p.value||0)/max*maxW)),nm=String(p.label||'—'),short=nm.length>15?nm.slice(0,14)+'…':nm;
+  return `<text x="0" y="${y+18}" font-size="10" fill="var(--mut)">${esc(short)}</text><rect x="${L}" y="${y+7}" width="${w}" height="12" rx="3" fill="${p.color}"/><text x="${W-2}" y="${y+18}" text-anchor="end" font-size="10" font-weight="700" fill="var(--ink)">${rpaMoney(p.value)}</text><rect data-hit="${i}" x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent" style="cursor:pointer" onclick="rpaPick(${i})"/>`}).join('');
+ return `<svg id="rpaChart" class="rpa-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Breakdown bars">${rows}</svg>`}
+function rpaDraw(type,rows,o){o=o||{};if(type==='donut')return rpaDonutSvg(rows);if(type==='bar'&&o.horizontal)return rpaHBarSvg(rows);return rpaSeriesSvg(type,rows,o)}
+function rpaPick(i){const d=RPAD,tip=$('#rpaTip');if(!d||!d.rows||!d.rows[i]||!tip)return;
+ if(RPA_TIP===i){RPA_TIP=null;tip.classList.remove('on');return}
+ RPA_TIP=i;const x=d.rows[i];
+ if(d.kind==='slice'){tip.innerHTML=`<b>${esc(x.label)}</b><span><i class="s" style="background:${x.color}"></i>Amount<b>${inr(x.value)}</b></span><span>Share<b>${Math.round(x.pct*10)/10}%</b></span>`}
+ else{const prev=d.prev&&d.prev[i];
+  tip.innerHTML=`<b>${rpaRange(x.start,x.end)}${RPA.cum?' · cumulative':''}</b>`+
+   `<span><i class="s"></i>Sales<b>${inr(x.sales)}</b></span>`+
+   `<span><i class="b"></i>Purchase<b>${inr(x.buy)}</b></span>`+
+   `<span><i class="${x.profit>=0?'ok':'bad'}"></i>Profit<b class="${x.profit>=0?'ok':'bad'}">${inr(x.profit)}</b></span>`+
+   (prev?`<span><i class="p"></i>Prev. ${RPA.v==='profit'?'profit':'sales'}<b>${inr(RPA.v==='profit'?prev.profit:prev.sales)}</b></span>`:'')}
+ tip.classList.add('on');
+ const svg=$('#rpaChart'),hit=svg&&svg.querySelector('[data-hit="'+i+'"]');if(!svg||!hit)return;
+ const hr=hit.getBoundingClientRect(),br=tip.parentNode.getBoundingClientRect();
+ const left=hr.left+hr.width/2-br.left,w=Math.min(210,br.width-8);
+ tip.style.left=Math.max(w/2+2,Math.min(left,br.width-w/2-2))+'px';tip.style.top='0px'}
+function rpaBestDay(s){const m={};DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,s)).forEach(b=>{const d=sod(b.t);m[d]=(m[d]||0)+(+b.total||0)});
+ let best=null;Object.keys(m).forEach(k=>{const t=+k,v=m[k];if(!best||v>best.v)best={t,v}});return best}
+function rpaBody(){const sp=rpaSpan(),days=rpaDays(sp),prevSp=rpaPrevSpan(sp),cur=summary(sp),pre=summary(prevSp);
+ const sales=cur.net-cur.ret,purchase=cur.buy,profit=cur.profit,psales=pre.net-pre.ret,ppurchase=pre.buy,pprofit=pre.profit;
+ const buckets=rpaBuckets(sp);let rows=rpaBucketRows(buckets);if(RPA.cum)rows=rpaCumulate(rows);
+ let prevRows=null;if(RPA.cmp&&(RPA.c==='line'||RPA.c==='area')){prevRows=rpaPrevRows(rows,sp[1]-sp[0]+1);if(RPA.cum)prevRows=rpaCumulate(prevRows)}
+ const view=RPA.v;let chart='',list='',hasData=false;const best=rpaBestDay(sp),margin=sales?profit/sales*100:null;
+ if(view==='svp'||view==='profit'){
+  hasData=view==='profit'?rows.some(r=>r.sales||r.ret||r.profit):rows.some(r=>r.sales||r.buy||r.ret||r.profit);
+  RPAD={kind:'bucket',rows,prev:prevRows,prevKey:view==='profit'?'profit':'sales'};
+  if(hasData){const series=view==='profit'?[{key:'profit',color:profit>=0?'var(--ok)':'var(--bad)'}]:[{key:'sales',color:'var(--b)'},{key:'buy',color:'var(--gold)'}];
+   chart=rpaDraw(RPA.c,rows,{series,prevRows,prevKey:view==='profit'?'profit':'sales'});
+   list=rows.map(r=>`<div class="rpa-lrow"><div class="rpa-lrange">${rpaRange(r.start,r.end)}</div><div class="rpa-lvals"><span><small>Sales</small><b>${rpaMoney(r.sales)}</b></span><span><small>Purchase</small><b>${rpaMoney(r.buy)}</b></span><span><small>Profit</small><b class="${r.profit<0?'rpa-bad':''}">${rpaMoney(r.profit)}</b></span></div></div>`).join('')}
+ }else if(view==='modes'){const m=rpaModes(sp);hasData=m.total>0;RPAD={kind:'slice',rows:m.items,prev:null};
+  if(hasData){chart=rpaDraw(RPA.c,m.items,{horizontal:RPA.c==='bar'});if(!chart)hasData=false;
+   list=m.items.map(x=>`<div class="rpa-lrow rpa-lrow-1"><div class="rpa-lname">${esc(x.label)}</div><div class="rpa-lend"><b>${inr(x.value)}</b><small>${Math.round(x.pct*10)/10}%</small></div></div>`).join('')}
+ }else{const it=rpaItems(sp);hasData=it.items.length>0;const top=it.items.slice(0,5),chartItems=top.map((q,i)=>({label:q.name,value:q.revenue,color:RPA_PALETTE[i%RPA_PALETTE.length],pct:q.pct})),rest=it.total-top.reduce((a,x)=>a+x.revenue,0);
+  if(rest>0.5)chartItems.push({label:'Other',value:rest,color:'var(--mut)',pct:it.total?rest/it.total*100:0});
+  RPAD={kind:'slice',rows:chartItems,prev:null};
+  if(hasData){chart=rpaDraw(RPA.c,chartItems,{horizontal:RPA.c==='bar'});if(!chart)hasData=false;
+   const shown=RPA.all?it.items:top;
+   list=shown.map(x=>`<div class="rpa-lrow rpa-lrow-1"><div class="rpa-lname">${esc(x.name)}<small>Qty ${x.qty} • ${Math.round(x.pct*10)/10}%</small></div><div class="rpa-lend"><b>${inr(x.revenue)}</b></div></div>`).join('')+(it.items.length>5?`<button type="button" class="rpa-more" onclick="rpaShowAll()">${RPA.all?'Show top 5':'Show all'}</button>`:'')}
+ }
+ const customLab=RPA.p==='custom'&&RPA.rf?rpaRange(rpaDay(RPA.rf),rpaDay(RPA.rt||RPA.rf)+864e5-1):'Custom';
+ const types=RPA_TYPES[RPA.v]||RPA_TYPES.svp;
+ const periodChips=RPA_PERIODS.map(p=>`<button type="button" class="${RPA.p===p[0]?'on':''}" onclick="rpaSetPeriod('${p[0]}')">${p[0]==='custom'&&RPA.p==='custom'?esc(customLab):p[1]}</button>`).join('');
+ const viewChips=RPA_VIEWS.map(v=>`<button type="button" class="${RPA.v===v[0]?'on':''}" onclick="rpaSetView('${v[0]}')">${v[1]}</button>`).join('');
+ const typeChips=types.map(t=>`<button type="button" class="${RPA.c===t[0]?'on':''}" onclick="rpaSetType('${t[0]}')">${t[1]}</button>`).join('');
+ const toggles=(RPA.v==='svp'||RPA.v==='profit')?`<div class="rpa-toggles"><button type="button" class="${RPA.cum?'on':''}" onclick="rpaToggle('cum')">Cumulative</button>${RPA.c!=='bar'?`<button type="button" class="${RPA.cmp?'on':''}" onclick="rpaToggle('cmp')">Compare previous</button>`:''}</div>`:'';
+ const sumHTML=`<div class="rpa-summary">
+  <div class="rpa-sum"><small>Sales</small><b>${inr(sales)}</b>${rpaDeltaHTML(rpaDelta(sales,psales))}</div>
+  <div class="rpa-sum"><small>Purchase</small><b>${inr(purchase)}</b>${rpaDeltaHTML(rpaDelta(purchase,ppurchase))}</div>
+  <div class="rpa-sum"><small>Profit</small><b class="${profit<0?'rpa-bad':''}">${inr(profit)}</b>${rpaDeltaHTML(rpaDelta(profit,pprofit))}</div>
+ </div>`;
+ const insHTML=`<div class="rpa-insights">
+  <div class="rpa-ins"><small>Margin</small><b>${margin==null?'—':rpPct(margin)}</b></div>
+  <div class="rpa-ins"><small>Avg / day</small><b>${inr(sales/days)}</b></div>
+  <div class="rpa-ins"><small>Best day</small><b>${best?rpaFmtDay(best.t):'—'}</b>${best?`<span>${inr(best.v)}</span>`:''}</div>
+ </div>`;
+ const bal=rpaBalances(sp);
+ const balHTML=bal?`<div class="rpa-bals"><div class="rpa-bal"><b>Receivable</b><small>Opening <b>${inr(bal.rec.open)}</b> → Closing <b>${inr(bal.rec.close)}</b></small></div><div class="rpa-bal"><b>Payable</b><small>Opening <b>${inr(bal.pay.open)}</b> → Closing <b>${inr(bal.pay.close)}</b></small></div></div>`:'';
+ const body=hasData?`<div class="rpa-chart-body">${chart}<div class="rpa-tip" id="rpaTip" aria-live="polite"></div></div><div class="rpa-list">${list}</div>`:`<div class="rpa-empty">No data for this period</div>`;
+ return `<div class="rpa-head"><div><h3>Analysis</h3><p class="rpa-sub">${esc(rpaRange(sp[0],sp[1]))} • ${days} day${days===1?'':'s'}</p></div></div>
+ <div class="rpa-period">${periodChips}</div>
+ <div class="rpa-view">${viewChips}</div>
+ <div class="rpa-types">${typeChips}</div>
+ ${sumHTML}${insHTML}${balHTML}
+ ${toggles}
+ <div class="rpa-chart-body-wrap">${body}</div>`}
+function rpaCard(){return `<div class="rpa-card" id="rpaCard">${rpaBody()}</div>`}
+function rpaFit(sel){if(typeof document==='undefined')return;const t=document.querySelector(sel),b=t&&t.querySelector('.on');if(!t||!b)return;
+ const l=b.offsetLeft-6,r=l+b.offsetWidth+6;if(l<t.scrollLeft)t.scrollLeft=l;else if(r>t.scrollLeft+t.clientWidth)t.scrollLeft=r-t.clientWidth}
+function rpaRefresh(){const el=$('#rpaCard');if(!el)return;RPA_TIP=null;el.innerHTML=rpaBody();rpaFit('.rpa-period');rpaFit('.rpa-view')}
+function rpaSetPeriod(p){if(p==='custom'){rpaCustomSheet();return}RPA.p=p;rpaSave();rpaRefresh()}
+function rpaSetView(v){if(!RPA_TYPES[v])return;RPA.v=v;const ok=RPA_TYPES[v].map(x=>x[0]);if(!ok.includes(RPA.c))RPA.c=ok[0];if(RPA.c==='bar')RPA.cmp=0;rpaSave();rpaRefresh()}
+function rpaSetType(c){const ok=(RPA_TYPES[RPA.v]||[]).map(x=>x[0]);if(!ok.includes(c))return;RPA.c=c;if(c==='bar')RPA.cmp=0;rpaSave();rpaRefresh()}
+function rpaToggle(k){if(k==='cum')RPA.cum=RPA.cum?0:1;else if(k==='cmp'&&RPA.c!=='bar')RPA.cmp=RPA.cmp?0:1;rpaSave();rpaRefresh()}
+function rpaShowAll(){RPA.all=RPA.all?0:1;rpaSave();rpaRefresh()}
+function rpaCustomSheet(){const t0=sod(Date.now()),defTo=rpaDateStr(t0),defFrom=RPA.rf||rpaDateStr(t0-6*864e5),to=RPA.rt||defTo;
+ openSheet(`<h3>Custom period</h3><p class="mut" style="margin:6px 0 12px">Choose a date range up to 366 days.</p>
+ <div class="fg rpa-fg"><div><label class="lb">From</label><input id="rpaFrom" type="date" value="${defFrom}" max="${defTo}" style="height:40px"></div><div><label class="lb">To</label><input id="rpaTo" type="date" value="${to}" max="${defTo}" style="height:40px"></div></div>
+ <div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" style="height:40px" onclick="rpaApplyCustom()">Apply</button></div>`)}
+function rpaApplyCustom(){const f=($('#rpaFrom')||{}).value,t=($('#rpaTo')||{}).value;
+ if(!f||!t){mxAlert('Choose both From and To dates.','Check dates');return}
+ const a=rpaDay(f),b=rpaDay(t);
+ if(!a||!b||a>b){mxAlert('From date must be on or before To date.','Check dates');return}
+ if(Math.round((b-a)/864e5)+1>366){mxAlert('Select a range of up to 366 days.','Range too long');return}
+ RPA.rf=f;RPA.rt=t;RPA.p='custom';rpaSave();closeAll();rpaRefresh()}
 V.reports=()=>{const sp=span(),s=summary(sp),ps=rpPrevSpan(sp),pv=ps?summary(ps):null;
  const net=s.net-s.ret,margin=net?s.profit/net*100:0,avg=s.n?net/s.n:0;
  const pnet=pv?pv.net-pv.ret:0,pmargin=pv&&pnet?pv.profit/pnet*100:0,pavg=pv&&pv.n?pnet/pv.n:0;
@@ -411,6 +590,7 @@ V.reports=()=>{const sp=span(),s=summary(sp),ps=rpPrevSpan(sp),pv=ps?summary(ps)
  ].join(''),rows=rpTrendRows(sp);
  return `<div class="rp-page">
  <div class="pagehead"><div><h1>Reports</h1><p>Sales, profit, payments</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="exportSales()">Excel</button><button class="btn o sm" onclick="Print.page()">PDF</button></div></div>
+ ${rpaCard()}
  <div class="seg rp-period">${[['today','Today'],['week','7 Days'],['month','30 Days'],['year','Year'],['all','All'],['custom','Custom']].map(r=>`<button type="button" class="${RG===r[0]?'on':''}" onclick="RG='${r[0]}';render()">${r[1]}</button>`).join('')}</div>
  ${RG==='custom'?`<div class="fg"><div><label class="lb">From</label><input type="date" value="${RF}" onchange="RF=this.value;render()"></div><div><label class="lb">To</label><input type="date" value="${RT}" onchange="RT=this.value;render()"></div></div>`:''}
  <div class="rp-kpis">${kpis}</div>
