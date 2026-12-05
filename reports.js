@@ -229,10 +229,10 @@ function blTabsFit(){const t=document.querySelector('.bl-tabs'),b=t&&t.querySele
  const pad=4,left=b.offsetLeft-pad,right=left+b.offsetWidth+pad;
  if(left<t.scrollLeft)t.scrollLeft=left;else if(right>t.scrollLeft+t.clientWidth)t.scrollLeft=right-t.clientWidth}
 AFTER.bills=()=>{blTabsFit();if(typeof mxStickyWatch==='function')mxStickyWatch()};
-function blFab(){if(BLT==='more')return '';
- const act=BLT==='sales'?'newBillGo()':BLT==='purchases'?'buyForm()':BLT==='fastcalc'?"MexigoAccess.go('fastcalc','allowCalculatorBilling')":"MexigoAccess.go('quotation','allowA4Templates')";
- const lab=BLT==='sales'?'New Bill':BLT==='purchases'?'New Purchase':BLT==='fastcalc'?'New Calc':'New Quotation';
- return `<button class="bl-fab" onclick="${act}" aria-label="${lab}">${I('plus',28)}</button>`}
+function blFab(){if(BLT==='more'||BLT==='sales')return '';
+ const act=BLT==='purchases'?'buyForm()':BLT==='fastcalc'?"MexigoAccess.go('fastcalc','allowCalculatorBilling')":"MexigoAccess.go('quotation','allowA4Templates')";
+ const lab=BLT==='purchases'?'New Purchase':BLT==='fastcalc'?'New Calc':'New Quotation';
+ return `<button class="bl-fab" onclick="${act}" aria-label="${lab}">${I('plus',18)}<span>${lab}</span></button>`}
 function blPurchaseView(id){const p=DB.d.buys.find(x=>x.id===id);if(!p)return toast('Purchase not found');const amt=(+p.qty||0)*(+p.cost||0),pno=p.note||('PUR-'+String(p.id||'').slice(-6).toUpperCase());
  openSheet(`<h3>Purchase • ${esc(p.name)}</h3><p class="mut">${esc(pno)} • ${esc(p.sup||'Cash Supplier')} • ${fmtD(p.t)}</p>
  <div class="ln"><span>Quantity</span><b>${p.qty}</b></div><div class="ln"><span>Cost / unit</span><b>${inr(p.cost)}</b></div><div class="ln tt"><span>Total</span><b>${inr(amt)}</b></div>
@@ -245,8 +245,8 @@ function blMore(){const tile=(ic,label,act)=>`<button class="hd-tile" onclick="$
   <div class="bl-more-sec">Compliance</div><div class="hd-grid">${tile('list','Challan',"go('challan')")}</div>
   <div class="bl-more-sec">Finance &amp; Tools</div><div class="hd-grid">${tile('store','Stock',"go('stock')")}</div>
  </div>`}
-V.bills=()=>{const d=blData();
- return `<div class="bl-wrap">${blTabs()}
+V.bills=()=>{const d=blData(),fab=blFab();
+ return `<div class="bl-wrap${fab?' bl-fab-pad':''}">${blTabs()}
  ${BLT==='more'?blMore():`<div class="bl-sticky">
   <div class="bl-filters"><div class="bl-search">${I('search',18)}<input id="blSearch" value="${esc(BLQ)}" placeholder="Search party / bill no." oninput="BLQ=this.value;blRefresh()"></div>
   <div class="bl-period"><select onchange="BLP=this.value;blRefresh()">${[['today','Today'],['month','This Month'],['year','This Year'],['all','All']].map(p=>`<option value="${p[0]}" ${BLP===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select></div></div>
@@ -254,7 +254,7 @@ V.bills=()=>{const d=blData();
  </div>
  <div class="bl-card bl-sumcard"><div class="bl-sum" id="blSum">${blSumHTML(d)}</div></div>
  <div class="bl-list" id="blList">${blListHTML(d)}</div>`}
- ${blFab()}</div>`};
+ ${fab}</div>`};
 function billView(id){const b=DB.d.bills.find(x=>x.id===id);openSheet(`<h3>Bill #${b.no}</h3><p class="mut">${b.cust?esc(b.cust)+(b.phone?' • '+esc(b.phone):'')+' • ':''}${b.disc?'Discount '+inr(b.disc):''}</p>${b.items.map(i=>`<div class="ln"><span>${esc(i.name)} × ${i.qty}${i.rq?' (ret '+i.rq+')':''}</span><b>${inr(i.qty*i.price)}</b></div>`).join('')}<div class="ln tt"><span>Total (${b.pay})</span><b>${inr(b.total)}</b></div>
  ${!b.cancelled&&b.pay==='Credit'&&billQrAmount(b)>0?`<div class="acts" style="margin-top:10px"><button class="btn b w upi-collect" onclick="upiBillSheet('${id}')">${I('qr',16)} Collect via UPI</button></div>`:''}
  <p class="lb" style="margin-top:12px">Print in format</p><div class="acts" style="margin-top:0">${Object.keys(FMT).filter(f=>f!=='custom').map(f=>`<button class="btn sm ${DB.d.set.paper===f?'b':'o'}" onclick="Print.as('${f}','${id}')">${FMT[f]}</button>`).join('')}</div><div class="acts"><button class="btn o" onclick="Print.a4('invoice','${id}')">A4 Invoice</button><button class="btn o" onclick="Print.a4('quotation','${id}')">A4 Quote</button></div><div class="acts">${b.cancelled?'':`<button class="btn o" onclick="retForm('${id}')">Return</button>`}${b.cancelled?'':`<button class="btn o danger" onclick="billCancel('${id}')">Cancel</button>`}</div>`)}

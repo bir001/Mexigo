@@ -924,7 +924,7 @@ body.calcmode{padding-bottom:0}
 .bl-empty b{display:block;font:700 16px Sora;margin-bottom:4px;color:var(--ink)}
 .bl-empty p{color:var(--mut);font-size:13px;line-height:1.45;margin:0 0 14px}
 .bl-empty .btn{display:inline-flex}
-.bl-fab{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));width:56px;height:56px;border-radius:50%;border:0;background:var(--grad);color:var(--bg);display:grid;place-items:center;box-shadow:0 12px 26px color-mix(in srgb,var(--b) 38%,transparent);z-index:45}
+.bl-fab{position:fixed;right:16px;bottom:calc(96px + env(safe-area-inset-bottom,0px));height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--grad);color:#fff;display:inline-flex;align-items:center;justify-content:center;gap:8px;font:600 14px 'Plus Jakarta Sans',system-ui,sans-serif;line-height:1;white-space:nowrap;box-shadow:var(--sh);z-index:45}
 .bl-fab:active{transform:scale(.96)}
 .bl-more{padding:16px 12px}
 .bl-more-sec{font:700 12px Sora;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:14px 6px 10px}
@@ -1235,6 +1235,7 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .bl-sumcard{padding:10px 12px;margin:0 0 12px}
 .bl-sumcard .bl-sum{margin-top:0}
 .bl-wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.bl-wrap.bl-fab-pad{padding-bottom:calc(152px + env(safe-area-inset-bottom,0px))}
 .stock-page .list .stock-li{position:relative;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:60px;padding:10px 14px;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none;cursor:pointer}
 .stock-page .list .stock-li:active{background:color-mix(in srgb,var(--b) 6%,transparent)}
 .stock-page .list .stock-li::after{content:"";position:absolute;left:14px;right:0;bottom:0;height:1px;background:var(--ln)}
