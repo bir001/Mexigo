@@ -183,7 +183,7 @@ function blTabs(){return `<div class="bl-tabs">${BL_TABS.map(t=>`<button class="
 function blTabsFit(){const t=document.querySelector('.bl-tabs'),b=t&&t.querySelector('button.on');if(!t||!b)return;
  const pad=4,left=b.offsetLeft-pad,right=left+b.offsetWidth+pad;
  if(left<t.scrollLeft)t.scrollLeft=left;else if(right>t.scrollLeft+t.clientWidth)t.scrollLeft=right-t.clientWidth}
-AFTER.bills=blTabsFit;
+AFTER.bills=()=>{blTabsFit();if(typeof mxStickyWatch==='function')mxStickyWatch()};
 function blFab(){if(BLT==='more')return '';
  const act=BLT==='sales'?'newBillGo()':BLT==='purchases'?'buyForm()':BLT==='fastcalc'?"MexigoAccess.go('fastcalc','allowCalculatorBilling')":"MexigoAccess.go('quotation','allowA4Templates')";
  const lab=BLT==='sales'?'New Bill':BLT==='purchases'?'New Purchase':BLT==='fastcalc'?'New Calc':'New Quotation';
@@ -202,12 +202,12 @@ function blMore(){const tile=(ic,label,act)=>`<button class="hd-tile" onclick="$
  </div>`}
 V.bills=()=>{const d=blData();
  return `<div class="bl-wrap">${blTabs()}
- ${BLT==='more'?blMore():`<div class="bl-card">
+ ${BLT==='more'?blMore():`<div class="bl-sticky">
   <div class="bl-filters"><div class="bl-search">${I('search',18)}<input id="blSearch" value="${esc(BLQ)}" placeholder="Search party / bill no." oninput="BLQ=this.value;blRefresh()"></div>
   <div class="bl-period"><select onchange="BLP=this.value;blRefresh()">${[['today','Today'],['month','This Month'],['year','This Year'],['all','All']].map(p=>`<option value="${p[0]}" ${BLP===p[0]?'selected':''}>${p[1]}</option>`).join('')}</select></div></div>
-  <div class="bl-sum" id="blSum">${blSumHTML(d)}</div>
+  <div class="bl-chips">${BL_FILTERS[BLT].map(f=>`<button class="${BLF===f[0]?'on':''}" onclick="BLF='${f[0]}';render()">${f[1]}</button>`).join('')}</div>
  </div>
- <div class="bl-chips">${BL_FILTERS[BLT].map(f=>`<button class="${BLF===f[0]?'on':''}" onclick="BLF='${f[0]}';render()">${f[1]}</button>`).join('')}</div>
+ <div class="bl-card bl-sumcard"><div class="bl-sum" id="blSum">${blSumHTML(d)}</div></div>
  <div class="bl-list" id="blList">${blListHTML(d)}</div>`}
  ${blFab()}</div>`};
 function billView(id){const b=DB.d.bills.find(x=>x.id===id);openSheet(`<h3>Bill #${b.no}</h3><p class="mut">${b.cust?esc(b.cust)+(b.phone?' • '+esc(b.phone):'')+' • ':''}${b.disc?'Discount '+inr(b.disc):''}</p>${b.items.map(i=>`<div class="ln"><span>${esc(i.name)} × ${i.qty}${i.rq?' (ret '+i.rq+')':''}</span><b>${inr(i.qty*i.price)}</b></div>`).join('')}<div class="ln tt"><span>Total (${b.pay})</span><b>${inr(b.total)}</b></div>

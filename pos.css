@@ -1216,3 +1216,43 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .stk-take-sheet .stk-take-sys,.stk-take-sheet .stk-take-diff b{height:40px}
 .stk-take-sheet .acts .btn{height:40px;min-height:40px;padding:0 16px}
 #sheet .sx.scan-sx{width:40px;height:40px;right:14px}
+
+/* Step 14I: flat stock & bills rows, sticky search/chips, secondary actions in menu */
+.stock-sticky,.bl-sticky{position:sticky;top:0;z-index:20;background:var(--bg);padding:2px 0 0}
+.stock-sticky.stuck,.bl-sticky.stuck{box-shadow:0 1px 0 var(--ln)}
+.stock-sticky .stock-search{margin:0 0 10px}
+.stock-sticky .stock-chips{margin:0}
+.bl-sticky .bl-filters{gap:8px}
+.bl-sticky .bl-chips{padding:8px 0 8px;margin:0}
+.bl-sumcard{padding:10px 12px;margin:0 0 12px}
+.bl-sumcard .bl-sum{margin-top:0}
+.bl-wrap{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.stock-page .list .stock-li{position:relative;display:flex;flex-direction:row;align-items:center;gap:10px;min-height:60px;padding:10px 14px;margin:0;background:transparent;border:0;border-radius:0;box-shadow:none;cursor:pointer}
+.stock-page .list .stock-li:active{background:color-mix(in srgb,var(--b) 6%,transparent)}
+.stock-page .list .stock-li::after{content:"";position:absolute;left:14px;right:0;bottom:0;height:1px;background:var(--ln)}
+.stock-page .list .stock-li:last-child::after{display:none}
+.stock-page .stock-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.stock-page .stock-nm{font-size:15px;font-weight:600;color:var(--ink);line-height:1.25;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock-page .stock-sub{font-size:12px;color:var(--mut);line-height:1.3;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock-page .stock-alert{font-size:11px;line-height:1.3;color:var(--mut);white-space:nowrap}
+.stock-page .stock-alert.low{color:var(--bad)}
+.stock-page .stock-side{display:flex;align-items:center;gap:8px;flex:none}
+.stock-page .stock-li .qmini{gap:6px;margin:0;padding:0;border:0;background:transparent}
+.stock-page .stock-li .qmini button{width:32px;height:32px;min-height:32px;border-radius:50%;padding:0}
+.stock-page .stock-li .qmini button svg{width:16px;height:16px}
+.stock-page .stock-li .qmini span{min-width:30px;font-size:15px;font-weight:700;text-align:center}
+.stock-page .stock-more{display:grid;place-items:center;flex:none;width:36px;min-width:36px;height:36px;min-height:36px;margin:0;padding:0;border:0;border-radius:50%;background:transparent;color:var(--mut);cursor:pointer}
+.stock-page .stock-more:active{background:color-mix(in srgb,var(--b) 8%,var(--sf))}
+.stock-page .stock-more svg{width:20px;height:20px}
+.bl-list{gap:0}
+.bl-row{position:relative;display:flex;align-items:center;gap:12px;min-height:60px;padding:10px 14px;background:transparent;border:0;border-radius:0;box-shadow:none;cursor:pointer;transition:none}
+.bl-row:active{transform:none;background:color-mix(in srgb,var(--b) 6%,transparent)}
+.bl-row::after{content:"";position:absolute;left:14px;right:0;bottom:0;height:1px;background:var(--ln)}
+.bl-row:last-child::after{display:none}
+.bl-row h4{font-size:15px;font-weight:600;color:var(--ink);margin:0 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bl-row small{display:block;color:var(--mut);font-size:12px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bl-row .bl-amt b{font:600 15px Sora;color:var(--ink);white-space:nowrap}
+.bl-row .bl-badge{display:inline;padding:0;border:0;border-radius:0;background:none!important;font:600 11px 'Plus Jakarta Sans';white-space:nowrap;margin-top:2px}
+.bl-row .bl-badge.ok{color:var(--ok)}
+.bl-row .bl-badge.low{color:var(--gold)}
+.bl-row .bl-badge.bad,.bl-row .bl-badge.mut,.bl-row .bl-badge.info{color:var(--mut)}

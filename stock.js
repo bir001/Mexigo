@@ -52,14 +52,13 @@ function stockList(){const l=stockFiltered();
  if(!l.length){const any=SQ.trim()||SC!=='All'||SLOW||SOUT;
   return `<div class="emptybox">No items found${any?'<br><button type="button" class="stk-clear" onclick="stockClearFilters()">Clear filters</button>':''}</div>`}
  return `<div class="list">${l.map(p=>`<div class="card li stock-li">
-  <div class="stock-row1"><h4 class="stock-nm">${esc(p.name)}</h4><span class="stock-val">Value ${inr(stkVal(p))}</span></div>
-  <div class="stock-sub">${esc(stkCat(p.cat))} • Cost ${inr(p.cost)} • Sell ${inr(p.price)}</div>
-  <div class="stock-actions">
-   <span class="stock-alert ${(stkLow(p)||p.stock<=0)?'low':''}">Alert at ${p.min||0}</span>
-   <div class="stock-act-right"><div class="qmini"><button class="minus" onclick="event.stopPropagation();stockQuick('${p.id}',-1)" aria-label="Decrease stock">${I('minus',16)}</button><span>${p.stock}</span><button class="plus" onclick="event.stopPropagation();stockQuick('${p.id}',1)" aria-label="Increase stock">${I('plus',16)}</button></div>
-    <button type="button" class="stk-adj" onclick="event.stopPropagation();adjForm('${p.id}')">${I('sliders',14)} Adjust stock</button></div>
-  </div>
+  <div class="stock-main"><h4 class="stock-nm">${esc(p.name)}</h4><div class="stock-sub">${esc(stkCat(p.cat))} • Cost ${inr(p.cost)} • Sell ${inr(p.price)}</div><div class="stock-alert ${(stkLow(p)||p.stock<=0)?'low':''}">Alert at ${p.min||0}</div></div>
+  <div class="stock-side"><div class="qmini"><button class="minus" onclick="event.stopPropagation();stockQuick('${p.id}',-1)" aria-label="Decrease stock">${I('minus',16)}</button><span>${p.stock}</span><button class="plus" onclick="event.stopPropagation();stockQuick('${p.id}',1)" aria-label="Increase stock">${I('plus',16)}</button></div>
+   <button type="button" class="stock-more" onclick="event.stopPropagation();stockRowMenu(this,'${p.id}')" aria-label="Item actions" title="Item actions">${I('dots',20)}</button></div>
  </div>`).join('')}</div>`}
+function stockRowMenu(btn,id){if(!DB.d.prods.find(x=>x.id===id))return;
+ mxMenu(btn,[{value:'adjust',label:'Adjust stock'},{value:'history',label:'Stock history'},{value:'edit',label:'Edit item'}],'',v=>{
+  if(v==='adjust')adjForm(id);else if(v==='history')stockHistSheet(id);else if(v==='edit')prodForm(id)},'Item actions')}
 
 function stockRefresh(){const el=$('#slist');if(el)el.innerHTML=stockList();
  const s=stockStats(),set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
@@ -165,6 +164,7 @@ V.stock=()=>{const D=DB.d;
   <div class="stat-tap" onclick="stockCardOut()"><small>Out of stock</small><b id="stkOut" class="${s.out?'danger':''}">${s.out}</b></div>
  </div>
  <div id="stkAlert">${stockAlert()}</div>
+ <div class="stock-sticky">
  <div class="stock-search"><div class="sf">${I('search',18)}<input placeholder="Search item or barcode" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="stock-scan" onclick="stockScan()" aria-label="Scan to add stock" title="Scan to add stock">${I('scan',20)}</button></div>
  <div class="pp-chips stock-chips">
   <button type="button" class="pp-chip" onclick="stockTakeOpen()">${I('list',14)} Stock take</button>
@@ -172,6 +172,7 @@ V.stock=()=>{const D=DB.d;
   <button type="button" class="pp-chip ${SLOW?'on':''}" onclick="stockToggleLow()" id="stkLowChip">Low stock (${s.low})</button>
   <button type="button" class="pp-chip ${SOUT?'on':''}" onclick="stockToggleOut()" id="stkOutChip">Out of stock (${s.out})</button>
   <button type="button" class="pp-chip" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button>
+ </div>
  </div>
  <div class="stk-count" id="stkCount">${n} item${n===1?'':'s'}</div>
  <div id="slist">${stockList()}</div>
@@ -348,3 +349,10 @@ function stockImportApply(){const D=DB.d;let added=0,updated=0,stockChanges=0;
  });
  SIMP=[];SIMP_HAS={};SIMP_BAD=0;DB.save();closeAll();render();
  toast(`${added} added · ${updated} updated${stockChanges?' · '+stockChanges+' stock changed':''}`)}
+
+/* Step 14I: keep the search/chips bar pinned and add its divider only while stuck. */
+let mxStickyBound=0;
+function mxStickyTick(){const els=document.querySelectorAll('.stock-sticky,.bl-sticky');
+ for(let i=0;i<els.length;i++){const r=els[i].getBoundingClientRect();els[i].classList.toggle('stuck',r.top<=0.5)}}
+function mxStickyWatch(){if(!mxStickyBound){mxStickyBound=1;window.addEventListener('scroll',mxStickyTick,{passive:true})}mxStickyTick()}
+AFTER.stock=mxStickyWatch;
