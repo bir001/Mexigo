@@ -221,7 +221,7 @@ function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(
  $('#drawer').classList.add('open');$('#ov').classList.add('on')}
 function themeSheet(){const c=curTheme();
  openSheet(`<h3>Theme</h3><p class="mut">Choose how Mexigo looks</p><div class="dth dths">${THEMES.map(t=>`<button class="${t[0]===c?'on':''}" onclick="setTheme('${t[0]}',1)"><i style="--c:${t[2]};--bgc:${t[3]}">${t[0]===c?I('check',16):''}</i><span>${t[1]}</span></button>`).join('')}</div>`)}
-function setTheme(n,silent){if(!THEME_IDS.includes(n))n=DEFAULT_THEME;document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);if(silent)themeSheet();else openDrawer()}
+function setTheme(n,silent){if(!THEME_IDS.includes(n))n=DEFAULT_THEME;document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);if(window.__mxThemeColor)window.__mxThemeColor();if(silent)themeSheet();else openDrawer()}
 function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n}
 function newBillGo(){closeAll();if(typeof Cart!=='undefined'&&Cart.items.length)tabNew();else go('billing')}
 function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='undefined'&&Cloud.prof,e=$('#hset');if(e)e.innerHTML=p?`<span class="avt">${esc((p.name||p.email||'U')[0].toUpperCase())}</span>`:I('user',22)}

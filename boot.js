@@ -14,7 +14,7 @@ function hideSplash(){if(done)return;done=1;const s=$('#splash');if(!s)return;se
    <script> tags kept boot.js from ever running on a cold cache / slow CDN. */
 const MX_FB=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'];
 function loadFirebase(){return new Promise(ok=>{if(window.firebase)return ok(true);let i=0;const next=()=>{if(i>=MX_FB.length)return ok(!!window.firebase);const s=document.createElement('script');s.src=MX_FB[i++];s.onload=next;s.onerror=()=>ok(false);document.head.appendChild(s)};next()})}
-function finish(){if(rendered)return;rendered=1;try{render();if(window.__mxStarted)window.__mxStarted()}catch(e){console.warn('render',e);if(window.__mxError)window.__mxError(e&&e.message?e.message:e)}hideSplash();try{if(Native.on&&Native.has()){Native.raw('reconnect');setInterval(()=>Native.raw('status'),25000)}}catch(e){}}
+function finish(){if(rendered)return;rendered=1;try{render();if(window.__mxStarted)window.__mxStarted()}catch(e){console.warn('render',e);if(window.__mxError)window.__mxError(e&&e.message?e.message:e)}if(window.__mxThemeColor)window.__mxThemeColor();hideSplash();try{if(Native.on&&Native.has()){Native.raw('reconnect');setInterval(()=>Native.raw('status'),25000)}}catch(e){}}
 const needFb=typeof FIREBASE_CONFIG!=='undefined'&&!!FIREBASE_CONFIG.apiKey&&!window.firebase;
 const ready=needFb?Promise.race([loadFirebase(),new Promise(ok=>setTimeout(()=>ok(false),5000))]):Promise.resolve(false);
 setTimeout(()=>{hideSplash()},4000);setTimeout(()=>{finish()},7000);
