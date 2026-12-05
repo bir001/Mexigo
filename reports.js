@@ -215,14 +215,172 @@ function billView(id){const b=DB.d.bills.find(x=>x.id===id);openSheet(`<h3>Bill 
 function billCancel(id){Dlg.confirm('Cancel this bill? Stock will be restored.',()=>billCancelDo(id),{yes:'Cancel bill',danger:1})}
 function billCancelDo(id){const D=DB.d,b=D.bills.find(x=>x.id===id);b.cancelled=true;
  b.items.forEach(i=>{const p=D.prods.find(x=>x.id===i.id);if(p)p.stock+=i.qty-(i.rq||0)});const c=D.custs.find(x=>x.id===b.custId);if(c&&b.pay==='Credit')c.due=Math.max(0,c.due-b.total);DB.save();closeAll();render()}
-V.reports=()=>{const s=summary(span()),R=(l,v)=>`<div class="ln"><span>${l}</span><b>${inr(v)}</b></div>`;
- return `<div class="pagehead"><div><h1>Reports</h1><p>Sales, profit, payments</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="exportSales()">Excel</button><button class="btn o sm" onclick="Print.page()">PDF</button></div></div>
- <div class="seg">${[['today','Today'],['week','7 Days'],['month','30 Days'],['year','Year'],['all','All'],['custom','Custom']].map(r=>`<button class="${RG===r[0]?'on':''}" onclick="RG='${r[0]}';render()">${r[1]}</button>`).join('')}</div>
+/* ---- Step 15: Reports analytics helpers (plain SVG, existing data only) ---- */
+let RIM='top-profit';
+const rpPct=n=>{const v=Math.round((+n||0)*10)/10;return (isFinite(v)?v:0)+'%'};
+function rpPrevSpan(s){if(RG==='all')return null;const now=Date.now();let a,b,off;
+ if(RG==='custom'){if(!RF)return null;a=sod(RF);b=RT?Math.min(sod(RT)+864e5-1,now):now;off=b-a+1}
+ else{const t0=sod(now);a={today:t0,week:t0-6*864e5,month:t0-29*864e5,year:t0-364*864e5}[RG];
+  off={today:864e5,week:7*864e5,month:30*864e5,year:365*864e5}[RG];b=now;if(a==null)return null}
+ if(!(off>0)||a<=0)return null;return [a-off,b-off]}
+function rpDelta(cur,prev){if(prev==null)return null;if(!prev)return cur?100:0;return (cur-prev)/Math.abs(prev)*100}
+function rpKpi(label,value,d,mode){let cls='rp-flat',txt='';
+ if(d!=null&&isFinite(d)){const up=d>0.05,down=d<-0.05;cls=mode==='neutral'?'rp-flat':up?'rp-up':down?'rp-down':'rp-flat';
+  txt=(d>0?'+':'')+(Math.round(d*10)/10)+(mode==='pp'?' pp':'%')+' vs prev'}
+ return `<div class="rp-kpi"><small>${label}</small><strong>${value}</strong>${txt?`<span class="rp-delta ${cls}">${txt}</span>`:''}</div>`}
+function rpMonths(n){const d=new Date();d.setHours(0,0,0,0);const out=[];
+ for(let i=n-1;i>=0;i--){const x=new Date(d.getFullYear(),d.getMonth()-i,1),y=new Date(d.getFullYear(),d.getMonth()-i+1,1).getTime()-1;
+  out.push({label:x.toLocaleDateString('en-IN',{month:'short'}),start:x.getTime(),end:y})}
+ return out}
+function rpBuckets(s){const now=Date.now();let a=s[0]||0,b=Math.min(s[1],now);
+ if(RG==='all'||!a)return rpMonths(12);
+ if(RG==='today'){const out=[],t0=sod(now);
+  for(let i=0;i<6;i++){const h=i*4;out.push({label:h===0?'12a':h<12?h+'a':h===12?'12p':(h-12)+'p',start:t0+i*4*3600e3,end:t0+(i+1)*4*3600e3-1})}return out}
+ if(RG==='week'){const out=[],t0=sod(now);
+  for(let i=6;i>=0;i--){const st=t0-i*864e5;out.push({label:new Date(st).toLocaleDateString('en-IN',{weekday:'short'}),start:st,end:st+864e5-1})}return out}
+ if(RG==='month'){const out=[],st0=sod(now)-29*864e5;
+  for(let i=0;i<10;i++){const st=st0+i*3*864e5;out.push({label:new Date(st).toLocaleDateString('en-IN',{day:'2-digit'}),start:st,end:st+3*864e5-1})}return out}
+ if(RG==='year')return rpMonths(12);
+ const dur=Math.max(864e5,b-a+1),days=Math.ceil(dur/864e5),n=Math.min(12,Math.max(1,days)),step=dur/n,out=[];
+ for(let i=0;i<n;i++){const st=Math.round(a+i*step),en=Math.round(a+(i+1)*step)-1;
+  out.push({label:new Date(st).toLocaleDateString('en-IN',{day:'2-digit',month:'short'}),start:st,end:en})}
+ return out}
+function rpTrendRows(s){return rpBuckets(s).map(x=>{
+ const bills=DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,[x.start,x.end]));
+ const sales=bills.reduce((a,b)=>a+(+b.total||0),0),tax=bills.reduce((a,b)=>a+(+b.tax||0),0);
+ const cost=bills.reduce((a,b)=>a+(b.items||[]).reduce((q,i)=>q+(+i.cost||0)*(+i.qty||0),0),0);
+ const ret=DB.d.rets.filter(r=>inSpan(r.t,[x.start,x.end])).reduce((a,r)=>a+(+r.amt||0),0);
+ const buy=DB.d.buys.filter(r=>inSpan(r.t,[x.start,x.end])).reduce((a,r)=>a+(+r.qty||0)*(+r.cost||0),0);
+ return {...x,sales,tax,cost,buy,ret,profit:sales-tax-cost-ret}})}
+function rpEmpty(msg){return `<div class="rp-empty">${msg||'No data'}</div>`}
+function rpTrendChart(rows,s){if(!s.n)return rpEmpty();
+ const W=320,H=104,pad=5,top=8,bottom=18,max=Math.max(1,...rows.map(r=>r.sales));
+ const n=rows.length,inner=W-pad*2,gap=Math.max(2,Math.min(6,inner/n*.3)),bw=Math.max(2,(inner-gap*(n-1))/n);
+ const bars=[],pts=[];
+ rows.forEach((r,i)=>{const h=Math.max(0,Math.round(r.sales/max*(H-top-bottom))),x=pad+i*(bw+gap);
+  bars.push(`<rect x="${x.toFixed(1)}" y="${(H-bottom-h).toFixed(1)}" width="${bw.toFixed(1)}" height="${h}" rx="2" fill="var(--b)" opacity=".85"/>`);
+  pts.push(`${(x+bw/2).toFixed(1)},${(H-bottom-h).toFixed(1)}`)});
+ const step=Math.ceil(n/6);
+ const labels=rows.map((r,i)=>i%step===0||i===n-1?`<text x="${(pad+i*(bw+gap)+bw/2).toFixed(1)}" y="${H-4}" text-anchor="middle" font-size="8" fill="var(--mut)">${esc(r.label)}</text>`:'').join('');
+ return `<svg class="rp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales trend">${bars.join('')}<polyline points="${pts.join(' ')}" fill="none" stroke="var(--b)" stroke-width="1.5" opacity=".6"/>${labels}</svg>`}
+function rpCompareChart(s){if(!s.n&&!s.buy)return rpEmpty();
+ const net=Math.max(0,s.net-s.ret);
+ const vals=[['Sales',net,'var(--b)'],['Purchase',s.buy,'var(--b2)'],['Profit',s.profit,s.profit<0?'var(--bad)':'var(--ok)']];
+ const W=320,rowH=28,H=vals.length*rowH+4,labelW=62,maxW=W-labelW-78,max=Math.max(1,...vals.map(v=>Math.abs(v[1])));
+ return `<svg class="rp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales, purchase and profit">${vals.map((v,i)=>{
+  const w=Math.max(0,Math.round(Math.abs(v[1])/max*maxW)),y=i*rowH+4;
+  return `<text x="0" y="${y+13}" font-size="10" fill="var(--mut)">${v[0]}</text><rect x="${labelW}" y="${y+4}" width="${w}" height="12" rx="3" fill="${v[2]}"/><text x="${W-2}" y="${y+13}" text-anchor="end" font-size="10" fill="var(--ink)" font-weight="600">${inr(v[1])}</text>`}).join('')}</svg>`}
+function rpDonutChart(s){const parts=[['Cash',+s.Cash||0,'var(--b)'],['UPI',+s.UPI||0,'var(--b2)'],['Card',+s.Card||0,'var(--gold)'],['Credit',+s.Credit||0,'var(--ok)']].filter(x=>x[1]>0);
+ const total=parts.reduce((a,x)=>a+x[1],0);if(!total)return rpEmpty();
+ const C=2*Math.PI*30;let off=0;
+ const segs=parts.map(p=>{const len=p[1]/total*C,el=`<circle cx="45" cy="45" r="30" fill="none" stroke="${p[2]}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(C-len).toFixed(2)}" stroke-dashoffset="${(-off).toFixed(2)}" transform="rotate(-90 45 45)"/>`;off+=len;return el}).join('');
+ const legend=parts.map(p=>`<div class="rp-leg"><i style="background:${p[2]}"></i><span>${p[0]}</span><b>${inr(p[1])}</b><small>${Math.round(p[1]/total*100)}%</small></div>`).join('');
+ return `<div class="rp-donut"><svg class="rp-chart rp-donut-svg" viewBox="0 0 90 90" role="img" aria-label="Payment split">${segs}<text x="45" y="47" text-anchor="middle" font-size="8" fill="var(--mut)">Total</text></svg><div class="rp-legend">${legend}</div></div>`}
+function rpCatChart(s){const cats=s.cat.slice(0,6);if(!cats.length)return rpEmpty();
+ const W=320,rowH=26,H=cats.length*rowH+4,labelW=86,maxW=W-labelW-56,max=Math.max(1,...cats.map(c=>c[1]));
+ return `<svg class="rp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Category-wise sales">${cats.map((c,i)=>{
+  const y=i*rowH+4,w=Math.max(0,Math.round(c[1]/max*maxW)),name=String(c[0]||'—'),nm=name.length>14?name.slice(0,13)+'…':name;
+  return `<text x="0" y="${y+13}" font-size="9.5" fill="var(--mut)">${esc(nm)}</text><rect x="${labelW}" y="${y+4}" width="${w}" height="11" rx="3" fill="var(--b)"/><text x="${W-2}" y="${y+13}" text-anchor="end" font-size="9.5" fill="var(--ink)" font-weight="600">${inr(c[1])}</text>`}).join('')}</svg>`}
+function rpItemStats(s){const m={};
+ DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,s)).forEach(b=>(b.items||[]).forEach(i=>{
+  const id=i.id||('n:'+i.name),x=m[id]||(m[id]={id:i.id||'',name:i.name||'Item',qty:0,revenue:0,cost:0});
+  const q=+i.qty||0;x.qty+=q;x.revenue+=(+i.price||0)*q;x.cost+=(+i.cost||0)*q}));
+ const out=Object.values(m);
+ out.forEach(x=>{x.profit=x.revenue-x.cost;x.margin=x.revenue?x.profit/x.revenue*100:0;
+  const p=x.id?DB.d.prods.find(v=>v.id===x.id):null;x.stock=p?+p.stock||0:null;x.cat=p?p.cat:''});
+ return out}
+function rpDeadStock(s){const sold={};
+ DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,s)).forEach(b=>(b.items||[]).forEach(i=>{if(i.id)sold[i.id]=1}));
+ return DB.d.prods.filter(p=>!sold[p.id]&&(+p.stock||0)>0).sort((a,b)=>(+b.stock||0)*(+b.cost||0)-(+a.stock||0)*(+a.cost||0))}
+const rpKeyArg=k=>encodeURIComponent(String(k)).replace(/'/g,'%27');
+function rpItem(k){try{k=decodeURIComponent(k)}catch(e){}const sp=span(),x=rpItemStats(sp).find(v=>(v.id||('n:'+v.name))===k);
+ const p=(x&&x.id?DB.d.prods.find(v=>v.id===x.id):null)||DB.d.prods.find(v=>v.id===k),name=x?x.name:(p?p.name:'Item'),stock=p?+p.stock||0:null;
+ openSheet(`<h3>${esc(name)}</h3><p class="mut">${p&&p.cat?esc(p.cat)+' • ':''}${RG==='custom'?'Selected range':'Current period'}</p>
+ <div class="ln"><span>Quantity sold</span><b>${x?x.qty:0}</b></div>
+ <div class="ln"><span>Revenue</span><b>${inr(x?x.revenue:0)}</b></div>
+ <div class="ln"><span>Cost</span><b>${inr(x?x.cost:0)}</b></div>
+ <div class="ln"><span>Profit</span><b>${inr(x?x.profit:0)}</b></div>
+ <div class="ln"><span>Margin</span><b>${rpPct(x?x.margin:0)}</b></div>
+ <div class="ln"><span>Stock left</span><b>${stock==null?'—':stock}</b></div>
+ <div class="acts"><button class="btn o" onclick="closeAll()">Close</button></div>`)}
+function rpItemsHTML(sp){const items=rpItemStats(sp),dead=rpDeadStock(sp);
+ if(RIM==='dead'){if(!dead.length)return rpEmpty('No dead stock');
+  return `<div class="rp-list">${dead.slice(0,10).map(p=>`<button type="button" class="rp-row" onclick="rpItem('${rpKeyArg(p.id)}')"><div class="rp-main"><b>${esc(p.name)}</b><small>${esc(p.cat||'—')} • ${+p.stock||0} in stock</small></div><div class="rp-end"><b>${inr((+p.stock||0)*(+p.cost||0))}</b><small>stock value</small></div></button>`).join('')}</div>`}
+ if(!items.length)return rpEmpty();
+ let arr;
+ if(RIM==='top-qty')arr=[...items].sort((a,b)=>b.qty-a.qty).slice(0,10);
+ else if(RIM==='bottom-profit')arr=[...items].sort((a,b)=>a.profit-b.profit).slice(0,10);
+ else arr=[...items].sort((a,b)=>b.profit-a.profit).slice(0,10);
+ return `<div class="rp-list">${arr.map(x=>`<button type="button" class="rp-row" onclick="rpItem('${rpKeyArg(x.id||('n:'+x.name))}')"><div class="rp-main"><b>${esc(x.name)}</b><small>Qty ${x.qty} • Rev ${inr(x.revenue)} • ${rpPct(x.margin)} margin</small></div><div class="rp-end"><b>${inr(x.profit)}</b><small>${x.stock==null?'—':x.stock+' left'}</small></div></button>`).join('')}</div>`}
+function rpItemSort(mode,btn){RIM=mode;const box=$('#rpItems');if(box)box.innerHTML=rpItemsHTML(span());
+ const p=btn&&btn.parentNode;if(p)p.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn))}
+function rpCustStats(s){const m={};
+ DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,s)).forEach(b=>{
+  if(!b.cust&&!b.custId)return;const k=b.custId||('n:'+b.cust),x=m[k]||(m[k]={id:b.custId||'',name:b.cust||'Customer',bills:0,revenue:0,due:0});
+  x.bills++;x.revenue+=(+b.total||0)});
+ const out=Object.values(m);
+ out.forEach(x=>{const c=x.id?DB.d.custs.find(v=>v.id===x.id):null;x.due=c?+c.due||0:0});
+ return out.sort((a,b)=>b.revenue-a.revenue)}
+function rpCustHTML(sp){const arr=rpCustStats(sp),dues=DB.d.custs.filter(c=>(+c.due||0)>0).sort((a,b)=>(+b.due||0)-(+a.due||0));let h='';
+ if(arr.length)h+=`<div class="rp-sub">Top customers</div><div class="rp-list">${arr.slice(0,5).map(x=>`<div class="rp-row"><div class="rp-main"><b>${esc(x.name)}</b><small>${x.bills} bill${x.bills===1?'':'s'}</small></div><div class="rp-end"><b>${inr(x.revenue)}</b>${x.due>0?`<small class="rp-gold">Due ${inr(x.due)}</small>`:''}</div></div>`).join('')}</div>`;
+ if(dues.length)h+=`<div class="rp-sub">Pending dues</div><div class="rp-list">${dues.slice(0,5).map(c=>`<div class="rp-row"><div class="rp-main"><b>${esc(c.name)}</b><small>${esc(c.phone||'Credit balance')}</small></div><div class="rp-end"><b class="rp-gold">${inr(c.due)}</b><small>due</small></div></div>`).join('')}</div>`;
+ return h||rpEmpty('No customers')}
+function rpHour(h){const f=x=>x===0?'12 AM':x<12?x+' AM':x===12?'12 PM':(x-12)+' PM';return f(h)+' – '+f((h+1)%24)}
+function rpTimeHTML(sp){const bills=DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,sp));if(!bills.length)return rpEmpty();
+ const hours=Array(24).fill(0),days=Array(7).fill(0);
+ bills.forEach(b=>{const d=new Date(b.t);hours[d.getHours()]++;days[d.getDay()]++});
+ const top=a=>a.reduce((bi,v,i,ar)=>v>ar[bi]?i:bi,0),bh=top(hours),bd=top(days),dn=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+ return `<div class="rp-list">
+  <div class="rp-row"><div class="rp-main"><b>Busiest hour</b><small>Most bills saved</small></div><div class="rp-end"><b>${rpHour(bh)}</b><small>${hours[bh]} bill${hours[bh]===1?'':'s'}</small></div></div>
+  <div class="rp-row"><div class="rp-main"><b>Busiest day</b><small>Most bills saved</small></div><div class="rp-end"><b>${dn[bd]}</b><small>${days[bd]} bill${days[bd]===1?'':'s'}</small></div></div>
+  <div class="rp-row"><div class="rp-main"><b>Bills this period</b><small>Current range</small></div><div class="rp-end"><b>${bills.length}</b><small>total</small></div></div>
+ </div>`}
+function rpInsights(sp){const out=[],cm={};
+ DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,sp)).forEach(b=>(b.items||[]).forEach(i=>{
+  const c=i.cat||'—',q=+i.qty||0,x=cm[c]||(cm[c]={rev:0,cost:0});x.rev+=(+i.price||0)*q;x.cost+=(+i.cost||0)*q}));
+ const cats=Object.entries(cm).map(([name,v])=>({name,rev:v.rev,margin:v.rev?(v.rev-v.cost)/v.rev*100:0})).filter(x=>x.rev>0).sort((a,b)=>a.margin-b.margin);
+ if(cats.length)out.push(`${cats[0].name} has the lowest margin at ${rpPct(cats[0].margin)}.`);
+ const d30=[sod(Date.now())-29*864e5,Date.now()],sold={};
+ DB.d.bills.filter(b=>!b.cancelled&&inSpan(b.t,d30)).forEach(b=>(b.items||[]).forEach(i=>{if(i.id)sold[i.id]=1}));
+ const dead=DB.d.prods.filter(p=>!sold[p.id]&&(+p.stock||0)>0);
+ if(dead.length)out.push(`${dead.length} item${dead.length===1?'':'s'} have not sold in 30 days.`);
+ const low=DB.d.prods.filter(p=>(+p.stock||0)<=(+p.min||0));
+ if(low.length)out.push(`Low stock: ${low.slice(0,3).map(p=>p.name).join(', ')}${low.length>3?'…':''}.`);
+ const dueCust=DB.d.custs.filter(c=>(+c.due||0)>0),due=dueCust.reduce((a,c)=>a+(+c.due||0),0);
+ if(due>0)out.push(`${inr(due)} pending across ${dueCust.length} customer${dueCust.length===1?'':'s'}.`);
+ if(!out.length)out.push('Not enough data yet. Add a few bills to see insights.');
+ return `<div class="rp-list">${out.slice(0,5).map(t=>`<div class="rp-insight"><i></i><span>${esc(t)}</span></div>`).join('')}</div>`}
+function rpSec(title,sub,body){return `<div class="rp-sec"><h3>${title}</h3>${sub?`<p class="rp-sub">${sub}</p>`:''}${body}</div>`}
+V.reports=()=>{const sp=span(),s=summary(sp),ps=rpPrevSpan(sp),pv=ps?summary(ps):null;
+ const net=s.net-s.ret,margin=net?s.profit/net*100:0,avg=s.n?net/s.n:0;
+ const pnet=pv?pv.net-pv.ret:0,pmargin=pv&&pnet?pv.profit/pnet*100:0,pavg=pv&&pv.n?pnet/pv.n:0;
+ const dlt=(cur,prev)=>pv?rpDelta(cur,prev):null;
+ const kpis=[
+  rpKpi('Net sales',inr(net),dlt(net,pnet)),
+  rpKpi('Bills',String(s.n),dlt(s.n,pv?pv.n:0)),
+  rpKpi('Profit',inr(s.profit),dlt(s.profit,pv?pv.profit:0)),
+  rpKpi('Margin',rpPct(margin),pv?rpDelta(margin,pmargin):null,'pp'),
+  rpKpi('Purchase',inr(s.buy),dlt(s.buy,pv?pv.buy:0),'neutral'),
+  rpKpi('Avg bill value',inr(avg),dlt(avg,pavg)),
+  rpKpi('GST collected',inr(s.tax),dlt(s.tax,pv?pv.tax:0))
+ ].join(''),rows=rpTrendRows(sp);
+ return `<div class="rp-page">
+ <div class="pagehead"><div><h1>Reports</h1><p>Sales, profit, payments</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="exportSales()">Excel</button><button class="btn o sm" onclick="Print.page()">PDF</button></div></div>
+ <div class="seg rp-period">${[['today','Today'],['week','7 Days'],['month','30 Days'],['year','Year'],['all','All'],['custom','Custom']].map(r=>`<button type="button" class="${RG===r[0]?'on':''}" onclick="RG='${r[0]}';render()">${r[1]}</button>`).join('')}</div>
  ${RG==='custom'?`<div class="fg"><div><label class="lb">From</label><input type="date" value="${RF}" onchange="RF=this.value;render()"></div><div><label class="lb">To</label><input type="date" value="${RT}" onchange="RT=this.value;render()"></div></div>`:''}
- <div class="stats"><div class="stat"><small>Net sales</small><strong>${inr(s.net-s.ret)}</strong></div><div class="stat"><small>Bills</small><strong>${s.n}</strong></div><div class="stat"><small>Profit</small><strong>${inr(s.profit)}</strong></div><div class="stat"><small>Purchase</small><strong>${inr(s.buy)}</strong></div></div>
- <div class="panel card"><h3>Payments</h3>${R('Cash',s.Cash)}${R('UPI',s.UPI)}${R('Card',s.Card)}${R('Credit',s.Credit)}${R('Gross sales',s.gross)}${R('Discount',s.disc)}${R('GST collected',s.tax)}${R('Sales returns',s.ret)}</div>
- <div class="panel card"><h3>Best selling</h3>${s.top.map(t=>`<div class="ln"><span>${esc(t[0])} × ${t[1].q}</span><b>${inr(t[1].a)}</b></div>`).join('')||'<p class="muted">No data</p>'}</div>
- <div class="panel card"><h3>Category-wise</h3>${s.cat.map(c=>R(esc(c[0]),c[1])).join('')||'<p class="muted">No data</p>'}</div>`};
+ <div class="rp-kpis">${kpis}</div>
+ ${rpSec('Sales trend','Sales by period',rpTrendChart(rows,s))}
+ ${rpSec('Sales vs Purchase vs Profit','',rpCompareChart(s))}
+ ${rpSec('Payment split','',rpDonutChart(s))}
+ ${rpSec('Category-wise sales','',rpCatChart(s))}
+ ${rpSec('Item analysis','Tap an item for details',`<div class="rp-chips"><button type="button" class="${RIM==='top-profit'?'on':''}" onclick="rpItemSort('top-profit',this)">Top profit</button><button type="button" class="${RIM==='bottom-profit'?'on':''}" onclick="rpItemSort('bottom-profit',this)">Bottom profit</button><button type="button" class="${RIM==='top-qty'?'on':''}" onclick="rpItemSort('top-qty',this)">Top qty</button><button type="button" class="${RIM==='dead'?'on':''}" onclick="rpItemSort('dead',this)">Dead stock</button></div><div id="rpItems">${rpItemsHTML(sp)}</div>`)}
+ ${rpSec('Customer analysis','',rpCustHTML(sp))}
+ ${rpSec('Time analysis','',rpTimeHTML(sp))}
+ ${rpSec('Insights','',rpInsights(sp))}
+ </div>`};
+AFTER.reports=()=>{const t=document.querySelector('.rp-period'),b=t&&t.querySelector('button.on');if(!t||!b)return;
+ const l=b.offsetLeft-6,r=l+b.offsetWidth+6;
+ if(l<t.scrollLeft)t.scrollLeft=l;else if(r>t.scrollLeft+t.clientWidth)t.scrollLeft=r-t.clientWidth};
 /* Excel export (SheetJS loaded on demand) */
 function xlsx(){return window.XLSX?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';s.onload=ok;s.onerror=()=>{toast('Internet connection required');no()};document.head.appendChild(s)})}
 async function saveX(name,rows){await xlsx();const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Sheet1');Save.blob(name+'.xlsx',new Blob([XLSX.write(wb,{bookType:'xlsx',type:'array'})],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}))}
