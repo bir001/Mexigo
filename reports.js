@@ -15,12 +15,63 @@ function homeSpan(p){const d=new Date();d.setHours(0,0,0,0);
  if(p==='month')return [new Date(d.getFullYear(),d.getMonth(),1).getTime(),1e15];
  if(p==='year')return [new Date(d.getFullYear(),0,1).getTime(),1e15];
  return [d.getTime(),1e15]}
-function homeSeries(p){const d=new Date(),b=[];d.setHours(0,0,0,0);
- if(p==='year'){for(let i=11;i>=0;i--){const s=new Date(d.getFullYear(),d.getMonth()-i,1),e=new Date(d.getFullYear(),d.getMonth()-i+1,1).getTime()-1;b.push({label:s.toLocaleDateString('en-IN',{month:'short'}),start:s.getTime(),end:e})}}
- else if(p==='month'){for(let i=5;i>=0;i--){const e=d.getTime()+864e5-1-i*7*864e5;b.push({label:i===0?'This wk':'W'+(6-i),start:e-7*864e5+1,end:e})}}
- else{for(let i=6;i>=0;i--){const s=d.getTime()-i*864e5;b.push({label:new Date(s).toLocaleDateString('en-IN',{weekday:'short'}),start:s,end:s+864e5-1})}}
- return b.map(x=>({...x,sales:DB.d.bills.filter(v=>!v.cancelled&&v.t>=x.start&&v.t<=x.end).reduce((a,v)=>a+v.total,0),buy:DB.d.buys.filter(v=>v.t>=x.start&&v.t<=x.end).reduce((a,v)=>a+v.qty*v.cost,0)}))}
-function homeBarInfo(i){const x=HDS[i];if(x)toast(x.label+' — Sales '+inr(x.sales)+' · Purchase '+inr(x.buy))}
+let HG='7',HGTIP=null;
+function hdShort(v){v=Math.abs(+v||0);
+ if(v>=1e7)return (v/1e7).toFixed(1).replace(/\.0$/,'')+'Cr';
+ if(v>=1e5)return (v/1e5).toFixed(1).replace(/\.0$/,'')+'L';
+ if(v>=1e3)return (v/1e3).toFixed(1).replace(/\.0$/,'')+'k';
+ return String(Math.round(v))}
+function hdNice(v){v=+v||0;if(v<=0)return 100;const p=Math.pow(10,Math.floor(Math.log10(v))),n=v/p;
+ return (n<=1?1:n<=2?2:n<=5?5:10)*p}
+function hdGraphSeries(){const d=new Date();d.setHours(0,0,0,0);const out=[],t0=d.getTime();
+ if(HG==='30'){const st0=t0-29*864e5;
+  for(let i=0;i<6;i++){const st=st0+i*5*864e5,en=st+5*864e5-1;
+   out.push({label:new Date(st).toLocaleDateString('en-IN',{day:'2-digit',month:'short'}),start:st,end:en})}}
+ else for(let i=6;i>=0;i--){const st=t0-i*864e5;
+  out.push({label:new Date(st).toLocaleDateString('en-IN',{weekday:'short'}),start:st,end:st+864e5-1})}
+ return out.map(x=>{const bills=DB.d.bills.filter(b=>!b.cancelled&&b.t>=x.start&&b.t<=x.end);
+  const sales=bills.reduce((a,b)=>a+(+b.total||0),0),tax=bills.reduce((a,b)=>a+(+b.tax||0),0);
+  const cost=bills.reduce((a,b)=>a+(b.items||[]).reduce((q,i)=>q+(+i.cost||0)*(+i.qty||0),0),0);
+  const ret=DB.d.rets.filter(r=>r.t>=x.start&&r.t<=x.end).reduce((a,r)=>a+(+r.amt||0),0);
+  return {...x,sales,buy:DB.d.buys.filter(b=>b.t>=x.start&&b.t<=x.end).reduce((a,b)=>a+(+b.qty||0)*(+b.cost||0),0),profit:sales-tax-cost-ret}})}
+function hdNet(){const d=new Date();d.setHours(0,0,0,0);const t0=d.getTime(),dur=HG==='30'?30:7,start=t0-(dur-1)*864e5;
+ const cur=summary([start,1e15]),prev=summary([start-dur*864e5,start-1]);
+ const net=cur.net-cur.ret,pnet=prev.net-prev.ret;
+ return{net,pnet,delta:pnet?(net-pnet)/Math.abs(pnet)*100:(net?100:0)}}
+function hdGraphSvg(rows){const W=304,H=164,L=38,R=6,T=18,B=24,pw=W-L-R,ph=H-T-B;
+ const max=Math.max(1,...rows.map(x=>Math.max(x.sales,x.buy))),top=hdNice(max),mid=top/2,n=rows.length;
+ const gw=pw/n,bw=Math.min(11,Math.max(3,gw*.26)),gap=Math.max(1.5,bw*.22);
+ const grid=[0,mid,top].map(v=>{const y=H-B-(v/top)*ph;
+  return`<line x1="${L}" y1="${y.toFixed(1)}" x2="${W-R}" y2="${y.toFixed(1)}" stroke="var(--ln)" stroke-width="1"/><text x="${L-4}" y="${(y+3).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--mut)">₹${hdShort(v)}</text>`}).join('');
+ const bars=rows.map((x,i)=>{const c=L+gw*(i+.5),sH=x.sales/top*ph,bH=x.buy/top*ph;
+  const sx=c-(bw+gap)/2,bx=c+(gap/2),sy=H-B-sH,by=H-B-bH;
+  const sl=x.sales>0?`<text x="${(sx+bw/2).toFixed(1)}" y="${(sy-3).toFixed(1)}" text-anchor="middle" font-size="7" fill="var(--mut)">${hdShort(x.sales)}</text>`:'';
+  const bl=x.buy>0?`<text x="${(bx+bw/2).toFixed(1)}" y="${(by-3).toFixed(1)}" text-anchor="middle" font-size="7" fill="var(--mut)">${hdShort(x.buy)}</text>`:'';
+  return`<rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,sH).toFixed(1)}" rx="2" fill="var(--b)"/>`+
+   `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${Math.max(0,bH).toFixed(1)}" rx="2" fill="var(--gold)"/>`+sl+bl+
+   `<text x="${c.toFixed(1)}" y="${H-7}" text-anchor="middle" font-size="10" fill="var(--mut)">${esc(x.label)}</text>`}).join('');
+ const hits=rows.map((x,i)=>`<rect data-hit="${i}" x="${(L+gw*i).toFixed(1)}" y="${T}" width="${gw.toFixed(1)}" height="${ph}" fill="transparent" style="cursor:pointer" onclick="hdGraphPick(${i})"/>`).join('');
+ return `<svg id="hdGraph" class="hd-graph-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="Sales versus purchase chart">${grid}${bars}${hits}</svg>`}
+function hdGraphPick(i){const x=HDS[i],tip=$('#hdTip');if(!x||!tip)return;
+ if(HGTIP===i){HGTIP=null;tip.classList.remove('on');return}
+ HGTIP=i;const pc=x.profit>=0?'ok':'bad';
+ tip.innerHTML=`<b>${esc(x.label)}</b><span><i class="s"></i>Sales<b>${inr(x.sales)}</b></span><span><i class="b"></i>Purchase<b>${inr(x.buy)}</b></span><span><i class="${pc}"></i>Profit<b class="${pc}">${inr(x.profit)}</b></span>`;
+ tip.classList.add('on');
+ const svg=$('#hdGraph'),hit=svg&&svg.querySelector('[data-hit="'+i+'"]');
+ if(!svg||!hit)return;
+ const sr=svg.getBoundingClientRect(),hr=hit.getBoundingClientRect(),br=tip.parentNode.getBoundingClientRect();
+ const left=hr.left+hr.width/2-br.left,w=Math.min(190,br.width-8);
+ tip.style.left=Math.max(w/2+2,Math.min(left,br.width-w/2-2))+'px';tip.style.top='2px'}
+function hdGraphBody(){const rows=hdGraphSeries();HDS=rows;HGTIP=null;
+ const n=hdNet(),cls=n.delta>.05?'up':n.delta<-.05?'down':'flat';
+ const cmp=n.pnet>0?`<span class="hd-delta ${cls}">${n.delta>0?'+':''}${(Math.round(n.delta*10)/10)}% vs ${HG==='30'?'previous 30 days':'last week'}</span>`:'';
+ const empty=!rows.some(x=>x.sales>0||x.buy>0);
+ return `<div class="hd-graph-head"><div><h3>Sales vs Purchase</h3><p class="hd-net">Net ${HG==='30'?'last 30 days':'this week'}: <b>${inr(n.net)}</b> ${cmp}</p></div>
+  <div class="hd-graph-toggle">${[['7','7 Days'],['30','30 Days']].map(t=>`<button type="button" class="${HG===t[0]?'on':''}" onclick="hdGraphSet('${t[0]}')">${t[1]}</button>`).join('')}</div></div>
+ <div class="hd-legend"><span><i class="s"></i>Sales</span><span><i class="b"></i>Purchase</span><span class="hd-legend-hint">Tap a bar for profit</span></div>
+ <div class="hd-chart-body">${empty?`<div class="hd-graph-empty">No sales yet - make your first bill</div>`:hdGraphSvg(rows)}<div class="hd-tip" id="hdTip" aria-live="polite"></div></div>
+ <div class="hd-graph-foot"><span>Amounts in ₹</span><a class="hd-report-link" onclick="go('reports')">View in Reports ${I('right',14)}</a></div>`}
+function hdGraphSet(p){HG=p;const el=$('#hdGraphCard');if(el)el.innerHTML=hdGraphBody()}
 function hdSwipeStart(e){HDX=e.changedTouches&&e.changedTouches[0]?e.changedTouches[0].clientX:null}
 function hdSwipeEnd(e){if(HDX==null||!e.changedTouches||!e.changedTouches[0])return;const dx=e.changedTouches[0].clientX-HDX;HDX=null;if(Math.abs(dx)<40)return;
  const order=['today','month','year'];let i=order.indexOf(HP);i=dx<0?Math.min(order.length-1,i+1):Math.max(0,i-1);if(order[i]!==HP){HP=order[i];render()}}
@@ -31,9 +82,7 @@ function hdMoreToggle(force){const p=$('#hd-more-panel'),b=$('#hd-more-btn');if(
  p.classList.toggle('on',open);p.inert=!open;p.setAttribute('aria-hidden',open?'false':'true');
  b.setAttribute('aria-expanded',open?'true':'false');
  const l=b.querySelector('span:last-child');if(l)l.textContent=open?'Less':'More'}
-V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.stock<=p.min),series=homeSeries(HP);HDS=series;
- const max=Math.max(1,...series.map(x=>Math.max(x.sales,x.buy)));
- const bar=(v,c)=>`<i class="hd-bar ${c}" style="height:${v?Math.max(3,Math.round(v/max*100)):0}%"></i>`;
+V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.stock<=p.min);
  return `<div class="hd-home"><div class="pagehead"><div><h1>${esc(D.set.name)}</h1><p>Business dashboard • ${navigator.onLine?'Online':'Offline'}</p></div><button class="ib" onclick="openDrawer()" aria-label="All tools">${I('grid',20)}</button></div>
  <div class="hero2 hd-hero" ontouchstart="hdSwipeStart(event)" ontouchend="hdSwipeEnd(event)">
   <div class="hd-hero-top"><small>${HP_LABEL[HP]} overview</small><div class="hd-toggle">${[['today','Today'],['month','This Month'],['year','This Year']].map(t=>`<button class="${HP===t[0]?'on':''}" onclick="HP='${t[0]}';render()">${t[1]}</button>`).join('')}</div></div>
@@ -105,11 +154,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('printer','Printers',"go('settings')")}
   ${homeTile('store','Stock',"go('stock')")}
  </div></div>
- <div class="panel card hd-chart">
-  <div class="hd-chart-head"><div><h3>Sales vs Purchase</h3><p class="muted">${HP==='year'?'Last 12 months':HP==='month'?'Last 6 weeks':'Last 7 days'}</p></div><div class="hd-legend"><i class="s"></i>Sales<i class="b"></i>Purchase</div></div>
-  <div class="hd-bars ${HP==='year'?'y12':''}">${series.map((x,i)=>`<div class="hd-bucket" onclick="homeBarInfo(${i})"><div class="hd-cols">${bar(x.sales,'s')}${bar(x.buy,'b')}</div><small>${esc(x.label)}</small></div>`).join('')}</div>
-  <div class="hd-axis"><span>${inr(0)}</span><span>${inr(max)}</span></div>
- </div>
+ <div class="panel card hd-chart hd-graph-card" id="hdGraphCard">${hdGraphBody()}</div>
  ${low.length?`<div class="hd-alert" onclick="go('stock')"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`:''}</div>`};
 const retAmt=b=>DB.d.rets.filter(x=>x.billId===b.id).reduce((s,x)=>s+x.amt,0);
 /* ---- Bills history: Sales / Purchases / Quotations / More ---- */

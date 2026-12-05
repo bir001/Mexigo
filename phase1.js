@@ -49,10 +49,10 @@ function dayBook(){const rows=[],D=DB.d;
  <div class="ledger">${rows.slice(0,60).map(r=>`<div class="lgrow" onclick="${r.act}" style="cursor:pointer"><div class="lgd"><b>${esc(r.type)}</b><small>${fmtD(r.t)} • ${esc(r.party)}</small></div><div class="lgamt"><b class="${r.amt<0?'cr':'dr'}">${r.amt<0?'-':''}${inr(Math.abs(r.amt))}</b><small>${r.amt<0?'Out':'In'}</small></div></div>`).join('')||'<div class="emptybox">No vouchers yet.</div>'}</div>
  <button class="btn o w" onclick="closeAll()">Close</button>`)}
 
-V.parties=()=>{const D=DB.d,low=D.prods.filter(p=>p.stock<=p.min),flow=cashflowSeries(),rec=partyTotals();
+V.parties=()=>{const D=DB.d,low=D.prods.filter(p=>p.stock<=p.min),rec=partyTotals();
  const stockVal=D.prods.reduce((s,p)=>s+(+p.stock||0)*(+p.cost||0),0);
- const maxFlow=Math.max(1,...flow.map(x=>Math.max(x.sales,x.buy))),maxParty=Math.max(1,rec.rec,rec.pay);
- const pct=v=>Math.max(3,Math.round(v/maxFlow*100)),bpct=v=>v>0?Math.max(2,Math.round(v/maxParty*100)):0;
+ const maxParty=Math.max(1,rec.rec,rec.pay);
+ const bpct=v=>v>0?Math.max(2,Math.round(v/maxParty*100)):0;
  return `<div class="pagehead"><div><h1>Stock &amp; Parties</h1><p>Tally overview • inventory, receivables and payables</p></div><button class="btn o sm" onclick="go('stock')">${I('store',15)} Inventory</button></div>
  <div class="tally-kpis">
   <div class="tally-kpi"><span class="tk-ic">${I('store',19)}</span><small>Total Stock Value</small><b>${inr(stockVal)}</b><em>${D.prods.length} items • ${low.length} low</em></div>
@@ -65,9 +65,7 @@ V.parties=()=>{const D=DB.d,low=D.prods.filter(p=>p.stock<=p.min),flow=cashflowS
    <div><div class="flowlab"><span><i class="dot rec"></i>Receivable</span><b class="dr">${inr(rec.rec)}</b></div><div class="flowbar"><i style="width:${bpct(rec.rec)}%"></i></div></div>
    <div><div class="flowlab"><span><i class="dot pay"></i>Payable</span><b>${inr(rec.pay)}</b></div><div class="flowbar pay"><i style="width:${bpct(rec.pay)}%"></i></div></div>
   </div>
-  <div class="flowchart-head"><b>Cashflow</b><small>Sales vs purchases • last 6 months</small></div>
-  <div class="flowchart">${flow.map(x=>`<div class="flowcol"><div class="flowcols"><i class="in" style="height:${x.sales?pct(x.sales):0}%"></i><i class="out" style="height:${x.buy?pct(x.buy):0}%"></i></div><small>${esc(x.label)}</small></div>`).join('')}</div>
-  <div class="flowlegend"><span><i class="in"></i>Sales in</span><span><i class="out"></i>Purchases out</span></div>
+  <div class="tally-flow-link"><a class="hd-report-link" onclick="go('reports')">View in Reports ${I('right',14)}</a></div>
  </div>
  <div class="hd-sec">Quick Tally Masters</div>
  ${partyMasters()}

@@ -1309,3 +1309,40 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .rp-page div.rp-row{cursor:default}
 .rp-page div.rp-row:active{background:transparent}
 @media print{.rp-page{padding-bottom:0}}
+
+/* Step 16: Home Sales vs Purchase graph, compact card, tap tooltip */
+.hd-graph-card{padding:12px;margin-top:14px}
+.hd-graph-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:4px}
+.hd-graph-head h3{margin:0;font-size:15px;font-weight:600;line-height:1.25;color:var(--ink)}
+.hd-net{margin:4px 0 0;font-size:12px;color:var(--mut);line-height:1.35}
+.hd-net b{font-size:15px;font-weight:700;color:var(--ink);white-space:nowrap}
+.hd-delta{font-weight:600;white-space:nowrap;margin-left:2px}
+.hd-delta.up{color:var(--ok)}
+.hd-delta.down{color:var(--bad)}
+.hd-delta.flat{color:var(--mut)}
+.hd-graph-toggle{display:flex;flex:none;flex-wrap:nowrap;gap:4px;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:150px}
+.hd-graph-toggle::-webkit-scrollbar{display:none}
+.hd-graph-toggle button{flex:none;height:34px;min-height:34px;padding:0 12px;border-radius:99px;border:1px solid var(--ln);background:var(--sf);color:var(--mut);font:600 13px 'Plus Jakarta Sans';white-space:nowrap;line-height:1}
+.hd-graph-toggle button.on{background:var(--grad);color:#fff;border-color:transparent}
+.hd-graph-card .hd-legend{font-size:12px;gap:8px;margin:2px 0 4px;flex-wrap:wrap}
+.hd-graph-card .hd-legend span{display:inline-flex;align-items:center;gap:5px}
+.hd-legend-hint{color:var(--mut);font-weight:500;font-size:11px;margin-left:auto}
+.hd-chart-body{position:relative}
+.hd-graph-svg{display:block;width:100%;height:auto;overflow:visible}
+.hd-graph-empty{height:150px;display:flex;align-items:center;justify-content:center;text-align:center;color:var(--mut);font-size:13px;padding:10px}
+.hd-graph-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:4px;font-size:11px;color:var(--mut)}
+.hd-report-link{display:inline-flex;align-items:center;gap:4px;color:var(--b);font-weight:600;font-size:12.5px;white-space:nowrap;cursor:pointer}
+.tally-flow-link{display:flex;justify-content:flex-end;margin-top:12px;padding-top:10px;border-top:1px solid var(--ln)}
+.hd-tip{position:absolute;z-index:5;top:2px;left:50%;transform:translateX(-50%);min-width:150px;max-width:190px;padding:8px 10px;border-radius:10px;background:var(--sf);border:1px solid var(--ln);box-shadow:var(--sh);opacity:0;pointer-events:none;transition:opacity .12s ease;font-size:12px;color:var(--mut);line-height:1.35}
+.hd-tip.on{opacity:1}
+.hd-tip>b{display:block;color:var(--ink);font-size:12px;margin-bottom:3px}
+.hd-tip span{display:flex;align-items:center;gap:5px}
+.hd-tip span b{margin-left:auto;color:var(--ink);font-weight:600}
+.hd-tip i{width:8px;height:8px;border-radius:2px;flex:none}
+.hd-tip i.s{background:var(--b)}
+.hd-tip i.b{background:var(--gold)}
+.hd-tip i.ok{background:var(--ok)}
+.hd-tip i.bad{background:var(--bad)}
+.hd-tip b.ok{color:var(--ok)}
+.hd-tip b.bad{color:var(--bad)}
+@media(max-width:360px){.hd-graph-toggle button{padding:0 9px;font-size:12px}.hd-net{font-size:11px}.hd-legend-hint{display:none}}
