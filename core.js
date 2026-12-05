@@ -16,7 +16,8 @@ const DB={get k(){const b=(typeof Branch!=='undefined'&&Branch.cur)||'main';retu
 const ME={name:'Owner',role:'owner'},can=()=>true;
 const THEMES=[['royal','Royal Blue','#1F5BFF','#0B3BD6'],['dark','Dark','#22C55E','#000000'],['ocean','Ocean','#0A93C9','#066E9C'],['light','Light','#FFFFFF','#000000'],['emerald','Emerald','#12A150','#0A6B36'],['rose','Rose','#E11D69','#A3124B']];
 const THEME_IDS=THEMES.map(t=>t[0]);
-(()=>{const t=document.documentElement.dataset.theme;if(!THEME_IDS.includes(t)){document.documentElement.dataset.theme='royal';try{localStorage.removeItem('mx_theme')}catch(e){}}})();
+const DEFAULT_THEME='dark';
+(()=>{const t=document.documentElement.dataset.theme;if(!THEME_IDS.includes(t)){document.documentElement.dataset.theme=DEFAULT_THEME;try{localStorage.removeItem('mx_theme')}catch(e){}}})();
 const MENU=[
  {t:'Sell',items:[['home','home','Dashboard'],['billing','receipt','Fast Billing'],['scanbill','scan','Scan Billing'],['bills','file','All Bills'],['kot','kot','KOT Management'],['creditnote','file','Credit Note'],['salesreturn','undo','Sales Return'],['returns','truck','Purchase Returns']]},
  {t:'Buy & Stock',items:[['stock','store','Inventory & Purchase'],['products','box','Products & Categories'],['suppliers','truck','Suppliers']]},
@@ -211,16 +212,16 @@ function mxDateStart(){if(mxDateStarted)return;mxDateStarted=true;
  const set=d.set;const hooked=function(v){const r=set.call(this,v);try{if(String(this.type).toLowerCase()==='date')mxDateSync(this)}catch(e){}return r};hooked.__mxDateHook=1;
  Object.defineProperty(P,'value',{get:d.get,set:hooked,configurable:true,enumerable:d.enumerable})}catch(e){}})();
 
-const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:'royal'};
+const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:DEFAULT_THEME};
 function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(THEMES.find(t=>t[0]===c)||THEMES[0])[1];
- $('#drawer').innerHTML=`<div class="dh"><div class="logo"><i class="wm"><span class="wmx">mexi</span><span class="wmg">go</span></i></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
+ $('#drawer').innerHTML=`<div class="dh"><div class="logo brand"><img class="brand-logo" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
  <a class="dme" onclick="newBillGo()">${I('plus',22)}<div>New Bill<small>Start touch billing</small></div></a>
  ${menuLinks(cur)}
  <button class="dthr" onclick="themeSheet()"><span>Theme:</span><b>${tn}</b>${I('right',16)}</button>`;
  $('#drawer').classList.add('open');$('#ov').classList.add('on')}
 function themeSheet(){const c=curTheme();
  openSheet(`<h3>Theme</h3><p class="mut">Choose how Mexigo looks</p><div class="dth dths">${THEMES.map(t=>`<button class="${t[0]===c?'on':''}" onclick="setTheme('${t[0]}',1)"><i style="--c:${t[2]};--bgc:${t[3]}">${t[0]===c?I('check',16):''}</i><span>${t[1]}</span></button>`).join('')}</div>`)}
-function setTheme(n,silent){if(!THEME_IDS.includes(n))n='royal';document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);if(silent)themeSheet();else openDrawer()}
+function setTheme(n,silent){if(!THEME_IDS.includes(n))n=DEFAULT_THEME;document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);if(silent)themeSheet();else openDrawer()}
 function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n}
 function newBillGo(){closeAll();if(typeof Cart!=='undefined'&&Cart.items.length)tabNew();else go('billing')}
 function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='undefined'&&Cloud.prof,e=$('#hset');if(e)e.innerHTML=p?`<span class="avt">${esc((p.name||p.email||'U')[0].toUpperCase())}</span>`:I('user',22)}

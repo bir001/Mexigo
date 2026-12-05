@@ -357,6 +357,12 @@ header{position:relative}
 .wm .wmg{color:var(--wm-go)}
 header .logo{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:1;flex:none;justify-content:center;gap:0;margin:0;white-space:nowrap;line-height:1}
 header>.ib,header .hr{position:relative;z-index:2}
+/* Step 19: image logo (black chip on light themes, bare on dark) */
+.brand{background:#0b0b0b;border-radius:10px;padding:5px 10px;line-height:0}
+.brand .brand-logo{display:block;height:22px;width:auto;max-width:none;border-radius:0!important}
+[data-theme=dark] .brand{background:transparent;border-radius:0;padding:0}
+#drawer .dh .logo.brand{padding:5px 10px}
+[data-theme=dark] #drawer .dh .logo.brand{padding:0}
 @media (max-width:359px){header{padding-left:10px;padding-right:10px}header .logo .wm{font-size:19px}header .hr{gap:6px}}
 
 /* ---- v13: label editor chrome now follows the active theme variables ---- */

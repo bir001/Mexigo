@@ -44,7 +44,7 @@ V.settings=()=>{const s=DB.d.set,v=k=>SD[k]!==undefined?SD[k]:s[k],t=(k,l,ty='te
  ${studioCard(v)}
  ${storagePanel()}
  ${Backup.panel()}
- <div class="about"><img src="logo-sm.png" alt=""><div><b>Mexigo POS</b> • v1.0</div><div>Fast touch billing & inventory</div></div>
+ <div class="about"><img src="icon-192.png" alt=""><div><b>Mexigo POS</b> • v1.0</div><div>Fast touch billing & inventory</div></div>
  ${saveBar()}</div>`};
 function testPrint(){Print.run({no:0,t:Date.now(),cust:'Test',items:[{name:'Sample Item',qty:2,price:50,gst:5},{name:'Sample Tea',qty:1,price:20,gst:0}],sub:120,disc:0,tax:5,total:125,pay:'Cash'})}
 function setK(k,v){DB.d.set[k]=v;DB.save();toast('Saved')}
