@@ -1131,3 +1131,30 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .ds-reg-chips::-webkit-scrollbar{display:none}
 .ds-reg-chips button{flex:none;padding:8px 12px;border-radius:999px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);font-weight:600;font-size:12.5px;white-space:nowrap}
 .ds-reg-chips button.on{background:var(--grad);color:#fff;border-color:transparent}
+
+/* Step 14D: stock take scan/search sheet */
+.stk-take-search{display:flex;gap:8px;align-items:stretch;margin:0 0 8px}
+.stk-take-search .sf{flex:1;min-width:0}
+.stk-take-search .sf input{margin:0;height:46px;min-height:46px}
+.stk-take-sug{display:flex;flex-direction:column;gap:4px;margin:0 0 8px}
+.stk-take-sug:empty{display:none}
+.stk-take-sug .ds-sug-row{border:1px solid var(--ln);border-radius:10px;background:var(--sf)}
+.stk-take-row{border:1px solid var(--ln);border-radius:12px;background:var(--sf);padding:8px 9px;margin:7px 0}
+.stk-take-rowhead{display:flex;align-items:center;gap:6px;min-width:0}
+.stk-take-rowhead b{flex:1;min-width:0;font:700 13px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-take-del{flex:none;width:30px;height:30px;min-height:30px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--mut);cursor:pointer}
+.stk-take-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-top:7px}
+.stk-take-grid label,.stk-take-grid>div{display:block;min-width:0;margin:0}
+.stk-take-grid span{display:block;margin:0 0 3px 2px;font-size:9.5px;font-weight:700;color:var(--mut);text-transform:uppercase;letter-spacing:.03em;line-height:1}
+.stk-take-sys{display:flex;align-items:center;height:38px;padding:0 8px;font:700 13px Sora;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-take-grid input{width:100%;height:38px;min-height:38px;margin:0;padding:0 8px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font-size:13px;min-width:0}
+.stk-take-diff b{display:flex;align-items:center;justify-content:flex-end;height:38px;padding:0 9px;border:1.5px solid var(--ln);border-radius:10px;background:var(--bg);font:700 13px Sora;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stk-take-diff b.pos{color:var(--ok)}
+.stk-take-diff b.neg{color:var(--bad)}
+.stk-take-diff b.zero{color:var(--ink)}
+.stk-take-sum{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 12px}
+.stk-take-chip{display:inline-flex;align-items:center;gap:5px;padding:7px 11px;border:1px solid var(--ln);border-radius:999px;background:var(--sf);color:var(--mut);font-size:12px;font-weight:600}
+.stk-take-chip b{font:700 13px Sora;color:var(--ink)}
+.stk-take-chip b.pos{color:var(--ok)}
+.stk-take-chip b.neg{color:var(--bad)}
+@media(max-width:359px){.stk-take-grid input,.stk-take-sys,.stk-take-diff b{font-size:12.5px}}

@@ -94,6 +94,52 @@ function stockScanNew(code){openSheet(`<h3>New barcode</h3><p class="mut" style=
  <div class="acts"><button class="btn o" onclick="stockScan()">Skip</button><button class="btn b" onclick="stockScanCreate()">Create item</button></div>`)}
 function stockScanCreate(){const code=SSC;closeAll();prodForm('',code)}
 
+/* ---- stock take: scan/search items, enter counted qty, apply differences ---- */
+let STKT=null;
+function stockTakeOpen(){STKT={rows:[]};stockTakeRender()}
+function stockTakeSheetHtml(){
+ return `<h3>Stock take</h3><p class="mut" style="margin:4px 0 10px">Scan or search each item, enter the counted quantity, then apply.</p>
+  <div class="stk-take-search"><div class="sf">${I('search',18)}<input id="stkTakeSearch" placeholder="Search item or scan barcode…" autocomplete="off" oninput="stockTakeSearch(this.value)"></div><button type="button" class="pp-scan" onclick="stockTakeScan()" aria-label="Scan item" title="Scan item">${I('scan',18)}</button></div>
+  <div class="stk-take-sug" id="stkTakeSug"></div>
+  <div id="stkTakeRows">${stockTakeRowsHtml()}</div>
+  <div class="stk-take-sum" id="stkTakeSum">${stockTakeSummaryHtml()}</div>
+  <div class="acts"><button class="btn o" onclick="stockTakeCancel()">Cancel</button><button class="btn b" onclick="stockTakeApply()">Apply</button></div>`}
+function stockTakeRender(){openSheet(stockTakeSheetHtml());
+ const sx=document.querySelector('#sheet-body .sx');if(sx)sx.onclick=()=>stockTakeCancel();
+ const ov=$('#ov');if(ov)ov.onclick=()=>stockTakeCancel()}
+function stockTakeRowsHtml(){if(!STKT||!STKT.rows.length)return '<div class="emptybox">Scan a barcode or search an item to start counting.</div>';
+ return STKT.rows.map(r=>{const d=(+r.count||0)-(+r.sys||0),cls=d>0?'pos':d<0?'neg':'zero';
+  return `<div class="stk-take-row" id="stkTakeRow-${r.id}"><div class="stk-take-rowhead"><b>${esc(r.name)}</b><button type="button" class="stk-take-del" onclick="stockTakeRemove('${r.id}')" aria-label="Remove">${I('x',14)}</button></div>
+   <div class="stk-take-grid"><div><span>System</span><b class="stk-take-sys">${r.sys}</b></div><label><span>Counted</span><input id="stkTakeQty-${r.id}" type="number" inputmode="numeric" min="0" value="${r.count}" oninput="stockTakeCount('${r.id}',this.value)"></label><div class="stk-take-diff"><span>Diff</span><b id="stkTakeDiff-${r.id}" class="${cls}">${d>0?'+':''}${d}</b></div></div></div>`}).join('')}
+function stockTakeSummaryHtml(){const rows=STKT&&STKT.rows||[],n=rows.length,total=rows.reduce((s,r)=>s+((+r.count||0)-(+r.sys||0)),0),cls=total>0?'pos':total<0?'neg':'zero';
+ return `<span class="stk-take-chip">Items counted <b>${n}</b></span><span class="stk-take-chip">Total difference <b class="${cls}">${total>0?'+':''}${total}</b></span>`}
+function stockTakeSearch(v){const box=$('#stkTakeSug');if(!box)return;const q=String(v||'').trim().toLowerCase();
+ if(!q){box.innerHTML='';return}
+ const l=DB.d.prods.filter(p=>p.name.toLowerCase().includes(q)||String(p.bc||'').toLowerCase()===q).slice(0,6);
+ box.innerHTML=l.length?l.map(p=>`<button type="button" class="ds-sug-row" onclick="stockTakePick('${p.id}')"><span>${esc(p.name)}</span><small>Stock ${p.stock}${p.bc?' • '+esc(p.bc):''}</small></button>`).join(''):'<div class="ln"><span>No items found</span></div>'}
+function stockTakePick(id){const p=DB.d.prods.find(x=>x.id===id);if(p)stockTakeAdd(p)}
+function stockTakeAdd(p){if(!STKT)STKT={rows:[]};let r=STKT.rows.find(x=>x.id===p.id);
+ if(r)r.count=(+r.count||0)+1;else{const sys=+p.stock||0;r={id:p.id,name:p.name,sys,count:sys};STKT.rows.push(r)}
+ stockTakeRender();stockTakeFocus(r.id)}
+function stockTakeFocus(id){setTimeout(()=>{const row=$('#stkTakeRow-'+id);if(row&&row.scrollIntoView){try{row.scrollIntoView({block:'nearest',behavior:'smooth'})}catch(e){}}const inp=$('#stkTakeQty-'+id);if(inp){inp.focus();try{inp.select()}catch(e){}}},80)}
+function stockTakeRemove(id){if(!STKT)return;STKT.rows=STKT.rows.filter(x=>x.id!==id);stockTakeRender()}
+function stockTakeCount(id,val){const r=STKT&&STKT.rows.find(x=>x.id===id);if(!r)return;r.count=val===''?0:Math.max(0,+val||0);
+ const d=(+r.count||0)-(+r.sys||0),el=$('#stkTakeDiff-'+id);if(el){el.className=d>0?'pos':d<0?'neg':'zero';el.textContent=(d>0?'+':'')+d}
+ const sum=$('#stkTakeSum');if(sum)sum.innerHTML=stockTakeSummaryHtml()}
+function stockTakeScan(){if(!STKT)STKT={rows:[]};mxScan({continuous:true,onResult:stockTakeScanCode});
+ const sx=document.querySelector('#sheet-body .sx');if(sx)sx.onclick=()=>{mxScanCleanup(true);stockTakeRender()};
+ const ov=$('#ov');if(ov)ov.onclick=()=>{mxScanCleanup(true);stockTakeRender()}}
+function stockTakeScanCode(code){const p=stockScanFind(code);mxScanCleanup(true);if(!p){toast('Item not found for this barcode');stockTakeRender();return}stockTakeAdd(p)}
+async function stockTakeApply(){const rows=STKT&&STKT.rows||[];if(!rows.length)return toast('Scan or add items first');
+ const changes=rows.filter(r=>(+r.count||0)!==(+r.sys||0));if(!changes.length)return toast('No differences to apply');
+ const ok=await mxConfirm(`Adjust stock for ${changes.length} item${changes.length===1?'':'s'}?`,{title:'Apply stock take',okText:'Apply'});
+ if(!ok)return;let n=0;
+ changes.forEach(r=>{const d=stockApplyAdjust(r.id,r.count,'Stock take','Counted '+r.count);if(d!==null&&d!==0)n++});
+ DB.save();STKT={rows:[]};closeAll();const ov=$('#ov');if(ov)ov.onclick=()=>closeAll();render();
+ toast(`${n} item${n===1?'':'s'} adjusted`)}
+async function stockTakeCancel(){if(STKT&&STKT.rows.length){const ok=await mxConfirm('Discard stock take?',{title:'Discard stock take',okText:'Discard',danger:true});if(!ok)return}
+ STKT={rows:[]};closeAll();const ov=$('#ov');if(ov)ov.onclick=()=>closeAll()}
+
 V.stock=()=>{const D=DB.d;
  if(SC!=='All'&&!D.cats.includes(SC))SC='All';
  const s=stockStats(),sortTxt={name:'Name',qty:'Qty ↑',qtyDesc:'Qty ↓',value:'Value'}[SSORT]||'Low stock',n=stockFiltered().length;
@@ -108,6 +154,7 @@ V.stock=()=>{const D=DB.d;
  <div id="stkAlert">${stockAlert()}</div>
  <div class="pp-tools" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="pp-scan" onclick="stockScan()" aria-label="Scan to add stock" title="Scan to add stock">${I('scan',18)}</button><button type="button" class="pp-sort" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button></div>
  <div class="pp-chips">
+  <button type="button" class="pp-chip" onclick="stockTakeOpen()">${I('list',14)} Stock take</button>
   <button type="button" class="pp-chip ${SC!=='All'?'on':''}" onclick="stockCatMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>${SC==='All'?'All categories':esc(SC)}</span>${I('chev',12)}</button>
   <button type="button" class="pp-chip ${SLOW?'on':''}" onclick="stockToggleLow()" id="stkLowChip">Low stock (${s.low})</button>
   <button type="button" class="pp-chip ${SOUT?'on':''}" onclick="stockToggleOut()" id="stkOutChip">Out of stock (${s.out})</button>
@@ -132,9 +179,12 @@ function adjForm(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
  <div class="acts"><button class="btn o" onclick="stockHistSheet('${id}')">${I('clock',16)} History</button><button class="btn b" onclick="adjSave('${id}')">Update stock</button></div>
  <button class="btn o w" onclick="closeAll()">Cancel</button>`)}
 
+function stockApplyAdjust(id,n,reason,note){const p=DB.d.prods.find(x=>x.id===id);if(!p)return null;
+ const nn=Math.max(0,+n||0),d=nn-(+p.stock||0);if(d)StockLog.log(p.id,p.name,d,reason,note||'',nn);p.stock=nn;return d}
+
 function adjSave(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
- const n=Math.max(0,+$('#adj').value||0),d=n-p.stock,reason=$('#adjR').value,note=$('#adjN').value.trim();
- if(d)StockLog.log(p.id,p.name,d,reason,note,n);p.stock=n;DB.save();closeAll();render();
+ const n=Math.max(0,+$('#adj').value||0),reason=$('#adjR').value,note=$('#adjN').value.trim();
+ const d=stockApplyAdjust(id,n,reason,note);DB.save();closeAll();render();
  toast(d?`Stock ${d>0?'+':''}${d} → ${n}`:'Stock unchanged')}
 
 function stockHistory(pid){const D=DB.d,p=pid?D.prods.find(x=>x.id===pid):null,out=[];
