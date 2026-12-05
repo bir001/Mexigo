@@ -154,7 +154,9 @@ const Label={st:{id:'',type:'bar',size:'50x25',w:50,h:25,name:true,price:true,co
 /* ---------- scanners ---------- */
 async function openScanner(onCode,opts){
  opts=opts||{};
- openSheet('<h3>Scan code</h3><video id="cv" playsinline muted style="width:100%;border-radius:16px;background:#000;min-height:230px"></video><p class="mut" id="cm">Point the camera at a barcode or QR code</p>'+(opts.manual?'<div style="margin-top:12px"><label class="lb">Or enter barcode</label><div class="row" style="gap:8px"><input id="mxScanManual" autocomplete="off" placeholder="Barcode number" style="margin:0;flex:1"><button class="btn o sm" type="button" id="mxScanGo">Add</button></div></div>':''));
+ const big=!!opts.big,vidStyle=big?'width:100%;height:min(46vh,320px);border-radius:16px;background:#000;object-fit:cover':'width:100%;border-radius:16px;background:#000;min-height:230px';
+ openSheet('<h3>Scan code</h3><video id="cv" playsinline muted style="'+vidStyle+'"></video><p class="mut" id="cm"'+(big?' style="font-size:12px;color:var(--mut)"':'')+'>'+(big?'Point the camera at a barcode':'Point the camera at a barcode or QR code')+'</p>'+(opts.manual?'<div style="margin-top:12px"><label class="lb">Or enter barcode</label><div class="row" style="gap:8px"><input id="mxScanManual" autocomplete="off" placeholder="Barcode number" style="margin:0;flex:1"><button class="btn o sm" type="button" id="mxScanGo">Add</button></div></div>':''));
+ if(big){const sx=document.querySelector('#sheet-body .sx');if(sx)sx.classList.add('scan-sx')}
  let last='',lt=0;const hit=c=>{const n=Date.now();if(c===last&&n-lt<1600)return;last=c;lt=n;navigator.vibrate&&navigator.vibrate(60);onCode(String(c))};
  if(opts.manual){const inp=$('#mxScanManual'),btn=$('#mxScanGo'),go=()=>{const c=(inp&&inp.value||'').trim();if(!c)return;if(inp)inp.value='';hit(c)};if(btn)btn.onclick=go;if(inp)inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();go()}}}
  try{if('BarcodeDetector' in window){const st=await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}),v=$('#cv');if(!v){st.getTracks().forEach(t=>t.stop());return}v.srcObject=st;await v.play();
@@ -168,7 +170,7 @@ function mxScan(o){o=o||{};mxScanCleanup(false);
  let last='',lt=0;
  const onPop=()=>{mxScanPop=null;mxScanHist=0;closeAll()};
  const onCode=code=>{const c=String(code||'').trim();if(!c)return;const n=Date.now();if(c===last&&n-lt<1500)return;last=c;lt=n;try{if(o.onResult)o.onResult(c)}catch(e){}};
- openScanner(onCode,{manual:true,permissionToast:true});
+ openScanner(onCode,{manual:true,permissionToast:true,big:true});
  mxScanPop=onPop;window.addEventListener('popstate',onPop);
  if(!mxScanHist){try{history.pushState({mxScan:1},'');mxScanHist=1}catch(e){}}
  const sx=document.querySelector('#sheet-body .sx');

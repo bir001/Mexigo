@@ -40,12 +40,13 @@ function stockList(){const l=stockFiltered();
  if(!l.length){const any=SQ.trim()||SC!=='All'||SLOW||SOUT;
   return `<div class="emptybox">No items found${any?'<br><button type="button" class="stk-clear" onclick="stockClearFilters()">Clear filters</button>':''}</div>`}
  return `<div class="list">${l.map(p=>`<div class="card li stock-li">
-  <div class="fl"><h4>${esc(p.name)} ${p.stock<=0?'<span class="pill bad">Out</span>':stkLow(p)?'<span class="pill low">Low</span>':''}</h4>
-   <small class="muted">${esc(stkCat(p.cat))} • Cost ${inr(p.cost)} • Sell ${inr(p.price)}</small>
-   <div class="stkline"><span>Stock <b>${p.stock}</b>${p.min?'<span class="muted"> / alert '+p.min+'</span>':''}</span><span class="muted">Value ${inr(stkVal(p))}</span></div>
+  <div class="stock-row1"><h4 class="stock-nm">${esc(p.name)}</h4><span class="stock-val">Value ${inr(stkVal(p))}</span></div>
+  <div class="stock-sub">${esc(stkCat(p.cat))} • Cost ${inr(p.cost)} • Sell ${inr(p.price)}</div>
+  <div class="stock-actions">
+   <span class="stock-alert ${(stkLow(p)||p.stock<=0)?'low':''}">Alert at ${p.min||0}</span>
+   <div class="stock-act-right"><div class="qmini"><button class="minus" onclick="event.stopPropagation();stockQuick('${p.id}',-1)" aria-label="Decrease stock">${I('minus',16)}</button><span>${p.stock}</span><button class="plus" onclick="event.stopPropagation();stockQuick('${p.id}',1)" aria-label="Increase stock">${I('plus',16)}</button></div>
+    <button type="button" class="stk-adj" onclick="event.stopPropagation();adjForm('${p.id}')">${I('sliders',14)} Adjust stock</button></div>
   </div>
-  <div class="stkactions"><div class="qmini"><button class="minus" onclick="stockQuick('${p.id}',-1)" aria-label="Decrease stock">−</button><span>${p.stock}</span><button class="plus" onclick="stockQuick('${p.id}',1)" aria-label="Increase stock">+</button></div>
-   <button class="pill" onclick="adjForm('${p.id}')">Adjust</button></div>
  </div>`).join('')}</div>`}
 
 function stockRefresh(){const el=$('#slist');if(el)el.innerHTML=stockList();
@@ -98,12 +99,12 @@ function stockScanCreate(){const code=SSC;closeAll();prodForm('',code)}
 let STKT=null;
 function stockTakeOpen(){STKT={rows:[]};stockTakeRender()}
 function stockTakeSheetHtml(){
- return `<h3>Stock take</h3><p class="mut" style="margin:4px 0 10px">Scan or search each item, enter the counted quantity, then apply.</p>
+ return `<div class="stk-take-sheet"><h3>Stock take</h3><p class="mut" style="margin:4px 0 10px">Scan or search each item, enter the counted quantity, then apply.</p>
   <div class="stk-take-search"><div class="sf">${I('search',18)}<input id="stkTakeSearch" placeholder="Search item or scan barcode…" autocomplete="off" oninput="stockTakeSearch(this.value)"></div><button type="button" class="pp-scan" onclick="stockTakeScan()" aria-label="Scan item" title="Scan item">${I('scan',18)}</button></div>
   <div class="stk-take-sug" id="stkTakeSug"></div>
   <div id="stkTakeRows">${stockTakeRowsHtml()}</div>
   <div class="stk-take-sum" id="stkTakeSum">${stockTakeSummaryHtml()}</div>
-  <div class="acts"><button class="btn o" onclick="stockTakeCancel()">Cancel</button><button class="btn b" onclick="stockTakeApply()">Apply</button></div>`}
+  <div class="acts"><button class="btn o" onclick="stockTakeCancel()">Cancel</button><button class="btn b" onclick="stockTakeApply()">Apply</button></div></div>`}
 function stockTakeRender(){openSheet(stockTakeSheetHtml());
  const sx=document.querySelector('#sheet-body .sx');if(sx)sx.onclick=()=>stockTakeCancel();
  const ov=$('#ov');if(ov)ov.onclick=()=>stockTakeCancel()}
@@ -143,7 +144,7 @@ async function stockTakeCancel(){if(STKT&&STKT.rows.length){const ok=await mxCon
 V.stock=()=>{const D=DB.d;
  if(SC!=='All'&&!D.cats.includes(SC))SC='All';
  const s=stockStats(),sortTxt={name:'Name',qty:'Qty ↑',qtyDesc:'Qty ↓',value:'Value'}[SSORT]||'Low stock',n=stockFiltered().length;
- return `<div class="pagehead"><div><h1>Inventory</h1><p>${s.n} items • ${s.low} low stock alert${s.low===1?'':'s'}</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="stockBulkSheet()">${I('file',15)} Excel</button><button class="btn b sm" onclick="buyForm()">+ Purchase</button></div></div>
+ return `<div class="stock-page"><div class="pagehead"><div><h1>Inventory</h1><p>${s.n} items • ${s.low} low stock alert${s.low===1?'':'s'}</p></div><div class="acts" style="margin:0"><button class="btn o sm" onclick="stockBulkSheet()">${I('file',16)} Excel</button><button class="btn b sm" onclick="buyForm()">+ Purchase</button></div></div>
  <div class="stockstats">
   <div><small>Total items</small><b id="stkItems">${s.n}</b></div>
   <div><small>Stock value</small><b id="stkValue">${inr(s.val)}</b></div>
@@ -152,17 +153,19 @@ V.stock=()=>{const D=DB.d;
   <div class="stat-tap" onclick="stockCardOut()"><small>Out of stock</small><b id="stkOut" class="${s.out?'danger':''}">${s.out}</b></div>
  </div>
  <div id="stkAlert">${stockAlert()}</div>
- <div class="pp-tools" style="margin-top:14px"><div class="sf">${I('search',18)}<input placeholder="Search item, category or barcode…" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="pp-scan" onclick="stockScan()" aria-label="Scan to add stock" title="Scan to add stock">${I('scan',18)}</button><button type="button" class="pp-sort" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button></div>
- <div class="pp-chips">
+ <div class="stock-search"><div class="sf">${I('search',18)}<input placeholder="Search item or barcode" value="${esc(SQ)}" oninput="stockSearch(this.value)"></div><button type="button" class="stock-scan" onclick="stockScan()" aria-label="Scan to add stock" title="Scan to add stock">${I('scan',20)}</button></div>
+ <div class="pp-chips stock-chips">
   <button type="button" class="pp-chip" onclick="stockTakeOpen()">${I('list',14)} Stock take</button>
   <button type="button" class="pp-chip ${SC!=='All'?'on':''}" onclick="stockCatMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>${SC==='All'?'All categories':esc(SC)}</span>${I('chev',12)}</button>
   <button type="button" class="pp-chip ${SLOW?'on':''}" onclick="stockToggleLow()" id="stkLowChip">Low stock (${s.low})</button>
   <button type="button" class="pp-chip ${SOUT?'on':''}" onclick="stockToggleOut()" id="stkOutChip">Out of stock (${s.out})</button>
+  <button type="button" class="pp-chip" onclick="stockSortMenu(this)" aria-haspopup="menu" aria-expanded="false"><span>Sort: ${sortTxt}</span>${I('chev',12)}</button>
  </div>
  <div class="stk-count" id="stkCount">${n} item${n===1?'':'s'}</div>
  <div id="slist">${stockList()}</div>
  <div class="panel card"><h3>Recent purchases</h3>${D.buys.slice(0,10).map(b=>`<div class="ln"><span>${esc(b.name)} × ${b.qty} <small>(${esc(b.sup||'—')}) ${fmtD(b.t)}</small></span><b>${inr(b.qty*b.cost)}</b></div>`).join('')||'<p class="muted">No purchases yet</p>'}
-  <div class="acts"><button class="btn o" onclick="stockHistSheet()">${I('clock',17)} Movement history</button></div></div>`};
+  <div class="acts"><button class="btn o" onclick="stockHistSheet()">${I('clock',17)} Movement history</button></div></div>
+</div>`};
 
 /* ---- quick +/- and reason-coded adjustment ---- */
 function stockQuick(id,d){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
@@ -172,12 +175,12 @@ function stockQuick(id,d){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
  if(navigator.vibrate)navigator.vibrate(12)}
 
 function adjForm(id){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
- openSheet(`<h3>Adjust: ${esc(p.name)}</h3><p class="mut" style="margin:4px 0 14px">Current stock: <b>${p.stock}</b> ${p.stock<=p.min?'<span class="pill low">Low</span>':''}</p>
+ openSheet(`<div class="adj-sheet"><h3>Adjust: ${esc(p.name)}</h3><p class="adj-help">Set the exact count. A history entry is saved.</p><p class="mut" style="margin:0 0 14px">Current stock: <b>${p.stock}</b> ${p.stock<=p.min?'<span class="pill low">Low</span>':''}</p>
  <div class="fg"><div class="full"><label class="lb">New stock</label><input id="adj" type="number" inputmode="decimal" value="${p.stock}"></div>
  <div class="full"><label class="lb">Reason</label><select id="adjR"><option>Stock take</option><option>Damage / breakage</option><option>Theft / loss</option><option>Purchase correction</option><option>Sale correction</option><option>Customer return</option><option>Supplier return</option><option>Other</option></select></div>
  <div class="full"><label class="lb">Note (optional)</label><input id="adjN" placeholder="e.g. broken packet"></div></div>
  <div class="acts"><button class="btn o" onclick="stockHistSheet('${id}')">${I('clock',16)} History</button><button class="btn b" onclick="adjSave('${id}')">Update stock</button></div>
- <button class="btn o w" onclick="closeAll()">Cancel</button>`)}
+ <button class="btn o w" onclick="closeAll()">Cancel</button></div>`)}
 
 function stockApplyAdjust(id,n,reason,note){const p=DB.d.prods.find(x=>x.id===id);if(!p)return null;
  const nn=Math.max(0,+n||0),d=nn-(+p.stock||0);if(d)StockLog.log(p.id,p.name,d,reason,note||'',nn);p.stock=nn;return d}

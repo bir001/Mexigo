@@ -1158,3 +1158,61 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .stk-take-chip b.pos{color:var(--ok)}
 .stk-take-chip b.neg{color:var(--bad)}
 @media(max-width:359px){.stk-take-grid input,.stk-take-sys,.stk-take-diff b{font-size:12.5px}}
+
+/* Step 14H: stock page layout, compact controls and larger scanner */
+.stock-page{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.stock-page .pagehead{align-items:center;gap:8px;margin:16px 0 12px}
+.stock-page .pagehead>div:first-child{flex:1;min-width:0}
+.stock-page .pagehead h1{font-size:20px;font-weight:700;line-height:1.15;white-space:nowrap}
+.stock-page .pagehead p{font-size:12px;color:var(--mut);margin-top:2px;line-height:1.35}
+.stock-page .pagehead .acts{flex:none;gap:8px;flex-wrap:nowrap;margin:0}
+.stock-page .pagehead .acts .btn{height:36px;min-height:36px;padding:0 12px;font-size:13px;font-weight:600;line-height:1;white-space:nowrap;flex:none;gap:6px}
+.stock-page .pagehead .acts .btn.b{padding:0 14px}
+.stock-page .pagehead .acts .btn svg{width:16px;height:16px;flex:none}
+.stock-page .stockstats{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.stock-page .stockstats>div{padding:8px 10px;min-height:56px;border-radius:14px;display:flex;flex-direction:column;justify-content:center}
+.stock-page .stockstats>div:first-child{grid-column:auto}
+.stock-page .stockstats small{font-size:11px;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stock-page .stockstats b{font-size:16px;line-height:1.2;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stock-page .stockstats .stat-tap{display:none}
+.stock-page .stock-search{display:flex;gap:8px;align-items:stretch;margin:0 0 10px}
+.stock-page .stock-search .sf{flex:1;min-width:0}
+.stock-page .stock-search .sf svg{top:50%;left:13px;transform:translateY(-50%)}
+.stock-page .stock-search .sf input{height:40px;min-height:40px;margin:0;padding-left:38px;border-radius:12px;font-size:14px}
+.stock-page .stock-scan{display:grid;place-items:center;flex:none;width:40px;min-width:40px;height:40px;min-height:40px;margin:0;padding:0;border:1.5px solid var(--ln);border-radius:12px;background:var(--sf);color:var(--ink);cursor:pointer}
+.stock-page .stock-scan svg{color:var(--mut)}
+.stock-page .stock-chips{gap:8px;margin:0 0 10px;padding:0 0 2px;-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 16px),transparent)}
+.stock-page .stock-chips::-webkit-scrollbar{display:none}
+.stock-page .stock-chips .pp-chip{height:34px;min-height:34px;padding:0 12px;font-size:13px;line-height:1;gap:5px}
+.stock-page .stock-chips .pp-chip svg{width:14px;height:14px}
+.stock-page .stk-count{font-size:12px;font-weight:600;color:var(--mut);margin:4px 0}
+.stock-page .stock-li{display:flex;flex-direction:column;align-items:stretch;gap:8px;padding:10px 12px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.stock-page .stock-li:active{background:color-mix(in srgb,var(--b) 8%,var(--sf))}
+.stock-page .stock-row1{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.stock-page .stock-nm{font-size:15px;font-weight:600;line-height:1.25;margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock-page .stock-val{flex:none;font-size:12px;color:var(--mut);white-space:nowrap}
+.stock-page .stock-sub{font-size:12px;color:var(--mut);margin-top:-2px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stock-page .stock-actions{display:flex;align-items:center;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--ln);min-width:0}
+.stock-page .stock-alert{flex:none;font-size:12px;color:var(--mut);white-space:nowrap}
+.stock-page .stock-alert.low{color:var(--bad)}
+.stock-page .stock-act-right{display:flex;align-items:center;gap:8px;margin-left:auto;min-width:0}
+.stock-page .stock-li .qmini{gap:6px;margin:0;padding:0;border:0;background:transparent}
+.stock-page .stock-li .qmini button{width:32px;height:32px;min-height:32px;padding:0}
+.stock-page .stock-li .qmini button svg{width:16px;height:16px}
+.stock-page .stock-li .qmini span{min-width:32px;font-size:15px;font-weight:700;text-align:center}
+.stock-page .stk-adj{display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;height:32px;min-height:32px;padding:0 12px;border:1.5px solid var(--b);border-radius:999px;background:transparent;color:var(--b);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+.stock-page .stk-adj svg{width:14px;height:14px;flex:none}
+@media(max-width:400px){
+ .stock-page .stock-actions{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"alert stepper" "adj adj";align-items:center;column-gap:8px;row-gap:8px}
+ .stock-page .stock-alert{grid-area:alert}
+ .stock-page .stock-act-right{display:contents}
+ .stock-page .stock-li .qmini{grid-area:stepper;justify-self:end}
+ .stock-page .stk-adj{grid-area:adj;width:100%;height:36px;min-height:36px}
+}
+.adj-sheet .adj-help{font-size:12px;color:var(--mut);margin:2px 0 4px;line-height:1.4}
+.adj-sheet .acts .btn,.adj-sheet>.btn.w{height:40px;min-height:40px;padding:0 16px}
+.stk-take-sheet .stk-take-grid{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr);align-items:end}
+.stk-take-sheet .stk-take-grid input{width:100%;height:40px;min-height:40px}
+.stk-take-sheet .stk-take-sys,.stk-take-sheet .stk-take-diff b{height:40px}
+.stk-take-sheet .acts .btn{height:40px;min-height:40px;padding:0 16px}
+#sheet .sx.scan-sx{width:40px;height:40px;right:14px}
