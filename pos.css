@@ -560,10 +560,10 @@ body.calcmode{padding-bottom:0}
 .a4-words span,.a4-terms span,.a4-sign>span{display:block;font-size:2.3mm;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#000;margin-bottom:1mm}
 .a4-words b{font-size:3mm;line-height:1.4}
 .a4-upi{display:flex;align-items:center;gap:3mm;border:1px dashed #000;padding:2.5mm;margin-bottom:3mm;background:#fff}
-.a4-upi-qr{width:28mm;height:28mm;flex:none}
+.a4-upi-qr{width:24mm;height:24mm;flex:none}
 .a4-upi-qr svg{width:100%;height:100%;display:block}
-.a4-upi-img{width:28mm;height:28mm;object-fit:contain;flex:none}
-.a4-upi b{display:block;font-size:3mm}
+.a4-upi-img{width:24mm;height:24mm;object-fit:contain;flex:none}
+.a4-upi b{display:block;font-size:2.8mm}
 .a4-upi small{display:block;font-size:2.5mm;color:#000;margin-top:.6mm}
 .a4-noup{border:1px dashed #000;padding:2.5mm;margin-bottom:3mm;font-size:2.6mm;color:#000}
 .a4-terms p{font-size:2.5mm;line-height:1.4;margin:0;color:#000}
@@ -1424,3 +1424,25 @@ body.kb .doc-sticky-bar:not(.doc-sticky-bar--inline){display:none!important}
 .rpa-more{height:34px;padding:0 12px;margin:8px auto 2px;border:1px solid var(--ln);border-radius:99px;background:var(--sf);color:var(--b);font:600 12px 'Plus Jakarta Sans';cursor:pointer}
 .rpa-fg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
 @media(max-width:360px){.rpa-lvals b{font-size:14px}.rpa-sum b{font-size:15px}.rpa-ins b{font-size:13px}.rpa-donut-svg{width:104px;height:104px}}
+
+/* Step 17: full-screen UPI QR sheet, above bottom nav and the regular sheet */
+body.upi-qr-open{overflow:hidden}
+.upi-qr-ov{position:fixed;inset:0;z-index:75;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;padding:calc(12px + env(safe-area-inset-top,0px)) 18px calc(14px + env(safe-area-inset-bottom,0px));overflow:auto;-webkit-overflow-scrolling:touch}
+.upi-qr-head{display:flex;align-items:center;gap:12px;min-height:48px;flex:none}
+.upi-qr-back{width:40px;height:40px;min-width:40px;border-radius:50%;border:1px solid var(--ln);background:var(--sf);color:var(--ink);display:grid;place-items:center}
+.upi-qr-title{font-size:17px;font-weight:700;line-height:1.2}
+.upi-qr-body{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:10px 0}
+.upi-qr-box{width:min(78vw,280px);height:min(78vw,280px);padding:12px;border-radius:18px;background:#fff;box-shadow:var(--sh);display:grid;place-items:center;overflow:hidden;color:#000}
+.upi-qr-box svg,.upi-qr-box img{width:100%;height:100%;display:block;object-fit:contain}
+.upi-qr-wait,.upi-qr-fail{font-size:12px;color:#555;padding:10px;text-align:center;line-height:1.4}
+.upi-qr-amt{font-size:28px;font-weight:800;line-height:1.1;letter-spacing:-.3px}
+.upi-qr-meta{font-size:12px;color:var(--mut);line-height:1.5;max-width:280px}
+.upi-qr-meta b{display:block;font-size:12px;font-weight:700;color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upi-qr-meta span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.upi-qr-acts{flex:none;display:flex;flex-direction:column;gap:8px;width:100%;max-width:420px;margin:0 auto}
+.upi-qr-pay{height:48px;min-height:48px;font-size:15px}
+.upi-qr-cancel{height:40px;min-height:40px;font-size:14px}
+.upi-show{margin:0 0 4px}
+.upi-collect{height:36px;min-height:36px;padding:0 14px;font-size:13px}
+.rc .upi.upi-thermal{flex-direction:column;align-items:center;text-align:center;gap:3px}
+.rc .upi.upi-thermal .upi-t{text-align:center}

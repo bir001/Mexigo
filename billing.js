@@ -34,7 +34,7 @@ function scanEnter(){const p=find(Cart.q);if(p){addItem(p.id);Cart.q='';$('#bq')
 function addItem(id){const p=DB.d.prods.find(x=>x.id===id),c=Cart.items.find(i=>i.id===id);if(p.stock<=(c?c.qty:0))return toast('Out of stock: '+p.name);
  c?c.qty++:Cart.items.push({id,name:p.name,price:p.price,cost:p.cost,gst:p.gst,cat:p.cat,qty:1});updTile(id);cartBar()}
 function subItem(id){const c=Cart.items.find(i=>i.id===id);if(!c)return;c.qty--;if(c.qty<=0)Cart.items=Cart.items.filter(i=>i!==c);updTile(id);cartBar()}
-function setPay(p){Cart.pay=p;cartBar();if($('#sheet').classList.contains('open'))cartSheet()}
+function setPay(p){const was=Cart.pay;Cart.pay=p;cartBar();if($('#sheet').classList.contains('open'))cartSheet();if(p==='UPI'&&was!=='UPI'&&Cart.items.length)upiCartSheet()}
 function cartBar(){tabSave();const el=$('#cbar');if(!el)return;const n=Cart.items.reduce((s,i)=>s+i.qty,0),t=calc(Cart.items,Cart.disc,Cart.dtype),d=n?'':'disabled';
  el.innerHTML=`<div class="chk-in"><div class="pay-row" role="group" aria-label="Payment mode">${['Cash','UPI','Card','Credit'].map(p=>`<button class="${Cart.pay===p?'on':''}" onclick="setPay('${p}')" aria-pressed="${Cart.pay===p}">${p}</button>`).join('')}</div><div class="chk-row"><button class="sum" onclick="cartSheet()" ${d}>${I('cart',21)}<span><small>${n} item${n===1?'':'s'}</small><b>${inr(t.total)}</b></span>${I('right',16)}</button><button class="btn o kb2" onclick="saveBill(false)" ${d} ${Print.busy?'disabled':''}>Save</button><button class="btn ${Print.busy?'busy':'b'} kb2" onclick="saveBill(true)" ${d} ${Print.busy?'disabled':''}>${Print.busy?I('check',18)+' Printing…':I('printer',18)+' Print'}</button></div></div>`}
 function qtyChg(id,d){const i=Cart.items.find(x=>x.id===id),p=DB.d.prods.find(x=>x.id===id);if(!i)return;if(d>0&&i.qty>=p.stock)return toast('Not enough stock');i.qty+=d;if(i.qty<=0)Cart.items=Cart.items.filter(x=>x!==i);tabSave();updTile(id);cartBar();Cart.items.length?cartSheet():closeAll()}
@@ -53,18 +53,19 @@ function cartSheet(){const D=DB.d,t=calc(Cart.items,Cart.disc,Cart.dtype),n=Cart
  openSheet(`<h3>Bill ${TAB.i+1} - ${n} item${n===1?'':'s'} - ${inr(t.total)}</h3>${rows}
  <div class="pay-head">Payment mode <span>${Cart.pay}</span></div>
  <div class="pays">${['Cash','UPI','Card','Credit'].map(p=>`<button class="${Cart.pay===p?'on':''}" onclick="setPay('${p}')" aria-pressed="${Cart.pay===p}">${Cart.pay===p?I('check',13):''}${p}</button>`).join('')}</div>
+ ${Cart.pay==='UPI'?`<button type="button" class="btn o w upi-show" onclick="upiCartSheet()">${I('qr',16)} Show QR</button>`:''}
  <div class="fg" style="margin-top:12px"><div><label class="lb">Bill discount</label><input type="number" min="0" value="${Cart.disc||''}" onchange="Cart.disc=+this.value;cartSheet();cartBar()"></div><div><label class="lb">Type</label><select onchange="Cart.dtype=this.value;cartSheet();cartBar()"><option value="amt" ${Cart.dtype==='amt'?'selected':''}>₹ Amount</option><option value="pct" ${Cart.dtype==='pct'?'selected':''}>% Percent</option></select></div>
  <div><label class="lb">Customer mobile</label><input type="tel" inputmode="numeric" list="cl" value="${esc(Cart.cphone)}" onchange="custFill(this.value)" placeholder="Optional"><datalist id="cl">${D.custs.filter(c=>c.phone).map(c=>`<option value="${esc(c.phone)}">${esc(c.name)}</option>`).join('')}</datalist></div>
  <div><label class="lb">Customer name</label><input value="${esc(Cart.cname)}" onchange="Cart.cname=this.value;tabSave()" placeholder="Optional"></div>
  <div class="full"><label class="lb">Note / Table (for KOT)</label><input value="${esc(Cart.note)}" onchange="Cart.note=this.value;tabSave()" placeholder="e.g. Table 3"></div></div>
  <div class="ln"><span>Subtotal</span><b>${inr(t.sub)}</b></div>${t.idisc?`<div class="ln ok"><span>Item discounts</span><b>-${inr(t.idisc)}</b></div>`:''}${t.disc?`<div class="ln ok"><span>Bill discount</span><b>-${inr(t.disc)}</b></div>`:''}${D.set.gst?`<div class="ln"><span>GST</span><b>${inr(t.tax)}</b></div>`:''}${Math.abs(t.round)>=0.005?`<div class="ln"><span>Round off</span><b>${(t.round<0?'-':'+')+inr(Math.abs(t.round))}</b></div>`:''}<div class="ln tt"><span>Grand Total (${Cart.pay})</span><b>${inr(t.total)}</b></div>
  <div class="acts"><button class="btn b" onclick="saveBill(true)">${I('printer',18)} Save & Print</button><button class="btn o" onclick="saveBill(false)">Save</button></div><div class="acts">${D.set.kotOn?`<button class="btn o" onclick="kotSave()">KOT</button>`:''}<button class="btn o danger" onclick="Dlg.confirm('Discard this bill?',tabDrop,{yes:'Discard',danger:1})">Discard</button></div>`)}
-function saveBill(pr){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.cphone||'').trim(),nm=(Cart.cname||'').trim();
+function saveBill(pr,viaUpi){const D=DB.d;if(!Cart.items.length)return;const ph=(Cart.cphone||'').trim(),nm=(Cart.cname||'').trim();
  if(Cart.pay==='Credit'&&!ph&&!nm){toast('Enter customer name or mobile for Credit');return cartSheet()}
  let c=null;if(ph||nm){c=D.custs.find(x=>ph&&x.phone===ph)||(!ph&&D.custs.find(x=>x.name.toLowerCase()===nm.toLowerCase()));if(!c){c={id:uid(),name:nm||'Customer',phone:ph,due:0};D.custs.push(c)}}
  const t=calc(Cart.items,Cart.disc,Cart.dtype),b={id:uid(),no:D.seq++,t:Date.now(),items:structuredClone(Cart.items),...t,itemDiscount:t.idisc,pay:Cart.pay,custId:c?c.id:'',cust:c?c.name:'',phone:c?c.phone:'',note:Cart.note};
  b.items.forEach(i=>{const p=D.prods.find(x=>x.id===i.id);if(p)p.stock-=i.qty});if(c&&b.pay==='Credit')c.due=(c.due||0)+b.total;
- D.bills.unshift(b);DB.save();if(pr){Print.busy=1;setTimeout(()=>{Print.busy=0;cartBar()},2800)}TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());TAB.i=Math.min(TAB.i,TAB.l.length-1);Cart=TAB.l[TAB.i];tabSave();closeAll();toast('Bill #'+b.no+' saved');render();if(pr)Print.run(b)}
+ D.bills.unshift(b);DB.save();if(pr){Print.busy=1;setTimeout(()=>{Print.busy=0;cartBar()},2800)}TAB.l.splice(TAB.i,1);if(!TAB.l.length)TAB.l.push(newCart());TAB.i=Math.min(TAB.i,TAB.l.length-1);Cart=TAB.l[TAB.i];tabSave();closeAll();toast(viaUpi?'Payment recorded':'Bill #'+b.no+' saved');render();if(pr)Print.run(b);return true}
 
 /* ---- PHASE 2: ultra-fast calculator billing (keypad-first, additive) ---- */
 const Calc={qty:'',amt:'',f:'q',label:'',items:[],pay:'Cash',disc:0,dtype:'amt',gstOn:false,gstRate:18,round:1,cust:'',phone:'',note:'',cash:'',paper:''};
@@ -321,3 +322,58 @@ function scanCam(){openScanner(code=>{if(scanCode(code)){closeAll();scanFocus()}
 function scanManual(v){const el=$('#scanInput'),c=String(v||'').trim();if(el)el.value='';if(c&&scanCode(c))scanFocus()}
 (function(){let buf='',t=0;document.addEventListener('keydown',e=>{if(location.hash!=='#scanbill')return;const tg=(e.target||{}).tagName||'';if(/INPUT|TEXTAREA|SELECT/.test(tg))return;const n=Date.now();if(n-t>80)buf='';t=n;
  if(e.key==='Enter'){if(buf.length>=3){if(scanCode(buf))scanFocus();e.preventDefault()}buf='';return}if(e.key&&e.key.length===1)buf+=e.key})})();
+
+/* ---- Step 17: full-screen UPI QR collection (reuses Barcode.qrSvg + bill pay state) ---- */
+let UPIQ=null,UPIQ_TOKEN=0,UPIQ_OPEN=false,UPIQ_GUARD=false;
+function upiShop(){const s=(DB.d&&DB.d.set)||{};return{id:String(s.upiId||'').trim(),name:String(s.upiName||s.name||'Payee').trim()||'Payee',qr:s.upiQr||''}}
+function upiReady(){return !!upiShop().id}
+function upiSetupPrompt(){return mxDialog({title:'Set up your UPI ID first',message:'Add your UPI ID in Settings so customers can scan and pay the exact amount.',buttons:[{label:'Cancel',cls:'o',value:false},{label:'Open UPI QR Setup',cls:'b',value:true}]}).then(v=>{if(v)go('upiqr')})}
+function upiQrPop(){if(UPIQ_OPEN)upiSheetClose(false)}
+function upiQrKey(e){if(e.key==='Escape'){e.preventDefault();upiSheetClose(true)}}
+function upiSheetClose(back){
+ const ov=document.getElementById('upi-qr-ov');if(ov)ov.remove();
+ document.body.classList.remove('upi-qr-open');
+ document.removeEventListener('keydown',upiQrKey);window.removeEventListener('popstate',upiQrPop);
+ UPIQ=null;UPIQ_OPEN=false;
+ if(back&&UPIQ_GUARD){UPIQ_GUARD=false;try{history.back()}catch(e){}}else UPIQ_GUARD=false}
+function upiSheetOpen(o){if(UPIQ_OPEN)return;const shop=upiShop();if(!shop.id)return upiSetupPrompt();
+ const amount=Math.round((+o.amount||0)*100)/100;if(!(amount>0))return toast('Amount is zero');
+ UPIQ={kind:o.kind,id:o.id||'',amount,note:o.note||'',busy:false,token:++UPIQ_TOKEN};
+ const ov=document.createElement('div');ov.id='upi-qr-ov';ov.className='upi-qr-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Scan to pay');
+ ov.innerHTML=`<div class="upi-qr-head"><button type="button" class="upi-qr-back" onclick="upiSheetClose(true)" aria-label="Back">${I('back',20)}</button><b class="upi-qr-title">Scan to pay</b></div>
+ <div class="upi-qr-body"><div class="upi-qr-box" id="upiQrBox"><div class="upi-qr-wait">Creating QR…</div></div>
+ <div class="upi-qr-amt">${inr(amount)}</div>
+ <div class="upi-qr-meta"><b>${esc(shop.name)}</b><span>${esc(shop.id)}</span></div></div>
+ <div class="upi-qr-acts"><button type="button" id="upiQrPay" class="btn b upi-qr-pay" onclick="upiReceive()">Payment received</button><button type="button" class="btn o upi-qr-cancel" onclick="upiSheetClose(true)">Cancel</button></div>`;
+ document.body.appendChild(ov);document.body.classList.add('upi-qr-open');
+ UPIQ_OPEN=true;document.addEventListener('keydown',upiQrKey);window.addEventListener('popstate',upiQrPop);
+ try{history.pushState({upiQr:1},'');UPIQ_GUARD=true}catch(e){UPIQ_GUARD=false}
+ upiFillQr(UPIQ.token)}
+async function upiFillQr(token){const st=UPIQ;if(!st)return;let svg='';
+ try{const uri=Print.uri(st.amount,st.note||'Bill');svg=uri?await Barcode.qrSvg(uri):''}catch(e){svg=''}
+ if(!UPIQ||UPIQ.token!==token)return;const box=document.getElementById('upiQrBox');if(!box)return;
+ if(svg){box.innerHTML=svg;return}
+ const shop=upiShop();if(shop.qr){box.innerHTML=`<img src="${esc(shop.qr)}" alt="UPI QR">`;return}
+ box.innerHTML='<div class="upi-qr-fail">QR is not ready. Connect to the internet once, then try again.</div>'}
+function upiReceive(){const st=UPIQ;if(!st||st.busy)return;st.busy=true;
+ const btn=document.getElementById('upiQrPay');if(btn){btn.disabled=true;btn.textContent='Recording…'}
+ try{
+  if(st.kind==='cart'){
+   if(!Cart.items.length){toast('Add items first');return}
+   Cart.pay='UPI';tabSave();saveBill(false,true);
+  }else{
+   const b=DB.d.bills.find(x=>x.id===st.id);
+   if(!b){toast('Bill not found');return}
+   if(b.cancelled||b.pay!=='Credit'){toast('This bill is already paid');return}
+   const amt=Math.min(+st.amount||0,billQrAmount(b));if(!(amt>0)){toast('Nothing left to collect');return}
+   b.pay='UPI';b.paidAmt=Math.round(((+b.paidAmt||0)+amt)*100)/100;b.paidAt=Date.now();
+   if(b.custId&&typeof Ledger!=='undefined'){try{Ledger.sync('cust',b.custId)}catch(e){}}
+   DB.save();closeAll();render();toast('Payment recorded');
+  }
+ }finally{upiSheetClose(true)}}
+function upiCartSheet(){const t=calc(Cart.items,Cart.disc,Cart.dtype);if(!Cart.items.length||!(t.total>0))return toast('Add items first');
+ if(!upiReady())return upiSetupPrompt();upiSheetOpen({kind:'cart',amount:t.total,note:'Bill '+(DB.d.seq||'')})}
+function upiBillSheet(id){const b=DB.d.bills.find(x=>x.id===id);if(!b)return;
+ if(b.cancelled)return toast('This bill is cancelled');if(b.pay!=='Credit')return toast('This bill is already paid');
+ const amt=billQrAmount(b);if(!(amt>0))return toast('Nothing left to collect');
+ if(!upiReady())return upiSetupPrompt();upiSheetOpen({kind:'bill',id,amount:amt,note:'Bill '+b.no})}

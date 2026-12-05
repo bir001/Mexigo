@@ -10,6 +10,10 @@ const Paper={
  label(){const s=DB.d.set;return FMT[s.paper]+(s.paper==='custom'?' '+this.mm()+'mm':'')}
 };
 const SAMPLE={no:101,t:Date.now(),cust:'Ravi',phone:'',items:[{name:'Rice 1kg',qty:1,price:60,gst:5},{name:'Biscuit Pack',qty:2,price:10,gst:12},{name:'Cold Drink',qty:3,price:40,gst:18}],sub:200,disc:0,tax:16.4,total:216,pay:'Cash'};
+/* STEP 17: amount still payable on a bill. Returns and any recorded paid amount reduce it. */
+function billQrAmount(b){if(!b)return 0;const D=(typeof DB!=='undefined'&&DB.d)||{};
+ const t=+b.total||0,r=(D.rets||[]).filter(x=>x.billId===b.id).reduce((s,x)=>s+(+x.amt||0),0);
+ return Math.max(0,Math.round((t-r-(+b.paidAmt||0))*100)/100)}
 /* STEP 9: shared A4/A5 paper geometry. Thermal rolls keep using s.margin. */
 const DOC_MARGIN_DEF={A4:12,A5:8};
 function docMarginMm(size){
@@ -142,23 +146,29 @@ const Print={busy:0,
   this.raw(Array(n).fill(`<div class="pg">${h}</div>`).join(''),Paper.sheet()?s.paper.toUpperCase():Paper.mm()+'mm auto',s.margin)},
  async run(b,kot){const s=DB.d.set;
   if(Paper.sheet()||(Native.on?!Native.has():s.conn==='browser')){if(Native.on&&!Paper.sheet())toast('No printer selected — Settings > Printer');return this.sys(b,kot)}
-  const n=kot?1:Math.max(1,+s.copies||1),qr=!kot&&!this.calcMode(b)&&this.payURI(b)?this.escQr(this.payURI(b)):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
+  const n=kot?1:Math.max(1,+s.copies||1),amt=billQrAmount(b),qr=!kot&&!this.calcMode(b)&&this.payURI(b)?this.escQr(this.payURI(b),amt):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
   return Thermal.send(bytes).then(()=>{if(!Native.on)toast(s.conn==='rawbt'?'Sent to RawBT':'Printing…')}).catch(e=>{toast('Printer: '+(e.message||e));this.sys(b,kot)})},
  as(paper,id){DB.d.set.paper=paper;DB.save();this.run(DB.d.bills.find(x=>x.id===id))},
  /* ---- PHASE 2: dynamic UPI payment QR (offline after first load) ---- */
  upiOk(){return typeof MexigoAccess==='undefined'||MexigoAccess.can('allowCustomUpiQr')},
- payURI(b){if(!this.upiOk())return '';const s=DB.d.set;if(!s.upiId)return '';const q=[['pa',s.upiId],['pn',s.upiName||s.name||'Payee'],['am',(+b.total||0).toFixed(2)],['cu','INR'],['tn','Bill '+b.no]];return 'upi://pay?'+q.map(([k,v])=>k+'='+encodeURIComponent(v)).join('&')},
+ uri(amount,note){const s=DB.d.set;if(!s||!s.upiId)return '';const q=[['pa',s.upiId],['pn',s.upiName||s.name||'Payee'],['am',(+amount||0).toFixed(2)],['cu','INR'],['tn',String(note||'Bill')]];
+  return 'upi://pay?'+q.map(([k,v])=>k+'='+encodeURIComponent(v)).join('&')},
+ payURI(b){if(!this.upiOk()||!b)return '';if(b.pay&&b.pay!=='Credit')return '';const amt=billQrAmount(b);if(!(amt>0))return '';
+  return this.uri(amt,'Bill '+(b.billNo||b.no||''))},
  async upiSvg(b){if(!this.upiOk())return '';const uri=this.payURI(b);if(!uri)return '';try{return await Barcode.qrSvg(uri)}catch(e){return ''}},
- async upiBlock(b){if(!this.upiOk())return '';const s=DB.d.set;if(!b)return '';const svg=await this.upiSvg(b);
-  if(svg)return `<div class="upi"><div class="upi-qr">${svg}</div><div class="upi-t"><b>Scan to Pay</b><small>${esc(s.upiId)}</small><small>Amount ${inr(b.total)}</small></div></div>`;
-  if(s.upiQr)return `<div class="upi"><img class="upi-img" src="${esc(s.upiQr)}" alt="UPI QR"><div class="upi-t"><b>Scan to Pay</b><small>Static UPI QR</small></div></div>`;return ''},
- escQr(text){const d=[...new TextEncoder().encode(String(text))],len=d.length+3,o=[10,27,97,1];
-  o.push(29,40,107,4,0,49,65,50,0);o.push(29,40,107,3,0,49,67,6);o.push(29,40,107,3,0,49,69,49);
-  o.push(29,40,107,len&255,(len>>8)&255,49,80,48,...d);o.push(29,40,107,3,0,49,81,48);o.push(10,27,97,0);return o},
+ async upiBlock(b){if(!this.upiOk()||!b)return '';const s=DB.d.set;if(b.pay&&b.pay!=='Credit')return '';const amt=billQrAmount(b);if(!(amt>0))return '';
+  const svg=await this.upiSvg(b),sheet=Paper.sheet(),side=sheet?'24mm':(Paper.mm()>=75?'35mm':'28mm'),cap=sheet?'style="font-size:8pt"':'',cls='upi '+(sheet?'upi-a4':'upi-thermal');
+  if(svg)return `<div class="${cls}"><div class="upi-qr" style="width:${side};height:${side}">${svg}</div><div class="upi-t"><b ${cap}>Scan to pay</b><small>${esc(s.upiId)}</small><small>Amount ${inr(amt)}</small></div></div>`;
+  if(s.upiQr)return `<div class="${cls}"><img class="upi-img" style="width:${side};height:${side}" src="${esc(s.upiQr)}" alt="UPI QR"><div class="upi-t"><b ${cap}>Scan to pay</b><small>Static UPI QR</small><small>Amount ${inr(amt)}</small></div></div>`;return ''},
+ escQr(text,amount){const d=[...new TextEncoder().encode(String(text))],len=d.length+3,o=[10,27,97,1],mod=Paper.mm()>=75?8:7,amt=Math.round((+amount||0)*100)/100;
+  o.push(29,40,107,4,0,49,65,50,0);o.push(29,40,107,3,0,49,67,mod);o.push(29,40,107,3,0,49,69,49);
+  o.push(29,40,107,len&255,(len>>8)&255,49,80,48,...d);o.push(29,40,107,3,0,49,81,48);o.push(10);
+  for(const ch of 'Scan to pay')o.push(ch.charCodeAt(0));o.push(10);
+  for(const ch of 'Amount Rs '+amt.toFixed(2))o.push(ch.charCodeAt(0));o.push(10,27,97,0);return o},
  /* ---- PHASE 2: A4 Invoice / Purchase / Quotation (separate from thermal TPLS) ---- */
  a4Doc(kind,src){const D=DB.d,s=D.set;let d=null;
   if(kind==='invoice'){const b=typeof src==='string'?D.bills.find(x=>x.id===src):src;if(!b)return null;
-   d={kind,title:s.gst?'TAX INVOICE':'RETAIL INVOICE',subtitle:'Original for Recipient',no:'INV-'+String(b.no||'').padStart(4,'0'),t:b.t,cust:b.cust||'Walk-in Customer',phone:b.phone||'',items:(b.items||[]).map(x=>({...x})),sub:+b.sub||0,disc:+b.disc||0,tax:+b.tax||0,total:+b.total||0,pay:b.pay||'Cash',note:b.note||'',
+   d={kind,title:s.gst?'TAX INVOICE':'RETAIL INVOICE',subtitle:'Original for Recipient',no:'INV-'+String(b.no||'').padStart(4,'0'),id:b.id,billNo:b.no,billQrAmt:billQrAmount(b),t:b.t,cust:b.cust||'Walk-in Customer',phone:b.phone||'',items:(b.items||[]).map(x=>({...x})),sub:+b.sub||0,disc:+b.disc||0,tax:+b.tax||0,total:+b.total||0,pay:b.pay||'Cash',note:b.note||'',
     meta:[['Invoice No','INV-'+String(b.no||'').padStart(4,'0')],['Invoice Date',fmtD(b.t)],['Order No','—'],['Order Date',fmtD(b.t)],['Payment Mode',b.pay||'Cash']],partyLabel:'Billing To',shipLabel:'Shipping / Customer Details',terms:s.terms}}
   else if(kind==='purchase'){const p=typeof src==='string'?D.buys.find(x=>x.id===src):src;if(!p)return null;const sub=(+p.qty||0)*(+p.cost||0),pn='PUR-'+String(p.id||'').slice(-6).toUpperCase();
    d={kind,title:'PURCHASE BILL',subtitle:'Original for Supplier',no:pn,t:p.t,cust:p.sup||'Cash Supplier',phone:'',items:[{name:p.name,qty:+p.qty||0,price:+p.cost||0,gst:0,hsn:''}],sub,disc:0,tax:0,total:sub,pay:'Credit',note:'',
@@ -175,7 +185,8 @@ const Print={busy:0,
   return (out.join(' ')||'Zero')+' Rupees'+(ps?' and '+two(ps)+' Paise':'')+' Only'},
  a4Html(d,qr){const s=DB.d.set,t=this.a4Tax(d),logo=s.logo?`<img class="a4-logo" src="${esc(s.logo)}" alt="">`:`<div class="a4-logo a4-logo-mark">${esc((s.name||'M').slice(0,1).toUpperCase())}</div>`;
   const rows=d.items.map((i,k)=>{const line=i.qty*i.price,rate=+i.gst||0,ta=line*rate/100;return `<tr><td class="c">${k+1}</td><td><b>${esc(i.name)}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${inr(i.price)}</td><td class="r">${i.qty}</td><td class="r">—</td><td class="r">${rate?`${rate/2}% + ${rate/2}%<br><small>${inr(ta)}</small>`:'—'}</td><td class="r"><b>${inr(line)}</b></td></tr>`}).join('');
-  const upi=!this.upiOk()?'':qr?`<div class="a4-upi"><div class="a4-upi-qr">${qr}</div><div><b>Scan to Pay</b><small>UPI: ${esc(s.upiId)}</small><small>Amount: ${inr(d.total)}</small></div></div>`:(s.upiQr?`<div class="a4-upi"><img src="${esc(s.upiQr)}" class="a4-upi-img" alt="UPI QR"><div><b>Scan to Pay</b><small>Static UPI QR</small></div></div>`:'');
+  const uamt=Math.max(0,d.billQrAmt!=null?+d.billQrAmt:(+billQrAmount(d)||0)),unpaid=d.kind==='invoice'&&d.pay==='Credit'&&uamt>0;
+  const upi=!unpaid?'':(!this.upiOk()?`<div class="a4-noup">Add a UPI ID in Settings → UPI QR Setup to print a payment QR.</div>`:(qr?`<div class="a4-upi"><div class="a4-upi-qr">${qr}</div><div><b>Scan to pay</b><small>UPI: ${esc(s.upiId)}</small><small>Amount: ${inr(uamt)}</small></div></div>`:(s.upiQr?`<div class="a4-upi"><img src="${esc(s.upiQr)}" class="a4-upi-img" alt="UPI QR"><div><b>Scan to pay</b><small>Static UPI QR</small><small>Amount: ${inr(uamt)}</small></div></div>`:`<div class="a4-noup">Add a UPI ID in Settings → UPI QR Setup to print a payment QR.</div>`)));
   const meta=d.meta.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
   return `<div class="rc a4doc">
    <div class="a4-top"><div class="a4-seller"><div class="a4-brand">${logo}<div><b>${esc(s.name)}</b><small>${esc(s.hdr||'Retail & Wholesale')}</small></div></div>
@@ -185,13 +196,14 @@ const Print={busy:0,
     <div><h4>${esc(d.shipLabel)}</h4><p>${d.kind==='purchase'?'Delivery at shop / godown':'Deliver to customer address on file.'}${d.phone?'<br>Contact: '+esc(d.phone):''}</p></div></div>
    <table class="a4-table"><thead><tr><th>Sl. No</th><th>Item Description</th><th>HSN</th><th class="r">Unit Price</th><th class="r">Qty</th><th class="r">Discount</th><th class="r">Tax (CGST/SGST)</th><th class="r">Total Amount</th></tr></thead><tbody>${rows}</tbody></table>
    <div class="a4-bottom"><div class="a4-left"><div class="a4-words"><span>Total Amount in Words</span><b>${esc(this.a4Words(d.total))}</b></div>
-    ${upi||'<div class="a4-noup">Add a UPI ID in Settings → UPI QR Setup to print a payment QR.</div>'}
+    ${upi}
     <div class="a4-terms"><span>Terms &amp; Conditions</span><p>${esc(s.terms||'Goods once sold will not be taken back. Subject to local jurisdiction.')}</p></div></div>
     <div class="a4-right"><div class="a4-tax"><h4>Tax Summary</h4><div><span>Taxable Value</span><b>${inr(t.taxable)}</b></div><div><span>CGST</span><b>${inr(t.cgst)}</b></div><div><span>SGST</span><b>${inr(t.sgst)}</b></div><div><span>Total Tax</span><b>${inr(t.tax)}</b></div>${d.disc?`<div><span>Discount</span><b>-${inr(d.disc)}</b></div>`:''}</div>
      <div class="a4-grand"><span>Grand Total</span><b>${inr(d.total)}</b></div>
      <div class="a4-sign"><span>Authorized Signatory</span><div class="a4-stamp">For ${esc(s.name)}<br><br><br>Authorised Signatory</div></div></div></div>
    <div class="a4-foot">${d.kind==='quotation'?'This is a computer generated quotation.':'This is a computer generated invoice.'} • ${esc(s.foot||'Thank you! Visit again.')}</div></div>`},
- async a4Print(kind,src){if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowA4Templates'))return MexigoAccess.lock('allowA4Templates');const d=this.a4Doc(kind,src);if(!d)return toast('Document not found');const qr=await this.upiSvg(d);this.raw(this.a4Html(d,qr),'A4',0)},
+ async a4Print(kind,src){if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowA4Templates'))return MexigoAccess.lock('allowA4Templates');const d=this.a4Doc(kind,src);if(!d)return toast('Document not found');
+  const qr=(kind==='invoice'&&d.pay==='Credit'&&billQrAmount(d)>0)?await this.upiSvg(d):'';this.raw(this.a4Html(d,qr),'A4',0)},
  a4(kind,src){return this.a4Print(kind,src)},
  page(){this.raw(`<div class="pg">${$('#app').innerHTML}</div>`,'A4',10)}
 };
