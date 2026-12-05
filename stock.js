@@ -9,6 +9,18 @@ const StockLog={
  save(l){this._c=l;try{localStorage.setItem(this.KEY,JSON.stringify(l))}catch(e){}},
  log(pid,name,delta,reason,note,after){const l=this.all();
   l.unshift({id:uid(),t:Date.now(),pid,name,delta:+delta,reason:reason||'Adjust',note:note||'',after:after==null?null:after});
+  if(l.length>this.cap)l.length=this.cap;this.save(l)},
+ isQuick(m){return !!m&&(m.q===1||m.reason==='Quick add'||m.reason==='Quick remove')},
+ /* Quick taps merge into one entry when the latest entry for the item is a quick
+    entry from the last 2 seconds and no bill/purchase happened in between. */
+ quick(pid,name,delta,after,lastActivity){const l=this.all(),now=Date.now(),i=l.findIndex(x=>x.pid===pid),m=i>=0?l[i]:null;
+  if(m&&this.isQuick(m)&&now-(+m.t||0)<=2000){
+   const act=typeof lastActivity==='function'?(+lastActivity()||0):(+lastActivity||0);
+   if(!(act>+m.t)){const nd=(+m.delta||0)+(+delta||0);
+    if(!nd){l.splice(i,1);this.save(l);return}
+    m.delta=nd;m.after=after==null?null:after;m.t=now;m.q=1;m.name=name;m.reason=nd>0?'Quick add':'Quick remove';
+    this.save(l);return}}
+  l.unshift({id:uid(),t:now,pid,name,delta:+delta,reason:delta>0?'Quick add':'Quick remove',note:'+ / − button',after:after==null?null:after,q:1});
   if(l.length>this.cap)l.length=this.cap;this.save(l)}
 };
 
@@ -168,9 +180,15 @@ V.stock=()=>{const D=DB.d;
 </div>`};
 
 /* ---- quick +/- and reason-coded adjustment ---- */
+function stockLastActivity(pid){const D=DB.d;let t=0;
+ (D.bills||[]).forEach(b=>{if(b.cancelled)return;const bt=+b.t||0;if(bt>t&&(b.items||[]).some(i=>i.id===pid))t=bt});
+ (D.buys||[]).forEach(b=>{const bt=+b.t||0;if(bt>t&&b.pid===pid)t=bt});
+ (D.rets||[]).forEach(r=>{const rt=+r.t||0;if(rt>t&&(r.items||[]).some(i=>i.id===pid))t=rt});
+ (D.prets||[]).forEach(r=>{const rt=+r.t||0;if(rt>t&&r.pid===pid)t=rt});
+ return t}
 function stockQuick(id,d){const p=DB.d.prods.find(x=>x.id===id);if(!p)return;
  const n=(+p.stock||0)+d;if(n<0)return toast('Stock cannot go below 0');
- p.stock=n;StockLog.log(p.id,p.name,d,d>0?'Quick add':'Quick remove','+ / − button',n);DB.save();
+ p.stock=n;StockLog.quick(p.id,p.name,d,n,()=>stockLastActivity(p.id));DB.save();
  if($('#slist'))stockRefresh();else if($('#plist'))$('#plist').innerHTML=prodList();
  if(navigator.vibrate)navigator.vibrate(12)}
 
