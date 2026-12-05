@@ -214,7 +214,7 @@ function mxDateStart(){if(mxDateStarted)return;mxDateStarted=true;
 
 const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:DEFAULT_THEME};
 function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(THEMES.find(t=>t[0]===c)||THEMES[0])[1];
- $('#drawer').innerHTML=`<div class="dh"><div class="logo brand"><img class="brand-logo" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
+ $('#drawer').innerHTML=`<div class="dh"><div class="logo"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
  <a class="dme" onclick="newBillGo()">${I('plus',22)}<div>New Bill<small>Start touch billing</small></div></a>
  ${menuLinks(cur)}
  <button class="dthr" onclick="themeSheet()"><span>Theme:</span><b>${tn}</b>${I('right',16)}</button>`;

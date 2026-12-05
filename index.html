@@ -2,7 +2,7 @@
 <meta name="description" content="Fast touch POS billing, inventory, returns, KOT and thermal printing."><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Mexigo">
 <link rel="manifest" href="manifest.json"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">
 <script>(function(){try{var t=localStorage.getItem('mx_theme');if(['royal','dark','ocean','light','emerald','rose'].indexOf(t)<0){localStorage.removeItem('mx_theme');t='dark'}document.documentElement.dataset.theme=t}catch(e){document.documentElement.dataset.theme='dark'}})();</script>
-<script>(function(){window.__mxSplashAt=performance.now();try{if(!sessionStorage.getItem('mx_splash_cold')){sessionStorage.setItem('mx_splash_cold','1');document.documentElement.classList.add('mx-cold')}}catch(e){document.documentElement.classList.add('mx-cold')}})();</script>
+<script>window.__mxSplashAt=performance.now();</script>
 <style>#jserr{position:fixed;top:0;left:0;right:0;z-index:10000;display:none;background:#b00020;color:#fff;font:600 12px/1.35 system-ui,-apple-system,sans-serif;padding:6px 10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 2px 8px rgba(0,0,0,.25)}#jserr.on{display:block}</style>
 <script>(function(){var first='',started=false;function set(m){if(!first)first=String(m||'Script error')}
 function dropSplash(){var s=document.getElementById('splash');if(!s)return;s.classList.add('hide');setTimeout(function(){if(s&&s.parentNode)s.parentNode.removeChild(s)},220)}
@@ -13,21 +13,22 @@ window.__mxBail=bail;
 window.onerror=function(m,s,l,c,e){set(((e&&e.message)||m||'Script error')+(s?' @ '+String(s).split('/').pop()+':'+(l||0):''));if(!started)setTimeout(bail,0);return false};
 window.addEventListener('unhandledrejection',function(e){var r=e&&e.reason;set('Unhandled promise: '+((r&&r.message)||r||'unknown'));if(!started)setTimeout(bail,0)});
 setTimeout(function(){if(!started)bail()},6000);setTimeout(dropSplash,4000)})();</script>
-<style>html:not(.mx-cold) #splash{display:none}
-#splash{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;overflow:hidden;opacity:1;transition:opacity .2s ease}
+<style>#splash{position:fixed;inset:0;z-index:2147483647;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#000;overflow:hidden;opacity:1;transition:opacity .2s ease}
 #splash.hide{opacity:0;pointer-events:none}
-#splash .sp-logo{display:block;width:min(64vw,260px);height:auto;opacity:0;animation:mxsplashin .25s ease-out forwards}
-#splash .sp-dots{display:flex;gap:8px;margin-top:24px}
-#splash .sp-dots i{width:8px;height:8px;border-radius:50%;background:#0DD012;opacity:.3;animation:mxsplashdot 1.2s ease-in-out infinite}
+#splash .sp-logo{display:block;width:min(64vw,260px);height:auto;opacity:0;transform:scale(.96);animation:mxsplashin .45s ease-out forwards}
+#splash .sp-dots{display:flex;gap:7px;margin-top:22px}
+#splash .sp-dots i{width:6px;height:6px;border-radius:50%;background:#0DD012;opacity:.3;animation:mxsplashdot 1.2s ease-in-out infinite}
 #splash .sp-dots i:nth-child(2){animation-delay:.15s}
 #splash .sp-dots i:nth-child(3){animation-delay:.3s}
-@keyframes mxsplashin{to{opacity:1}}
+#splash .sp-tag{position:absolute;left:0;right:0;bottom:calc(28px + env(safe-area-inset-bottom,0px));text-align:center;font:12px/1.4 system-ui,-apple-system,sans-serif;letter-spacing:.08em;color:#7a7a7a}
+@keyframes mxsplashin{to{opacity:1;transform:scale(1)}}
 @keyframes mxsplashdot{0%,100%{opacity:.3;transform:scale(.8)}50%{opacity:1;transform:scale(1)}}
-@media (prefers-reduced-motion:reduce){#splash .sp-logo{animation:none;opacity:1}#splash .sp-dots i{animation:none;opacity:.6;transform:none}}</style>
+@keyframes mxsplashfade{to{opacity:1}}
+@media (prefers-reduced-motion:reduce){#splash .sp-logo{animation:mxsplashfade .45s ease-out forwards;transform:none}#splash .sp-dots i{animation:none;opacity:.6;transform:none}}</style>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Sora:wght@600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css"><link rel="stylesheet" href="pos.css"></head><body>
-<div id="splash"><img class="sp-logo" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><div class="sp-dots" aria-hidden="true"><i></i><i></i><i></i></div></div>
-<header><button class="ib" id="hmenu" onclick="openDrawer()" aria-label="Menu"></button><a class="logo brand" href="#home" aria-label="Mexigo"><img class="brand-logo" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"></a><div class="hr"><button class="ib btb" id="hbt" onclick="btClick()" aria-label="Printer"></button><button class="ib" id="hset" onclick="go('account')" aria-label="Account"></button></div></header>
+<div id="splash"><img class="sp-logo" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><div class="sp-dots" aria-hidden="true"><i></i><i></i><i></i></div><div class="sp-tag">Billing • Stock • Labels</div></div>
+<header><button class="ib" id="hmenu" onclick="openDrawer()" aria-label="Menu"></button><a class="logo" href="#home" aria-label="Mexigo"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></a><div class="hr"><button class="ib btb" id="hbt" onclick="btClick()" aria-label="Printer"></button><button class="ib" id="hset" onclick="go('account')" aria-label="Account"></button></div></header>
 <main id="app"></main><nav id="nav"></nav><div class="ov" id="ov" onclick="closeAll()"></div><aside id="drawer"></aside><div id="sheet"><div id="sheet-body"></div><div class="grab"></div></div><div id="toast"></div><div id="inst"></div><div id="printarea"></div>
 <script src="firebase-config.js"></script><script src="icons.js"></script><script src="core.js"></script><script src="barcode.js"></script><script src="labeldesign.js"></script><script src="native.js"></script><script src="thermal.js"></script><script src="print.js"></script><script src="billing.js"></script><script src="catalog.js"></script><script src="stock.js"></script><script src="returns.js"></script><script src="kot.js"></script><script src="ledger.js"></script><script src="people.js"></script><script src="statement.js"></script><script src="reports.js"></script><script src="phase1.js"></script><script src="docstudio.js"></script><script src="settings.js"></script><script src="gdrive.js"></script><script src="cloud.js"></script><script src="backup.js"></script><script src="account.js"></script><script src="pwa.js"></script><script src="boot.js"></script></body></html>

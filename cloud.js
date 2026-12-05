@@ -199,7 +199,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  async logoutNow(){try{await this.auth.signOut()}catch(e){}['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_prefs_v1'].forEach(k=>localStorage.removeItem(k));location.reload()},
  mode:'login',
  screen(){$('#nav').innerHTML='';const m=this.mode,su=m==='signup';
-  $('#app').innerHTML=`<div class="card auth2"><div style="text-align:center"><img src="icon-192.png" alt="Mexigo" style="width:110px;margin:0 auto 6px"><h2>${su?'Start your free trial':'Welcome back'}</h2><p class="mut">${su?TRIAL_DAYS+' days free • no card needed':'Log in to your Mexigo account'}</p></div>${this.msg?`<p class="danger" style="font-size:13px">${esc(this.msg)}</p>`:''}
+  $('#app').innerHTML=`<div class="card auth2"><div style="text-align:center"><span class="brand-swap" style="margin:0 0 6px"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span><h2>${su?'Start your free trial':'Welcome back'}</h2><p class="mut">${su?TRIAL_DAYS+' days free • no card needed':'Log in to your Mexigo account'}</p></div>${this.msg?`<p class="danger" style="font-size:13px">${esc(this.msg)}</p>`:''}
   ${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}
   <input id="ae" type="email" placeholder="Email" autocomplete="email"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}">
   <button class="btn b w" onclick="Cloud.${su?'signup':'login'}()">${su?'Create account':'Log in'}</button>

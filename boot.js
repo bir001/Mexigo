@@ -9,7 +9,7 @@ document.addEventListener('focusin',e=>{if(isF(e.target)){document.body.classLis
 document.addEventListener('focusout',()=>setTimeout(()=>{if(!isF(document.activeElement))document.body.classList.remove('kb')},150));
 window.addEventListener('hashchange',render);
 const t0=window.__mxSplashAt||performance.now();let done=0,rendered=0;
-function hideSplash(){if(done)return;done=1;const s=$('#splash');if(!s)return;setTimeout(()=>{if(!s)return;s.classList.add('hide');setTimeout(()=>{if(s.parentNode)s.parentNode.removeChild(s)},250)},Math.max(0,800-(performance.now()-t0)))}
+function hideSplash(){if(done)return;done=1;const s=$('#splash');if(!s)return;setTimeout(()=>{if(!s)return;s.classList.add('hide');setTimeout(()=>{if(s.parentNode)s.parentNode.removeChild(s)},250)},Math.max(0,700-(performance.now()-t0)))}
 /* Firebase is loaded only when a project is configured. The old blocking CDN
    <script> tags kept boot.js from ever running on a cold cache / slow CDN. */
 const MX_FB=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js'];
