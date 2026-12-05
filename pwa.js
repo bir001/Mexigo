@@ -1,11 +1,19 @@
-/* PWA: sticky install banner + service worker */
-let DP=null;const noI=()=>Native.on||sessionStorage.getItem('mx_noinst')||matchMedia('(display-mode: standalone)').matches||navigator.standalone;
-function showInstall(msg,btn){if(noI())return;const b=$('#inst');b.innerHTML=`<span class="lg-tile"><img src="icon-192.png" alt=""></span><div><b>Install Mexigo App</b>${msg}</div>${btn?'<button class="go" onclick="doInstall()">Install</button>':''}<button class="no" onclick="hideInstall(1)" aria-label="Close">${I('x',18)}</button>`;setTimeout(()=>b.classList.add('on'),1500)}
-function showApk(){if(noI())return;const b=$('#inst');b.innerHTML=`<span class="lg-tile"><img src="icon-192.png" alt=""></span><div><b>Get the Mexigo app</b>Best experience, in-app printer search</div><a class="go" href="${APK_URL}" style="padding:10px 14px;border-radius:12px;background:var(--b);color:#fff;font-weight:700;text-decoration:none">Download</a><button class="no" onclick="hideInstall(1)" aria-label="Close">${I('x',18)}</button>`;setTimeout(()=>b.classList.add('on'),1500)}
-async function doInstall(){if(!DP)return;DP.prompt();await DP.userChoice;DP=null;hideInstall()}
-function hideInstall(p){$('#inst').classList.remove('on');if(p)sessionStorage.setItem('mx_noinst','1')}
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault()});
-if(/android/i.test(navigator.userAgent)&&!Native.on)showApk();
+/* PWA: Home install card + service worker */
+let DP=null;
+const MX_INST_HIDE='mx_inst_hide',MX_INST_DAYS=14;
+function instStandalone(){try{return matchMedia('(display-mode: standalone)').matches||navigator.standalone===true}catch(e){return false}}
+function instNative(){return typeof Native!=='undefined'&&!!Native.on}
+function instDismissed(){try{const t=+localStorage.getItem(MX_INST_HIDE)||0;return !!t&&Date.now()-t<MX_INST_DAYS*864e5}catch(e){return false}}
+function installBanner(){if(instStandalone()||instNative()||instDismissed())return '';
+ const android=/android/i.test(navigator.userAgent),apk=typeof APK_URL!=='undefined'&&APK_URL;
+ let btn='';
+ if(apk&&android)btn=`<a class="inst-go" href="${apk}" target="_blank" rel="noopener" onclick="installTap()">Get app</a>`;
+ else if(DP)btn='<button class="inst-go" onclick="doInstall()">Install</button>';
+ else return '';
+ return `<div id="inst" class="inst-card"><img class="inst-ic" src="icon-192.png" alt=""><div class="inst-txt"><b>Get the Mexigo app</b><span>Faster access and Bluetooth printer search</span></div><div class="inst-acts">${btn}<button class="inst-x" onclick="hideInstall(1)" aria-label="Dismiss">${I('x',16)}</button></div></div>`}
+function installTap(){if(typeof toast==='function')toast('Download started')}
+async function doInstall(){if(!DP)return;const d=DP;DP=null;try{d.prompt();await d.userChoice}catch(e){}hideInstall()}
+function hideInstall(p){const b=$('#inst');if(b)b.remove();if(p){try{localStorage.setItem(MX_INST_HIDE,String(Date.now()))}catch(e){}}}
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();DP=e;if(window.__mxStarted&&(location.hash===''||location.hash==='#home')){try{render()}catch(err){}}});
 window.addEventListener('appinstalled',()=>hideInstall());
-if(/iphone|ipad|ipod/i.test(navigator.userAgent))showInstall('Tap Share, then "Add to Home Screen"',false);
 if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});

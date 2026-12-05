@@ -3,7 +3,7 @@
    2) Leave apiKey empty ("") to run Billora in local-only mode (no login). */
 const FIREBASE_CONFIG={apiKey:"",authDomain:"",projectId:"",storageBucket:"",messagingSenderId:"",appId:""};
 const ADMIN_WHATSAPP="91XXXXXXXXXX";   /* your WhatsApp number with country code, for plan requests */
-const APK_URL="https://github.com/bir001/billora-android/releases/latest/download/app-release.apk";
+const APK_URL="";
 /* Optional: Google Sheets / Drive export. Create an OAuth Web client in Google Cloud and paste its Client ID. */
 const GOOGLE_CLIENT_ID="";
 const TRIAL_DAYS=3,GRACE_DAYS=3;

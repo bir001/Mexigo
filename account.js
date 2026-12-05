@@ -22,7 +22,7 @@ V.account=()=>{const p=Cloud.prof||{};
  ${arow('plus','Add a branch','Separate items, stock and bills for each shop','Branch.add()')}</div>
  <div class="agt">More</div><div class="agrp">
  ${arow('crown','Plans & pricing','Compare plans, upgrade or renew',"go('plans')")}
- ${Native.on?'':arow('down','Download Android app','In-app printer pairing and a faster experience',`location.href='${APK_URL}'`)}
+ ${Native.on||!APK_URL?'':arow('down','Download Android app','In-app printer pairing and a faster experience',`location.href='${APK_URL}'`)}
  ${Cloud.isAdmin?arow('chart','Admin dashboard','Users, plans, trials and leads',"location.href='admin.html'"):''}</div>
  <button class="logout" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
  <p class="muted" style="text-align:center;font-size:12px;margin:12px 0 0">Signed in as ${esc(p.email||'')}<br>You stay signed in on this device until you log out.</p>
