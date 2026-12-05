@@ -1446,3 +1446,48 @@ body.upi-qr-open{overflow:hidden}
 .upi-collect{height:36px;min-height:36px;padding:0 14px;font-size:13px}
 .rc .upi.upi-thermal{flex-direction:column;align-items:center;text-align:center;gap:3px}
 .rc .upi.upi-thermal .upi-t{text-align:center}
+
+/* Step 18: Printers & Bill Format grouped sections */
+.set-page{padding-bottom:calc(96px + env(safe-area-inset-bottom,0px))}
+.set-help .set-ex{margin:0 0 10px}
+.set-jump{display:flex;gap:6px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.set-jump::-webkit-scrollbar{display:none}
+.set-jump button{flex:none;height:32px;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid var(--ln);background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:600;white-space:nowrap}
+.set-jump button:active{background:color-mix(in srgb,var(--b) 10%,var(--bg))}
+.set-sec{margin-top:16px;scroll-margin-top:calc(var(--nav-h) + 12px)}
+.set-bc{font-size:11px;color:var(--mut);line-height:1.3;margin:0 2px 3px}
+.set-h{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:0 2px 4px}
+.set-ex{font-size:12px;color:var(--mut);line-height:1.4;margin:0 2px 8px}
+.set-sub{font-size:12px;font-weight:700;color:var(--mut);margin:12px 2px 6px}
+.set-card{background:var(--sf);border:1px solid var(--ln);border-radius:18px;overflow:hidden}
+.set-card.set-gap{margin-top:8px}
+.set-row,.set-opt,.set-link,.set-field{display:flex;align-items:center;gap:12px;min-height:52px;padding:10px 14px;border-top:1px solid var(--ln);box-sizing:border-box;width:100%}
+.set-card>:first-child{border-top:0}
+.set-opt,.set-link{appearance:none;background:transparent;color:var(--ink);font:inherit;text-align:left;border-left:0;border-right:0;border-bottom:0;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.set-opt.on{background:color-mix(in srgb,var(--b) 8%,var(--sf))}
+.set-opt:active,.set-link:active{background:color-mix(in srgb,var(--b) 6%,var(--sf))}
+.set-main{flex:1;min-width:0}
+.set-main b{display:block;font-size:15px;font-weight:600;line-height:1.25;color:var(--ink)}
+.set-main small{display:block;font-size:12px;color:var(--mut);line-height:1.35;margin-top:2px}
+.set-ico,.set-tick{flex:none;display:grid;place-items:center;color:var(--b)}
+.set-field{display:block}
+.set-field>span{display:block}
+.set-field input{width:100%;height:40px;min-height:40px;margin-top:6px;box-sizing:border-box}
+.set-status .set-dot{width:10px;height:10px;border-radius:50%;background:var(--mut);flex:none}
+.set-status .set-dot.ok{background:var(--ok);box-shadow:0 0 0 4px color-mix(in srgb,var(--ok) 18%,transparent)}
+.set-status .set-dot.warn{background:var(--gold)}
+.set-status .set-dot.off{background:var(--bad)}
+.set-btn{height:40px;min-height:40px;padding:0 14px;flex:none}
+.set-actions{display:flex;gap:8px;margin-top:8px}
+.set-actions .btn{height:36px;min-height:36px}
+.set-seg{margin:0;flex-wrap:wrap;justify-content:flex-end;max-width:60%}
+.set-seg button{height:32px;min-height:32px;padding:0 12px;font-size:12.5px}
+.set-stack{display:block}
+.set-stack .set-seg{max-width:none;justify-content:flex-start;margin-top:8px}
+.set-adv{margin:8px 0 0}
+.set-adv>summary{list-style:none;cursor:pointer;font-size:12.5px;font-weight:600;color:var(--mut);padding:8px 2px}
+.set-adv>summary::-webkit-details-marker{display:none}
+.set-adv>summary::before{content:"+";display:inline-block;width:16px;color:var(--b)}
+.set-adv[open]>summary::before{content:"−"}
+.set-sec>.panel{margin:8px 0 0}
+@media(max-width:400px){.set-row{gap:10px}.set-btn{padding:0 12px}}

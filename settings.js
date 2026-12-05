@@ -8,22 +8,44 @@ const CONNS=[['rawbt','zap','RawBT app — instant, any printer','Bluetooth (cla
  ['bt','bt','Direct Bluetooth (BLE)','Pair a BLE thermal printer. Chrome shows its own pairing window with the website name. For a pairing list inside the app, use the Mexigo Android app.'],
  ['usb','usb','Direct USB (OTG)','Connect with an OTG cable and pair here. Chrome on Android / desktop.'],
  ['browser','wifi','System print dialog','Any printer installed on the phone or PC: LAN, Wi-Fi, USB, Bluetooth. Shows the print screen each time.']];
+/* ---- STEP 18: Printers & Bill Format, grouped into flat sections ---- */
+const SET_BC='Settings / Printers & Bill Format';
+function setScroll(id){const e=document.getElementById(id);if(!e)return;try{e.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){e.scrollIntoView()}}
+function setSec(id,title,desc,body){return `<section class="set-sec" id="set-${id}"><div class="set-bc">${SET_BC}</div><h2 class="set-h">${title}</h2><p class="set-ex">${desc}</p>${body}</section>`}
+function setField(k,l,d,ty){const s=DB.d.set,val=SD[k]!==undefined?SD[k]:s[k];return `<label class="set-row set-field"><span class="set-main"><b>${l}</b>${d?`<small>${d}</small>`:''}</span><input type="${ty||'text'}" value="${esc(val??'')}" oninput="draft('${k}',this.type==='number'?+this.value:this.value)"></label>`}
+function setFmtHere(f){const y=typeof window!=='undefined'?(window.scrollY||0):0;setFmt(f);try{typeof window!=='undefined'&&window.scrollTo(0,y)}catch(_){}}
+function setTplHere(t){const y=typeof window!=='undefined'?(window.scrollY||0):0;setTpl(t);try{typeof window!=='undefined'&&window.scrollTo(0,y)}catch(_){}}
+function setTestRow(){return `<div class="set-row"><div class="set-main"><b>Test print</b><small>Send a sample bill to the selected printer.</small></div><button type="button" class="btn b set-btn" onclick="testPrint()">${I('printer',16)} Test print</button></div>`}
+function setHelpCard(){const rows=[['Change bill size or style','Bill format','format'],['Change the text above or below the bill','Header & footer','header'],['Connect a printer or send a test print','Connect printer','connect'],['Label prints in the wrong place','Label printer','label']];
+ return `<div class="panel card set-help"><h3>Which setting do I need?</h3><p class="set-ex">Jump to a section, or pick the question that matches.</p>
+ <div class="set-jump">${[['connect','Connect'],['format','Bill format'],['header','Header & footer'],['payment','Payment & QR'],['layout','Print layout'],['label','Label printer']].map(x=>`<button type="button" onclick="setScroll('set-${x[0]}')">${x[1]}</button>`).join('')}</div>
+ <div class="set-card">${rows.map(r=>`<button type="button" class="set-row set-link" onclick="setScroll('set-${r[2]}')"><span class="set-main"><b>${r[0]}</b><small>${r[1]}</small></span>${I('right',16)}</button>`).join('')}</div></div>`}
+function billFormatBody(s){const paper=FMT[s.paper]?s.paper:'80',tpl=TPLS.some(x=>x[0]===s.tpl)?s.tpl:'classic';
+ return `<div class="set-sub">Paper size</div><div class="set-card">${Object.keys(FMT).map(f=>`<button type="button" class="set-opt ${paper===f?'on':''}" aria-pressed="${paper===f}" onclick="setFmtHere('${f}')"><span class="set-main"><b>${FMT[f]}</b><small>${f==='custom'?((+s.cw||80)+'mm roll — set the width below'):FMTD[f]}</small></span>${paper===f?`<span class="set-tick">${I('check',18)}</span>`:''}</button>`).join('')}</div>
+ ${paper==='custom'?`<div class="set-card set-gap"><label class="set-row set-field"><span class="set-main"><b>Custom roll width (mm)</b><small>Measure the paper roll in millimetres.</small></span><input type="number" inputmode="numeric" value="${esc(s.cw||'')}" placeholder="e.g. 76" onchange="DB.d.set.cw=+this.value;setFmt('custom')"></label></div>`:''}
+ <div class="set-sub">Bill template</div><div class="set-card">${TPLS.map(t=>`<button type="button" class="set-opt ${tpl===t[0]?'on':''}" aria-pressed="${tpl===t[0]}" onclick="setTplHere('${t[0]}')"><span class="set-main"><b>${t[1]}</b><small>${t[2]}</small></span>${tpl===t[0]?`<span class="set-tick">${I('check',18)}</span>`:''}</button>`).join('')}</div>
+ <div class="set-actions"><button type="button" class="btn o" onclick="tplSheet()">Preview templates</button></div>
+ <div class="set-sub">A4 documents</div><div class="set-card"><button type="button" class="set-row set-link" onclick="MexigoAccess.go('a4templates','allowA4Templates')"><span class="set-ico">${I('file',20)}</span><span class="set-main"><b>A4 document template</b><small>Invoice, purchase and quotation layouts.</small></span>${I('right',16)}</button></div>`}
+function headerBody(){return `<div class="set-card">${setField('head','Bill heading','Big title at the top of the bill.')}${setField('hdr','Header text','Small line under the shop name.')}${setField('foot','Footer message','Message at the bottom of the bill.')}${setField('logo','Logo URL','Square image works best.')}${setField('terms','Terms & conditions','Printed on A4 documents.')}</div>`}
+function paymentBody(v,s){const bank=s.bankName?esc(s.bankName)+(s.bankAcc?' • A/c '+esc(s.bankAcc):''):'Not added yet';
+ return `<div class="set-card">${setField('pay','Payment details','UPI ID or bank line printed on every bill.')}<div class="set-row"><span class="set-ico">${I('file',20)}</span><div class="set-main"><b>Bank details</b><small>${bank}</small></div><button type="button" class="btn o set-btn" onclick="dsBankSheet()">Edit</button></div></div><div class="set-sub">UPI QR</div>${upiCard(v)}`}
+function layoutBody(s){return `<div class="set-card">${setField('font','Font size','A4 and system print size in pixels.','number')}${setField('margin','Thermal margin (mm)','Only the system-print receipt path.','number')}${setField('a4Margin','A4 margin (mm)','Margin for A4 documents.','number')}${setField('a5Margin','A5 margin (mm)','Margin for A5 documents.','number')}${setField('copies','Copies','2 prints each bill twice.','number')}<div class="set-row set-field set-stack"><span class="set-main"><b>Thermal print style</b><small>Text is fastest. Graphic supports any language.</small></span><div class="seg set-seg"><button type="button" class="${s.style!=='gfx'?'on':''}" onclick="setK('style','txt');render()">Text — fastest</button><button type="button" class="${s.style==='gfx'?'on':''}" onclick="setK('style','gfx');render()">Graphic — any language</button></div></div></div>`}
 V.settings=()=>{const s=DB.d.set,v=k=>SD[k]!==undefined?SD[k]:s[k],t=(k,l,ty='text')=>`<div class="full"><label class="lb">${l}</label><input type="${ty}" value="${esc(v(k))}" oninput="draft('${k}',this.type==='number'?+this.value:this.value)"></div>`,
  yn=(k,l)=>`<div class="full"><label class="lb">${l}</label><select onchange="draft('${k}',this.value==='1')"><option value="1" ${v(k)?'selected':''}>Enabled</option><option value="0" ${!v(k)?'selected':''}>Disabled</option></select></div>`;
- return `<div class="pagehead"><div><h1>Settings</h1><p>Business, bill format and printer</p></div></div>
- <div class="panel card"><h3>Business</h3><div class="fg">${t('name','Business name')}${t('addr','Address')}${t('phone','Mobile')}${t('gstin','GSTIN')}${t('logo','Logo URL')}${yn('gst','GST on bill')}${yn('bcOn','Barcode (scan & labels)')}${yn('kotOn','KOT button on billing screen')}</div></div>
- ${Native.on?nativePrinter(s):browserPrinter(s)}
- ${printerProfileCard(v)}
- <div class="panel card"><h3>Bill Format</h3><button class="sum" style="width:100%;margin-bottom:14px" onclick="fmtSheet()">${I('printer',21)}<span><small>Paper size</small><b>${Paper.label()}</b></span>${I('right',16)}</button>
- <button class="sum" style="width:100%;margin-bottom:14px" onclick="tplSheet()">${I('file',21)}<span><small>Bill template</small><b>${(TPLS.find(x=>x[0]===s.tpl)||TPLS[0])[1]}</b></span>${I('right',16)}</button>
- <button class="sum" style="width:100%;margin-bottom:14px" onclick="MexigoAccess.go('a4templates','allowA4Templates')">${I('file',21)}<span><small>A4 documents</small><b>Invoice · Purchase · Quotation</b></span>${I('right',16)}</button><div class="fg">${t('head','Bill heading')}${t('hdr','Header text')}${t('foot','Footer message')}${t('terms','Terms & conditions')}${t('pay','Payment details (UPI ID etc.)')}${t('font','Font size (A4 / system print)','number')}${t('a4Margin','A4 margin (mm)','number')}${t('a5Margin','A5 margin (mm)','number')}${t('margin','Thermal margin (mm)','number')}${t('copies','Copies (2 = double print)','number')}
- </div></div>
- ${upiCard(v)}
+ return `<div class="set-page"><div class="pagehead"><div><h1>Settings</h1><p>Business, bill format and printer</p></div></div>
+ <div class="panel card"><h3>Business</h3><div class="fg">${t('name','Business name')}${t('addr','Address')}${t('phone','Mobile')}${t('gstin','GSTIN')}${yn('gst','GST on bill')}${yn('bcOn','Barcode (scan & labels)')}${yn('kotOn','KOT button on billing screen')}</div></div>
+ ${setHelpCard()}
+ ${setSec('connect','Connect printer','Choose how Mexigo talks to your printer, then send a test bill.',Native.on?nativePrinter(s):browserPrinter(s))}
+ ${setSec('format','Bill format','Paper size, bill template and the A4 document layout.',billFormatBody(s))}
+ ${setSec('header','Header & footer','Text and logo printed around every bill.',headerBody())}
+ ${setSec('payment','Payment & QR','Payment details, bank details and the UPI QR.',paymentBody(v,s))}
+ ${setSec('layout','Print layout','Font, margins, copies and thermal print style.',layoutBody(s))}
+ ${setSec('label','Label printer','Language, resolution and calibration for label printers.',printerProfileCard(v))}
  ${studioCard(v)}
  ${storagePanel()}
  ${Backup.panel()}
  <div class="about"><img src="logo-sm.png" alt=""><div><b>Mexigo POS</b> • v1.0</div><div>Fast touch billing & inventory</div></div>
- ${saveBar()}`};
+ ${saveBar()}</div>`};
 function testPrint(){Print.run({no:0,t:Date.now(),cust:'Test',items:[{name:'Sample Item',qty:2,price:50,gst:5},{name:'Sample Tea',qty:1,price:20,gst:0}],sub:120,disc:0,tax:5,total:125,pay:'Cash'})}
 function setK(k,v){DB.d.set[k]=v;DB.save();toast('Saved')}
 async function pair(k){try{k==='bt'?await Thermal.pairBT():await Thermal.pairUSB();toast('Paired: '+DB.d.set.pname);render()}catch(e){toast(e.message||'Pairing cancelled')}}
@@ -51,17 +73,20 @@ async function upiPreview(){const el=$('#upiPrev');if(!el)return;const s=DB.d.se
  el.innerHTML='<p class="muted" style="font-size:12px">Loading QR…</p>';
  try{const svg=await Barcode.qrSvg(uri);el.innerHTML=`<div class="upi-prev-qr">${svg}</div><small class="muted">Sample: ${inr(100)} • ${esc(id)}</small>`}catch(e){el.innerHTML='<p class="muted" style="font-size:12px">QR library needs internet once. It is cached after that.</p>'}}
 
-function nativePrinter(s){const p=Native.printer()||{};return `<div class="panel card"><h3>Printer</h3>
- <button class="sum" style="width:100%;margin-bottom:12px" onclick="printerSheet()">${I(p.type==='usb'?'usb':p.type==='lan'?'wifi':'bt',22)}<span><small>${p.type?p.type.toUpperCase()+' printer':'No printer selected'}</small><b>${p.type?esc(p.name):'Search & connect'}</b></span>${I('right',16)}</button>
- <label class="lb">Print style</label><div class="seg"><button class="${s.style!=='gfx'?'on':''}" onclick="setK('style','txt');render()">Text — fastest</button><button class="${s.style==='gfx'?'on':''}" onclick="setK('style','gfx');render()">Graphic — any language</button></div>
- <div class="acts"><button class="btn b" onclick="testPrint()">${I('printer',18)} Test Print</button></div>
- <p class="muted" style="font-size:12px;margin-top:10px">Bluetooth, USB and LAN printers are searched inside this app. A4 / A5 use the Android print screen.</p></div>`}
-function browserPrinter(s){const adv=s.conn==='bt'||s.conn==='usb';return `<div class="panel card"><h3>Printer</h3>
- <div class="conn">${CONNS.filter(c=>c[0]==='rawbt'||c[0]==='browser').map(c=>`<button class="${s.conn===c[0]?'on':''}" onclick="setConn('${c[0]}')">${I(c[1],24)}<div><b>${c[2]}</b><small>${c[3]}</small></div>${s.conn===c[0]?`<span class="tick">${I('check',20)}</span>`:''}</button>`).join('')}</div>
- <div class="conn"><a class="sum" href="${APK_URL}" style="text-decoration:none;color:inherit">${I('down',22)}<span><small>Best option</small><b>Mexigo Android app</b><small style="display:block">Search & pair Bluetooth / USB / LAN printers inside the app</small></span>${I('right',16)}</a></div>
- <label class="lb">Print style (thermal)</label><div class="seg"><button class="${s.style!=='gfx'?'on':''}" onclick="setK('style','txt');render()">Text — fastest</button><button class="${s.style==='gfx'?'on':''}" onclick="setK('style','gfx');render()">Graphic — any language</button></div>
- <div class="acts"><button class="btn b" onclick="testPrint()">${I('printer',18)} Test Print</button></div>
- <details style="margin-top:12px"${adv?' open':''}><summary class="muted" style="cursor:pointer;font-size:13px">Advanced: pair directly from Chrome (shows the browser's own pairing window)</summary><div class="conn" style="margin-top:8px">${CONNS.filter(c=>c[0]==='bt'||c[0]==='usb').map(c=>`<button class="${s.conn===c[0]?'on':''}" onclick="setConn('${c[0]}')">${I(c[1],24)}<div><b>${c[2]}</b><small>${c[3]}</small>${s.conn===c[0]&&s.pname?`<small><b style="display:inline">Paired: ${esc(s.pname)}</b></small>`:''}</div>${s.conn===c[0]?`<span class="tick">${I('check',20)}</span>`:''}</button>`).join('')}</div></details></div>`}
+function printerStatus(){const st=btState(),c=DB.d.set.conn;
+ let title='No printer selected',detail='Choose a connection below, then send a test print.',kind='none';
+ if(Native.on){const p=Native.printer()||{};if(p.type){kind=st.k||'warn';title=st.k==='ok'?'Connected':st.k==='off'?'Not connected':'Printer saved';detail=(p.name||'Printer')+' • '+String(p.type).toUpperCase()+(st.k==='ok'?'':' — open the printer sheet to reconnect.');}else detail='Tap Search & connect to pair a Bluetooth, USB or LAN printer.'}
+ else if(c==='rawbt'){kind='warn';title='RawBT app selected';detail='Add your printer inside RawBT once. Mexigo prints in one tap.'}
+ else if(c==='bt'||c==='usb'){kind=st.k==='ok'?'ok':st.k==='off'?'off':'warn';title=st.k==='ok'?'Connected':st.k==='off'?'Not connected':'Printer saved';detail=(DB.d.set.pname||'Direct printer')+' • '+c.toUpperCase();}
+ else{title='System print dialog';detail='You will choose a printer in the phone print screen each time.'}
+ return `<div class="set-row set-status"><span class="set-dot ${kind}"></span><div class="set-main"><b>${esc(title)}</b><small>${esc(detail)}</small></div></div>`}
+function connRow(c,cur,pname){const [k,ic,title,desc]=c;
+ return `<button type="button" class="set-opt ${cur===k?'on':''}" aria-pressed="${cur===k}" onclick="setConn('${k}')"><span class="set-ico">${I(ic,20)}</span><span class="set-main"><b>${title}</b><small>${desc}${cur===k&&pname?` Paired: ${esc(pname)}.`:''}</small></span>${cur===k?`<span class="set-tick">${I('check',18)}</span>`:''}</button>`}
+function nativePrinter(s){const p=Native.printer()||{};
+ return `<div class="set-card">${printerStatus()}<button type="button" class="set-row set-link" onclick="printerSheet();try{Native.raw('status')}catch(e){}"><span class="set-ico">${I(p.type==='usb'?'usb':p.type==='lan'?'wifi':'bt',20)}</span><span class="set-main"><b>${p.type?esc(p.name||'Printer'):'Search & connect'}</b><small>${p.type?'Tap to change or reconnect this '+String(p.type).toUpperCase()+' printer.':'Find a Bluetooth, USB or LAN printer inside the Mexigo Android app.'}</small></span>${I('right',16)}</button>${setTestRow()}</div>`}
+function browserPrinter(s){const adv=s.conn==='bt'||s.conn==='usb',by=k=>CONNS.find(c=>c[0]===k);
+ return `<div class="set-card">${printerStatus()}${connRow(by('rawbt'),s.conn,s.pname)}${connRow(by('browser'),s.conn,s.pname)}<a class="set-row set-link" href="${APK_URL}" style="text-decoration:none;color:inherit"><span class="set-ico">${I('down',20)}</span><span class="set-main"><b>Mexigo Android app</b><small>Best option: search and pair Bluetooth, USB or LAN printers inside the app.</small></span>${I('right',16)}</a>${setTestRow()}</div>
+ <details class="set-adv"${adv?' open':''}><summary>Advanced: pair directly from Chrome</summary><div class="set-card" style="margin-top:8px">${[by('bt'),by('usb')].map(c=>connRow(c,s.conn,s.pname)).join('')}</div></details>`}
 function storagePanel(){const g=!!GOOGLE_CLIENT_ID;return `<div class="panel card"><h3>Data export & storage</h3>
  <div class="acts"><button class="btn o" onclick="gSheets()">${I('file',18)} Google Sheets</button><button class="btn o" onclick="gDrive()">${I('cloud',18)} Google Drive</button></div>
  <div class="acts"><button class="btn o" onclick="exportCSV()">${I('down',18)} CSV (Notion / any sheet)</button></div>
