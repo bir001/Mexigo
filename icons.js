@@ -55,6 +55,9 @@ const IC={
  chev:'<path d="M6 9l6 6 6-6"/>',
  select:'<path d="M5 6l2 2 3-3M5 13l2 2 3-3M13 6.5h6M13 13.5h6M5 20h.01M13 20.5h6"/>',
  zoom:'<circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5M8.5 11h5M11 8.5v5"/>',
+ eye:'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3.2"/>',
+ eyeoff:'<path d="M4 4l16 16M9.5 6.2A9.6 9.6 0 0112 6c6 0 9.5 6 9.5 6a17 17 0 01-3 3.7M6.3 8.1A17 17 0 002.5 12S6 18 12 18a9.5 9.5 0 003.4-.6M10.1 10.1a3.2 3.2 0 004.5 4.5"/>',
+ info:'<circle cx="12" cy="12" r="9"/><path d="M12 10.5V17M12 7.2v.1"/>',
  alert:'<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.4v.1"/>'
 };
 const I=(n,s=22)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;

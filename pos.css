@@ -1560,3 +1560,66 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldt .ldz .ld-live-ind.on{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.55)}
 #ld .ldlive canvas#ldlvc{max-height:none;background:transparent;border-radius:0;box-shadow:none}
 #ld .ldlvh .ldlv-on{flex:none;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--ln));background:color-mix(in srgb,var(--ok) 16%,var(--sf));color:var(--ok);border-radius:999px;padding:3px 9px;font:800 10px Sora;line-height:1.2;letter-spacing:.04em}
+
+/* ---- Step 22B-fix: header, preview toggle, centred canvas, rulers ---- */
+#ld .ldt{height:calc(56px + env(safe-area-inset-top,0px));min-height:calc(56px + env(safe-area-inset-top,0px));padding:env(safe-area-inset-top,0px) 8px 0;gap:6px;flex-wrap:nowrap;overflow:hidden}
+#ld .ldt .ldback{width:44px;min-width:44px;height:44px;padding:0;border-radius:12px;flex:none}
+#ld .ldt .ldtitle{flex:1 1 0;min-width:0;display:flex;flex-direction:column;justify-content:center;gap:1px;text-align:left;overflow:hidden}
+#ld .ldt .ldtitle b,#ld .ldt .ldtitle b#ldti{flex:0 0 auto;min-width:0;height:auto;font:600 15px/1.2 'Plus Jakarta Sans',Sora,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fff;padding:0;text-align:left}
+#ld .ldt .ldtitle small{min-width:0;font:600 11px/1.2 'Plus Jakarta Sans',Sora,system-ui,sans-serif;color:rgba(255,255,255,.72);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ld .ldt .ldhd{display:flex;align-items:center;gap:4px;flex:none}
+#ld .ldt .ldhb{position:relative;width:52px;min-width:52px;height:44px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:1px solid transparent;border-radius:11px;background:transparent;color:#fff;font:600 10px/1 'Plus Jakarta Sans',Sora,system-ui,sans-serif}
+#ld .ldt .ldhb svg{width:22px;height:22px;stroke-width:2}
+#ld .ldt .ldhb span{display:block;max-width:50px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1}
+#ld .ldt .ldhb em{position:absolute;top:2px;right:2px;padding:1px 3px;border-radius:5px;background:rgba(255,255,255,.22);color:#fff;font:800 7.5px/1.1 Sora,system-ui,sans-serif;font-style:normal;letter-spacing:.03em}
+#ld .ldt .ldhb.on{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.55)}
+#ld .ldt .ldhb.on em{background:#fff;color:var(--b)}
+#ld .ldt .ldhb:active{background:rgba(255,255,255,.18)}
+
+#ld .ldlive{padding:6px 12px 8px}
+#ld .ldlive .ldlvh{height:32px;min-height:32px;margin-bottom:4px}
+#ld .ldlive .ldlvh>span{font:600 11px 'Plus Jakarta Sans',Sora,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--mut)}
+#ld .ldlive .ldlvh>button{height:32px;min-height:32px;display:inline-flex;align-items:center;gap:5px;padding:0 10px;border:1px solid var(--ln);border-radius:999px;background:var(--bg2);color:var(--mut);font:700 10.5px Sora,system-ui,sans-serif;line-height:1;flex:none}
+#ld .ldlive .ldlvh>button svg{width:15px;height:15px}
+#ld .ldlive canvas#ldlvc{max-height:none!important;background:transparent;border-radius:0;box-shadow:none}
+
+#ld .ldstage{position:relative;flex:1 1 auto;min-height:0;display:flex}
+#ld .ldstage .ldc{flex:1 1 auto;min-width:0;display:flex;align-items:unset;justify-content:unset;place-items:unset;padding:12px 12px 60px;overflow:auto;-webkit-overflow-scrolling:touch}
+#ld .ldstage .ldw{margin:auto;flex:none;padding:12px;border-radius:8px;background:radial-gradient(var(--ln) 1px,transparent 1px) 0 0/8px 8px}
+#ld .ldchipsx{position:absolute;top:8px;left:8px;z-index:5;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 16px);pointer-events:none}
+#ld .ldchip{pointer-events:auto;height:30px;display:inline-flex;align-items:center;gap:5px;padding:0 10px;border:1px solid var(--ln);border-radius:999px;background:color-mix(in srgb,var(--sf) 94%,transparent);color:var(--mut);font:600 11px Sora,system-ui,sans-serif;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.12)}
+#ld .ldchip svg{width:14px;height:14px}
+#ld .ldchip.on{color:var(--b);border-color:color-mix(in srgb,var(--b) 45%,var(--ln));background:color-mix(in srgb,var(--b) 12%,var(--sf))}
+#ld .ldchip.lic{width:30px;padding:0;justify-content:center}
+#ld .ldpill{position:absolute;right:10px;bottom:10px;z-index:5;display:flex;align-items:center;gap:2px;padding:4px;border:1px solid var(--ln);border-radius:13px;background:color-mix(in srgb,var(--sf) 95%,transparent);box-shadow:0 4px 14px rgba(0,0,0,.16)}
+#ld .ldpill button{width:36px;height:36px;min-width:36px;padding:0;display:grid;place-items:center;border:0;border-radius:9px;background:transparent;color:var(--ink);font:700 14px Sora,system-ui,sans-serif;line-height:1}
+#ld .ldpill button:active{background:var(--ln)}
+#ld .ldpill #ldz{width:44px;font-size:10.5px;color:var(--mut)}
+#ld .ldpill .ldfit{font-size:10.5px}
+#ld .ldpill svg{width:18px;height:18px}
+
+#sheet .ldpa{margin:6px 0 12px;padding:8px;border:1px solid var(--ln);border-radius:12px;background:var(--bg2);display:flex;justify-content:center;overflow:hidden}
+#sheet .ldpa canvas{display:block;background:#fff;border-radius:6px;max-width:100%;height:auto}
+#sheet .ldpaf{display:flex;flex-direction:column;gap:8px;margin:10px 0 4px}
+#sheet .ldparow{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+#sheet .ldparow label{font:600 12.5px 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--ink);min-width:0}
+#sheet .ldpas{display:flex;align-items:center;gap:5px;flex:none}
+#sheet .ldpas button{width:36px;height:36px;min-width:36px;padding:0;border:1px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--ink);display:grid;place-items:center;font:700 16px Sora,system-ui,sans-serif}
+#sheet .ldpas input{width:64px;height:36px;min-height:36px;margin:0;padding:0 6px;text-align:center;border:1px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--ink);font:600 13px Sora,system-ui,sans-serif;box-sizing:border-box}
+#sheet .ldpas small{width:18px;color:var(--mut);font-size:11px}
+#sheet .ldpaerr{min-height:16px;margin:2px 0 8px;color:var(--bad);font:600 12px 'Plus Jakarta Sans',system-ui,sans-serif}
+#sheet .ldleg{display:flex;flex-direction:column;gap:0;margin:0 0 14px}
+#sheet .ldleg>div{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}
+#sheet .ldleg>div:last-child{border-bottom:0}
+#sheet .ldleg b{display:block;font:700 13px Sora,system-ui,sans-serif;color:var(--ink)}
+#sheet .ldleg small{display:block;color:var(--mut);font-size:12px;line-height:1.4;margin-top:2px}
+#sheet .ldsw{width:26px;height:26px;border-radius:8px;flex:none;border:1px solid var(--ln);background:var(--sf)}
+#sheet .ldsw.ok{background:#fff;box-shadow:inset 0 0 0 3px color-mix(in srgb,var(--ok) 28%,transparent)}
+#sheet .ldsw.fold{background:linear-gradient(90deg,transparent 46%,var(--mut) 46%,var(--mut) 54%,transparent 54%)}
+#sheet .ldsw.tail{background:var(--sf);box-shadow:inset 0 0 0 3px var(--ln)}
+
+/* Bottom sheets for the label studio (print area, legend) */
+#sheet.ldbottom{top:auto!important;bottom:0!important;border-radius:26px 26px 0 0!important;padding:14px 18px calc(14px + env(safe-area-inset-bottom,0px))!important;max-height:calc(var(--vh,100dvh) - 40px)!important;transform:translateY(112%)!important}
+#sheet.ldbottom.open{transform:none!important}
+#sheet.ldbottom::before{content:'';display:block;width:38px;height:4px;border-radius:2px;background:var(--ln);margin:0 auto 10px}
+#sheet.ldbottom .sx{top:12px}

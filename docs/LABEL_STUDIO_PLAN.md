@@ -1003,6 +1003,28 @@ defaults above.
 8. **Studio storage.** Keep the `mx_studio_v1` key. Add an additive namespace for new label
    data; never rename the key.
 
+### DECISIONS (6 Dec, evening)
+
+These refine the 22B look after the first phone test.
+
+1. **Preview toggle.** The live preview has a clear Hide/Show control; it is not always ON.
+   The preference is remembered, default ON.
+2. **Preview meaning.** The preview is a simulation of what will print, not an editing view.
+   It shows no guides, no grid and no handles; selection is a dashed outline only.
+3. **Canvas.** The label is centred horizontally and vertically with a comfortable zoom pill
+   over the canvas (zoom, Fit, Rotate view). Rotate view never changes label data.
+4. **Rulers.** Rulers touch the label edges, show the total dimension, and highlight the full
+   X..X+W and Y..Y+H span of the selection, not a single point.
+5. **Jewellery look.** No hatch and no canvas captions. The real-label silhouette, fold line
+   and grey tail with a no-print icon are enough; the legend moves into an “i” sheet.
+6. **Adjustable print area.** Fold, panels, tail start and margins are editable per label.
+   The shipped `geomFor()` values are the default and are never overwritten.
+7. **Mirror copy.** A new per-label flag `mirrorCopy` (label: “Mirror copy (fold)”) draws a
+   reflected copy of the front panel on the back panel. It is separate from the existing
+   `mirror` print-flip setting.
+8. **22C clip.** Tail clipping in 22C must use the same adjustable `getPrintArea()` geometry,
+   not the old fixed `geomFor()` rectangle.
+
 ---
 
 ## 8. First run (22A) start checklist
