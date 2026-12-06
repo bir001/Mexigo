@@ -982,6 +982,27 @@ Each has a recommended default so a step can proceed without blocking.
    *Default:* keep the key; add an additive label namespace with legacy read fallback and
    coordinate the DocStudio cache in 22L/22O; no rename, no data loss.
 
+### DECISIONS (6 Dec 2026)
+
+These decisions are final for the programme and override the matching open-question
+defaults above.
+
+1. **Rat-tail geometry.** The seven shipped `geomFor()` values are canonical. Show them
+   read-only until measured values are supplied. Never recompute a saved label on open.
+2. **Preview selection.** The preview always shows the whole label at the exact aspect.
+   Selection is an outline overlay only, never a crop.
+3. **Grid and snap.** Grid is OFF on every open (session only). Snap is ON at 1 mm and is
+   saved per label.
+4. **1:1 calibration.** Screen calibration is **not** in 22M. It becomes a new **22B2** step
+   immediately after 22B, using the credit-card calibration. 1:1 mode appears only when the
+   label fits the screen.
+5. **Icon library.** Use 80–120 original inline SVG icons, lazy-loaded. No icon pack.
+6. **Barcode library.** No new barcode library without a size check.
+7. **Multi-up.** In 22L, multi-up means side-by-side labels across the roll width (1–4)
+   plus gap, like the 4Barcode "Label Rows" model. It is not vertical repeats.
+8. **Studio storage.** Keep the `mx_studio_v1` key. Add an additive namespace for new label
+   data; never rename the key.
+
 ---
 
 ## 8. First run (22A) start checklist
