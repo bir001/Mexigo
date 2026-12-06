@@ -1554,3 +1554,9 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldb .sq svg{transition:transform .18s}
 #ld.dock-min .ldb .sq svg{transform:rotate(180deg)}
 #ld.dock-min .ldtb,#ld.dock-min .ldtools{display:none!important}
+
+/* ---- Step 22B: exact-aspect live preview with mm rulers ---- */
+#ld .ldt .ldz .ld-live-ind{width:34px;height:32px;display:grid;place-items:center;border:1px solid rgba(255,255,255,.28);border-radius:9px;color:#fff;font:700 10px/1 'Plus Jakarta Sans',Sora,system-ui,sans-serif;letter-spacing:.02em}
+#ld .ldt .ldz .ld-live-ind.on{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.55)}
+#ld .ldlive canvas#ldlvc{max-height:none;background:transparent;border-radius:0;box-shadow:none}
+#ld .ldlvh .ldlv-on{flex:none;border:1px solid color-mix(in srgb,var(--ok) 45%,var(--ln));background:color-mix(in srgb,var(--ok) 16%,var(--sf));color:var(--ok);border-radius:999px;padding:3px 9px;font:800 10px Sora;line-height:1.2;letter-spacing:.04em}
