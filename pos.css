@@ -1608,6 +1608,14 @@ body.upi-qr-open{overflow:hidden}
 #sheet .ldpas input{width:64px;height:36px;min-height:36px;margin:0;padding:0 6px;text-align:center;border:1px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--ink);font:600 13px Sora,system-ui,sans-serif;box-sizing:border-box}
 #sheet .ldpas small{width:18px;color:var(--mut);font-size:11px}
 #sheet .ldpaerr{min-height:16px;margin:2px 0 8px;color:var(--bad);font:600 12px 'Plus Jakarta Sans',system-ui,sans-serif}
+#sheet .ldcalwrap{display:flex;justify-content:center;margin:12px 0 10px}
+#sheet .ldcalcard{position:relative;flex:none;border:2px dashed var(--b);border-radius:10px;background:color-mix(in srgb,var(--b) 5%,var(--sf));box-sizing:border-box}
+#sheet .ldcalcard span{position:absolute;left:0;right:0;bottom:8px;text-align:center;color:var(--mut);font:600 9.5px Sora,system-ui,sans-serif;line-height:1.2}
+#sheet .ldcalrow{display:flex;align-items:center;gap:8px;margin:0 0 6px}
+#sheet .ldcalrow button{width:36px;height:36px;min-width:36px;padding:0;border:1px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--ink);font:700 16px Sora,system-ui,sans-serif}
+#sheet .ldcalrow input[type=range]{flex:1;min-width:0;margin:0;accent-color:var(--b)}
+#sheet .ldcalval{text-align:center;color:var(--mut);font:600 11.5px 'Plus Jakarta Sans',system-ui,sans-serif;margin:0 0 10px}
+#sheet .ldcalval b{color:var(--ink);font-family:Sora,system-ui,sans-serif}
 #sheet .ldleg{display:flex;flex-direction:column;gap:0;margin:0 0 14px}
 #sheet .ldleg>div{display:flex;align-items:flex-start;gap:10px;padding:10px 0;border-bottom:1px solid var(--ln)}
 #sheet .ldleg>div:last-child{border-bottom:0}
