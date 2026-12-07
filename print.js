@@ -60,11 +60,21 @@ ${printBlock}
 /* ---- printer connection gate: a chosen but offline printer must never fall back to the system print dialog ---- */
 let printerResume=null,printerTimer=null;
 function printerReady(){try{
- if(typeof Native!=='undefined'&&Native.on){const s=btState();return !!(s&&(s.k==='ok'||s.k==='warn'))}
+ if(typeof Native!=='undefined'&&Native.on){const s=btState();return !!(s&&s.k==='ok')}
  const c=(DB.d.set&&DB.d.set.conn)||'';
+ if(c==='rawbt')return true;
+ if(c==='browser')return !!String((DB.d.set&&DB.d.set.pname)||'').trim();
  if(c==='bt')return !!(typeof Thermal!=='undefined'&&Thermal.dev&&Thermal.dev.gatt&&Thermal.dev.gatt.connected);
  if(c==='usb')return !!(typeof Thermal!=='undefined'&&Thermal.usb&&Thermal.usb.opened);
- return true}catch(e){return true}}
+ return false}catch(e){return false}}
+async function printerOk(){
+ if(printerReady())return true;
+ if(typeof Native!=='undefined'&&Native.on){
+  if(Native.has()&&!Native.pst){try{Native.raw('status')}catch(e){}
+   for(let i=0;i<10;i++){await new Promise(r=>setTimeout(r,120));if(Native.pst)break}}
+  return printerReady()}
+ if(typeof Thermal!=='undefined'){try{await Thermal.ready()}catch(e){}}
+ return printerReady()}
 function printerStop(){if(printerTimer){clearInterval(printerTimer);printerTimer=null}}
 function printerPrompt(resume,msg){
  printerStop();printerResume=typeof resume==='function'?resume:null;
@@ -81,8 +91,8 @@ function printerWatch(){
 function printerConnect(){
  printerStop();
  if(typeof Native!=='undefined'&&Native.on){printerSheet();try{Native.raw('status')}catch(e){}return printerWatch()}
- const c=DB.d.set.conn;
- if(c==='bt'||c==='usb'){;(async()=>{try{await pair(c)}catch(e){return toast('Printer not connected')}printerReady()?printerDone():toast('Printer not connected')})()}
+ const c=DB.d.set.conn==='usb'?'usb':'bt';
+ ;(async()=>{try{await pair(c)}catch(e){return toast('Printer not connected')}printerReady()?printerDone():toast('Printer not connected')})()
 }
 const Print={busy:0,
  /* ---- neutral line model: text | LR | hr | cols ---- */
@@ -173,7 +183,7 @@ const Print={busy:0,
   this.raw(Array(n).fill(`<div class="pg">${h}</div>`).join(''),Paper.sheet()?s.paper.toUpperCase():Paper.mm()+'mm auto',s.margin)},
  async run(b,kot){const s=DB.d.set;
   if(Paper.sheet())return this.sys(b,kot);
-  if(!printerReady())return printerPrompt(()=>this.run(b,kot),'Connect your thermal printer to print.');
+  if(!(await printerOk()))return printerPrompt(()=>this.run(b,kot),'Connect your thermal printer to print.');
   if(!Native.on&&s.conn==='browser')return this.sys(b,kot);
   const n=kot?1:Math.max(1,+s.copies||1),amt=billQrAmount(b),qr=!kot&&!this.calcMode(b)&&this.payURI(b)?this.escQr(this.payURI(b),amt):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
   return Thermal.send(bytes).then(()=>{if(!Native.on)toast(s.conn==='rawbt'?'Sent to RawBT':'Printing…')}).catch(e=>{toast('Printer: '+(e.message||e));if(!printerReady())return printerPrompt(()=>this.run(b,kot),'Connect your thermal printer to print.');this.sys(b,kot)})},

@@ -636,10 +636,10 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  sysPrintList(T,cvs){const urls=cvs.map(cv=>cv.toDataURL('image/png')),html=urls.map(url=>`<div class="pg"><img src="${url}" style="width:${T.w}mm;height:${T.h}mm;display:block"></div>`).join('');Print.raw(html,`${T.w}mm ${T.h}mm`,0)},
  async doPrint(sys,opt){const T=this.T;if(!T||!T.els.length)return toast('Add something to the label first');if(!this.validateInputs())return;
   const batchEl=this.dbBatchEl(),batch=opt?!!opt.batch:!!(batchEl&&$('#pr_batch')&&$('#pr_batch').checked),baseVars=this.srcVars(this.printVars||''),n=opt?Math.max(1,+opt.n||1):Math.max(1,+((($('#pr_n')||{}).value))||1),jobs=[],dpi=LabelPrint.profile().lpDpi;
-  if(!sys&&!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}
+  if(!sys&&!(await printerOk())){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}
   if(batch){const rows=this.dataRows(batchEl.src);if(!rows.length)return toast('No rows to print');rows.forEach(row=>jobs.push({row,copies:1}))}else jobs.push({row:null,copies:n});
   const cvs=[];for(const job of jobs)for(let i=0;i<job.copies;i++){const ctx={...this.pctx,vars:{...baseVars},row:job.row,copy:i,now:new Date(),counters:{}};this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi))}
-  if(sys||(!Native.on&&DB.d.set.conn==='browser')){try{this.sysPrintList(T,cvs);closeAll();toast(cvs.length+' label(s) sent to system print');return}catch(e){return toast('Print failed: '+(e.message||e))}}
+  if(sys||(!Native.on&&DB.d.set.conn==='browser'&&printerReady())){try{this.sysPrintList(T,cvs);closeAll();toast(cvs.length+' label(s) sent to system print');return}catch(e){return toast('Print failed: '+(e.message||e))}}
   try{const parts=cvs.map(cv=>LabelPrint.bytes(T,this.bits(this.fitCv(cv)),1)),len=parts.reduce((s,p)=>s+p.length,0),all=new Uint8Array(len);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
    PrintQueue.enqueue({name:T.name||'Label',copies:cvs.length,bytes:all,meta:{label:T.name,w:T.w,h:T.h,lang:LabelPrint.lang(T)}});closeAll();toast(cvs.length+' label(s) added to print queue')}
   catch(e){if(!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}toast('Printer problem ('+(e.message||e)+') — opening system print');try{this.sysPrintList(T,cvs);closeAll()}catch(x){}}}
