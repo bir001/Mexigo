@@ -1677,3 +1677,45 @@ body.upi-qr-open{overflow:hidden}
 #sheet.ldbottom.open{transform:none!important}
 #sheet.ldbottom::before{content:'';display:block;width:38px;height:4px;border-radius:2px;background:var(--ln);margin:0 auto 10px}
 #sheet.ldbottom .sx{top:12px}
+
+/* ---- Step 22D-tap: clean, evenly sized bottom tools ---- */
+#ld .ldinfo{height:24px;min-height:24px;padding:0 8px;font-size:11.5px}
+#ld .ldtools{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:stretch;gap:6px;height:56px;min-height:56px;max-height:56px;margin:6px 0 0;padding:6px 8px;overflow:visible;background:var(--sf);border-top:1px solid var(--ln);mask-image:none;-webkit-mask-image:none;scroll-snap-type:none}
+#ld .ldtools>button{flex:none;width:100%;min-width:0;height:44px;min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:2px 1px;border:1px solid var(--ln);border-radius:10px;background:var(--bg2);color:var(--ink);font:600 11px/1 Sora,system-ui,sans-serif;overflow:hidden;white-space:nowrap}
+#ld .ldtools>button svg{width:21px;height:21px;flex:none}
+#ld .ldtools>button:active{background:var(--ln)}
+#ld .ldtools>button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;line-height:1}
+#ld .ldtools.sel{height:56px;min-height:56px;max-height:56px;padding:6px 8px;align-items:stretch}
+#ld .ldtools.sel .ldpb,#ld .ldtools.sel .ldhint{display:none}
+#ld.szopen .ldtools{display:none!important}
+#ld .ldb{margin-top:6px}
+#ld .ldb .btn{height:44px;min-height:44px}
+#ld .ldb .sq{width:44px;min-width:44px;height:44px}
+#ld.dock-min .ldtb{display:none!important}
+
+#sheet .ldmore{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 4px}
+#sheet .ldmore button{min-height:56px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:6px 4px;border:1px solid var(--ln);border-radius:10px;background:var(--bg2);color:var(--ink);font:600 11px/1.1 'Plus Jakarta Sans',Sora,system-ui,sans-serif;text-align:center}
+#sheet .ldmore button svg{width:20px;height:20px}
+#sheet .ldmore button.on{color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf));border-color:color-mix(in srgb,var(--b) 45%,var(--ln))}
+
+#ld .ldsize{max-height:none;overflow:visible;gap:6px;margin-top:6px;padding:6px 8px;border-top:1px solid var(--ln);background:var(--sf)}
+#ld .ldsize.hide{display:none}
+#ld .ldszr{height:44px;gap:6px}
+#ld .ldszr1{height:44px;overflow:visible}
+#ld .ldszr2{height:44px}
+#ld .ldszhead{height:44px}
+#ld .ldszhead>small{flex:1 1 auto;min-width:0;color:var(--mut);font:700 10px Sora,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#ld .ldszstep{margin-left:0;gap:6px}
+#ld .ldszstep button{width:44px;height:44px;min-width:44px;border-radius:10px;font-size:11px}
+#ld .ldszx{width:44px;height:44px;min-width:44px;border-radius:10px}
+#ld .ldszact{flex:1 1 0;width:auto;min-width:0;height:44px;border-radius:10px;font-size:11px;gap:2px}
+#ld .ldszact svg{width:20px;height:20px}
+#ld .ldszal{height:44px;border-radius:10px;font-size:11px}
+#ld .ldszal svg{width:16px;height:16px}
+#ld .ldszratio{flex:1 1 0;min-width:0;justify-content:center;height:44px;border-radius:10px;padding:0 2px;font-size:11px}
+#ld .ldszratio svg{width:16px;height:16px}
+#ld .ldszgrid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#ld .ldszstp{height:44px;padding:0 2px;border-radius:10px}
+#ld .ldszstp>b{width:14px;font-size:11px}
+#ld .ldszstp button{width:44px;height:44px;min-width:44px;border-radius:9px;font-size:17px}
+#ld .ldszstp>span{flex:1 1 0;min-width:0;font-size:12px}
