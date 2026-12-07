@@ -1746,3 +1746,15 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldpk canvas{width:40px;height:40px;flex:none;border-radius:6px;background:#fff}
 #ld .ldpk span{font:600 10.5px/1 Sora,system-ui,sans-serif;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #ld .ldpktag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--ln);color:var(--mut);font:700 9.5px/1.4 Sora,system-ui,sans-serif;vertical-align:middle}
+/* 22E text quick formatting */
+.ldqf{display:flex;flex-direction:column;gap:6px;margin:2px 0 12px}
+.ldqfrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ldqfb{min-width:44px;height:44px;padding:0 8px;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font:700 13px/1 Sora,system-ui,sans-serif}
+.ldqfb.on{border-color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
+.ldqfb i{font-style:italic}.ldqfb u{text-decoration:underline}
+.ldqa{font:600 10px Sora,system-ui,sans-serif}
+.ldqfs{width:44px;height:44px;min-width:44px;padding:0;display:grid;place-items:center;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink);font:700 18px/1 Sora,system-ui,sans-serif}
+.ldqfs:active{background:var(--ln)}
+.ldqfl{font:600 10.5px Sora,system-ui,sans-serif;color:var(--mut);margin-left:2px}
+.ldqfrow b{min-width:26px;text-align:center;font:700 12px Sora,system-ui,sans-serif;color:var(--ink)}
+.ldqfsp{width:2px}
