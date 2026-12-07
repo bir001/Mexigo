@@ -133,7 +133,8 @@ body.kb .chk,body.kb nav,body.kb #inst{display:none!important}
 .vt{display:flex;gap:6px;margin:0 0 10px}.vt button{flex:1;padding:9px 4px;border-radius:12px;border:1.5px solid var(--ln);background:var(--sf);font-weight:700;font-size:12.5px;color:var(--ink);display:flex;align-items:center;justify-content:center;gap:5px}.vt .on{background:var(--grad);color:#fff;border-color:transparent}
 .gh{font:700 13px Sora;color:var(--mut);margin:14px 0 6px;text-transform:uppercase;letter-spacing:.05em}
 /* ---- v8: labels ---- */
-.lprev{background:repeating-conic-gradient(var(--bg2) 0% 25%,var(--sf) 0% 50%) 50%/16px 16px;border-radius:14px;padding:14px;overflow:auto;min-height:90px;margin-bottom:6px}
+.lprev{display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--ln);border-radius:14px;padding:12px;overflow:auto;min-height:120px;margin-bottom:6px}
+.lprev canvas{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--ln);border-radius:6px;box-shadow:var(--sh)}
 .lbl svg{width:100%!important;height:100%!important;display:block}
 /* ---- v9: menu button, account, plans, save bar, dialogs ---- */
 .ib.menu{width:auto;min-width:44px;border-radius:99px;padding:0 15px 0 12px;display:flex;align-items:center;gap:7px;font:700 13px Sora;color:var(--ink)}.ib.menu span{line-height:1}
@@ -647,9 +648,16 @@ body.calcmode{padding-bottom:0}
 [data-theme=dark] .lcard2{background:var(--sf)}
 
 /* ---- PHASE 5: printer profile, calibration wizard, print queue ---- */
-.lpstrip{display:flex;align-items:center;gap:10px;padding:11px 12px;margin:10px 0;border-radius:16px;background:var(--bg2);border:1px solid var(--ln)}
-.lpstrip>div{flex:1;min-width:0}.lpstrip small{display:block;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}.lpstrip b{display:block;font-size:13px;color:var(--ink);line-height:1.35;margin-top:2px;overflow:hidden;text-overflow:ellipsis}
-.lpstrip .btn{flex:none;white-space:nowrap}
+.lpstrip{display:flex;align-items:center;gap:10px;padding:11px 12px;margin:8px 0;border-radius:16px;background:var(--bg2);border:1px solid var(--ln)}
+.lpstrip>div{flex:1;min-width:0}.lpstrip small{display:block;color:var(--mut);font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}.lpstrip b{display:block;font-size:13px;color:var(--ink);line-height:1.35;margin-top:2px;overflow-wrap:anywhere}
+.lpstrip .btn{flex:none;white-space:nowrap;height:44px;min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.lpcopies{gap:8px}
+.lpcopies input{height:44px;min-height:44px;margin:0;flex:1;min-width:0}
+.lpcopies .btn{height:44px;min-height:44px;padding:0 14px;flex:none;white-space:nowrap}
+.lpacts{position:sticky;bottom:0;z-index:2;margin-top:10px;padding-top:8px;background:var(--bg)}
+.lpacts .lpgo{width:100%;height:48px;min-height:48px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+.lpacts2{display:flex;gap:8px;margin-top:8px}
+.lpacts2 .btn{flex:1 1 0;min-width:0;height:44px;min-height:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .calprev{background:repeating-conic-gradient(var(--bg2) 0% 25%,var(--sf) 0% 50%) 50%/16px 16px;border:1px solid var(--ln);border-radius:16px;padding:12px;overflow:auto;text-align:center;margin:8px 0 12px}
 .calprev canvas{max-width:100%;height:auto;background:#fff;border-radius:8px;box-shadow:var(--sh)}
 .calgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:4px 0 10px}
