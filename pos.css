@@ -658,13 +658,21 @@ body.calcmode{padding-bottom:0}
 .lpacts .lpgo{width:100%;height:48px;min-height:48px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .lpacts2{display:flex;gap:8px;margin-top:8px}
 .lpacts2 .btn{flex:1 1 0;min-width:0;height:44px;min-height:44px;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.calprev{background:repeating-conic-gradient(var(--bg2) 0% 25%,var(--sf) 0% 50%) 50%/16px 16px;border:1px solid var(--ln);border-radius:16px;padding:12px;overflow:auto;text-align:center;margin:8px 0 12px}
-.calprev canvas{max-width:100%;height:auto;background:#fff;border-radius:8px;box-shadow:var(--sh)}
-.calgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin:4px 0 10px}
-.calgrid label{font-size:11.5px}.calgrid input{margin:0}
-.calpad{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 12px}
-.calpad button{flex:1;min-width:54px;padding:11px 6px;border-radius:12px;border:1px solid var(--ln);background:var(--sf);color:var(--ink);font-weight:700;font-size:13px}
-.calpad button:active{background:var(--bg2);transform:scale(.97)}
+.calprev{display:flex;align-items:center;justify-content:center;background:var(--bg);border:1px solid var(--ln);border-radius:16px;padding:12px;overflow:auto;text-align:center;margin:8px 0 12px}
+.calprev canvas{display:block;max-width:100%;height:auto;background:#fff;border:1px solid var(--ln);border-radius:8px;box-shadow:var(--sh)}
+.calgrid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin:4px 0 10px}
+.calgrid label{font-size:11.5px}.calgrid input{margin:0;height:44px;min-height:44px;box-sizing:border-box}
+.calpad{display:grid;gap:8px;margin:2px 0 12px}
+.calpad-dir{grid-template-columns:repeat(4,minmax(0,1fr))}
+.calpad-fine{grid-template-columns:repeat(6,minmax(0,1fr))}
+.calpad button{min-width:0;height:44px;min-height:44px;padding:0 4px;border-radius:12px;border:1px solid var(--ln);background:var(--bg2);color:var(--ink);font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;justify-content:center}
+.calpad button:active{background:var(--sf);transform:scale(.97)}
+.calacts{gap:8px;margin-top:10px}
+.calacts .btn{flex:1 1 0;min-width:0;height:44px;min-height:44px;padding:0 6px;font-weight:600;font-size:12.5px;white-space:nowrap;display:flex;align-items:center;justify-content:center;gap:5px}
+.calacts .btn svg{width:14px;height:14px;flex:none}
+.calacts-save{position:sticky;bottom:0;z-index:2;background:var(--bg);padding-top:8px;margin-top:10px}
+.calacts-save .btn{height:48px;min-height:48px;font-weight:700}
+.lpcal2{display:block;margin-top:3px;color:var(--mut);font-size:12px;font-weight:600}
 .calnote{font-size:12px;color:var(--mut);line-height:1.45;margin:0 0 12px}
 .calbtns{display:grid;gap:8px;margin:8px 0 10px}
 .calbtns .btn{width:100%;justify-content:center;display:flex;align-items:center;gap:8px}

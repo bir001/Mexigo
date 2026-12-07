@@ -314,17 +314,17 @@ const LabelPrint={
  wizard(T,auto){const p=this.profile(),src=T||this.currentT(),t=this.testLabel((src&&src.w)||p.lpCalW,(src&&src.h)||p.lpCalH),c=this.cal(t);this.wizT=t;
   openSheet(`<h3>Smart alignment wizard</h3><p class="mut">Print the millimetre ruler label. If the print is shifted, enter the measured shift or tap a nudge. The offset is saved for <b>${LP_MM(t.w)} × ${LP_MM(t.h)} mm</b> and applied to every print.</p>
   <div class="calprev"><canvas id="calcv"></canvas></div>
-  <div class="acts"><button class="btn b" onclick="LabelPrint.testPrint()">${I('printer',18)} Print ruler label</button><button class="btn o" onclick="LabelPrint.autoCalibrate()">${I('zap',18)} Hardware auto-calibrate</button></div>
+  <div class="acts calacts"><button class="btn b" onclick="LabelPrint.testPrint()">${I('printer',16)} Print ruler label</button><button class="btn o" onclick="LabelPrint.autoCalibrate()">${I('zap',16)} Auto calibrate</button></div>
   ${auto?'<p class="calnote">Hardware calibration measures gap / black mark automatically. Use the ruler below for fine X / Y alignment.</p>':''}
   <div class="calgrid"><div><label class="lb">X shift (mm)</label><input id="calx" type="number" step="0.5" value="${c.x}"></div><div><label class="lb">Y shift (mm)</label><input id="caly" type="number" step="0.5" value="${c.y}"></div><div><label class="lb">Gap / mark (mm)</label><input id="calg" type="number" step="0.5" value="${c.gap}"></div></div>
-  <label class="lb">Tap where the print shifted (1 mm per tap)</label><div class="calpad"><button onclick="LabelPrint.nudge('calx',-1)">← Left</button><button onclick="LabelPrint.nudge('calx',1)">Right →</button><button onclick="LabelPrint.nudge('caly',-1)">↑ Up</button><button onclick="LabelPrint.nudge('caly',1)">Down ↓</button></div>
-  <label class="lb">Fine nudge X</label><div class="calpad">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('calx',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
-  <label class="lb">Fine nudge Y</label><div class="calpad">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('caly',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
+  <label class="lb">Tap where the print shifted (1 mm per tap)</label><div class="calpad calpad-dir"><button onclick="LabelPrint.nudge('calx',-1)">← Left</button><button onclick="LabelPrint.nudge('calx',1)">Right →</button><button onclick="LabelPrint.nudge('caly',-1)">↑ Up</button><button onclick="LabelPrint.nudge('caly',1)">Down ↓</button></div>
+  <label class="lb">Fine nudge X</label><div class="calpad calpad-fine">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('calx',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
+  <label class="lb">Fine nudge Y</label><div class="calpad calpad-fine">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('caly',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
   <p class="calnote">Tip: positive X moves the print right, positive Y moves it down. Use the crosshair centre as the reference.</p>
-  <div class="acts"><button class="btn b" onclick="LabelPrint.saveWizard()">${I('check',18)} Save calibration</button><button class="btn o" onclick="LabelPrint.resetWizard()">Reset</button></div>`);
+  <div class="acts calacts calacts-save"><button class="btn b" onclick="LabelPrint.saveWizard()">${I('check',18)} Save calibration</button><button class="btn o" onclick="LabelPrint.resetWizard()">Reset</button></div>`);
   this.wizPreview()},
  nudge(id,d){const el=$('#'+id);if(!el)return;el.value=(Math.round((LP_NUM(el.value,0)+d)*10)/10);},
- async wizPreview(){const t=this.wizT,cv=$('#calcv');if(!t||!cv)return;const s=Math.min(4,300/t.w);cv.width=Math.max(1,Math.round(t.w*s));cv.height=Math.max(1,Math.round(t.h*s));
+ async wizPreview(){const t=this.wizT,cv=$('#calcv');if(!t||!cv)return;const s=Math.min(4,300/Math.max(1,t.w),200/Math.max(1,t.h));cv.width=Math.max(1,Math.round(t.w*s));cv.height=Math.max(1,Math.round(t.h*s));
   try{await LD.prep(t,LD.sampleVars());LD.paint(cv.getContext('2d'),t,s,LD.sampleVars(),false)}catch(e){}},
  saveWizard(){const t=this.wizT;if(!t)return;const x=LP_NUM(($('#calx')||{}).value,0),y=LP_NUM(($('#caly')||{}).value,0),g=LP_NUM(($('#calg')||{}).value,0);
   this.setCal(t,x,y,g);closeAll();toast('Calibration saved for '+LP_MM(t.w)+'×'+LP_MM(t.h)+' mm');if(location.hash==='#settings')render()},
