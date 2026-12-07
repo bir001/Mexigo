@@ -57,6 +57,33 @@ ${layout}
 ${printBlock}
 `;
 }
+/* ---- printer connection gate: a chosen but offline printer must never fall back to the system print dialog ---- */
+let printerResume=null,printerTimer=null;
+function printerReady(){try{
+ if(typeof Native!=='undefined'&&Native.on){const s=btState();return !!(s&&(s.k==='ok'||s.k==='warn'))}
+ const c=(DB.d.set&&DB.d.set.conn)||'';
+ if(c==='bt')return !!(typeof Thermal!=='undefined'&&Thermal.dev&&Thermal.dev.gatt&&Thermal.dev.gatt.connected);
+ if(c==='usb')return !!(typeof Thermal!=='undefined'&&Thermal.usb&&Thermal.usb.opened);
+ return true}catch(e){return true}}
+function printerStop(){if(printerTimer){clearInterval(printerTimer);printerTimer=null}}
+function printerPrompt(resume,msg){
+ printerStop();printerResume=typeof resume==='function'?resume:null;
+ openSheet(`<h3>Printer not connected</h3><p class="mut" style="margin:0 0 4px">${msg||'Connect your label printer to print.'}</p><div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',18)} Connect printer</button><button class="btn o" onclick="printerCancel()">Cancel</button></div>`)}
+function printerCancel(){printerStop();printerResume=null;closeAll();toast('Printer not connected')}
+function printerDone(){printerStop();const cb=printerResume;printerResume=null;closeAll();toast('Printer connected');setTimeout(()=>{try{cb&&cb()}catch(e){}},80)}
+function printerWatch(){
+ printerStop();let n=0;
+ printerTimer=setInterval(()=>{n++;
+  if(printerReady())return printerDone();
+  const sh=$('#sheet');
+  if(n>240||!sh||!sh.classList.contains('open')){printerStop();printerResume=null;toast('Printer not connected')}
+ },250)}
+function printerConnect(){
+ printerStop();
+ if(typeof Native!=='undefined'&&Native.on){printerSheet();try{Native.raw('status')}catch(e){}return printerWatch()}
+ const c=DB.d.set.conn;
+ if(c==='bt'||c==='usb'){;(async()=>{try{await pair(c)}catch(e){return toast('Printer not connected')}printerReady()?printerDone():toast('Printer not connected')})()}
+}
 const Print={busy:0,
  /* ---- neutral line model: text | LR | hr | cols ---- */
  model(b,kot,sym,tpl){const s=DB.d.set,tp=tpl||s.tpl,m=[],T=(t,al=0,bd=0,sz=0)=>m.push({t:String(t),al,bd,sz}),LR=(l,r,bd=0,sz=0,fill)=>m.push({l:String(l),r:String(r),bd,sz,fill}),H=()=>m.push({hr:1}),C=(c,bd=0)=>m.push({cols:c.map(x=>({t:String(x[0]),w:x[1],a:x[2]})),bd}),f=x=>(+x).toFixed(2);
@@ -145,9 +172,11 @@ const Print={busy:0,
  async sys(b,kot){const s=DB.d.set,n=kot?1:Math.max(1,+s.copies||1),h=await this.html(b,kot);
   this.raw(Array(n).fill(`<div class="pg">${h}</div>`).join(''),Paper.sheet()?s.paper.toUpperCase():Paper.mm()+'mm auto',s.margin)},
  async run(b,kot){const s=DB.d.set;
-  if(Paper.sheet()||(Native.on?!Native.has():s.conn==='browser')){if(Native.on&&!Paper.sheet())toast('No printer selected — Settings > Printer');return this.sys(b,kot)}
+  if(Paper.sheet())return this.sys(b,kot);
+  if(!printerReady())return printerPrompt(()=>this.run(b,kot),'Connect your thermal printer to print.');
+  if(!Native.on&&s.conn==='browser')return this.sys(b,kot);
   const n=kot?1:Math.max(1,+s.copies||1),amt=billQrAmount(b),qr=!kot&&!this.calcMode(b)&&this.payURI(b)?this.escQr(this.payURI(b),amt):null;let bytes;try{bytes=s.style==='gfx'?this.gfx(b,kot,n,qr):this.txt(b,kot,n,qr)}catch(e){return this.sys(b,kot)}
-  return Thermal.send(bytes).then(()=>{if(!Native.on)toast(s.conn==='rawbt'?'Sent to RawBT':'Printing…')}).catch(e=>{toast('Printer: '+(e.message||e));this.sys(b,kot)})},
+  return Thermal.send(bytes).then(()=>{if(!Native.on)toast(s.conn==='rawbt'?'Sent to RawBT':'Printing…')}).catch(e=>{toast('Printer: '+(e.message||e));if(!printerReady())return printerPrompt(()=>this.run(b,kot),'Connect your thermal printer to print.');this.sys(b,kot)})},
  as(paper,id){DB.d.set.paper=paper;DB.save();this.run(DB.d.bills.find(x=>x.id===id))},
  /* ---- PHASE 2: dynamic UPI payment QR (offline after first load) ---- */
  upiOk(){return typeof MexigoAccess==='undefined'||MexigoAccess.can('allowCustomUpiQr')},

@@ -634,14 +634,15 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   const o=[];for(let k=0;k<n;k++){o.push(27,64);for(let y0=0;y0<b.H;y0+=128){const hh=Math.min(128,b.H-y0);o.push(29,118,48,0,b.rb&255,b.rb>>8,hh&255,hh>>8);for(let i=y0*b.rb;i<(y0+hh)*b.rb;i++)o.push(fl?(~b.d[i])&255:b.d[i])}o.push(27,100,2)}return Uint8Array.from(o)},
  fitCv(cv){const mx=Paper.dots();if(cv.width<=mx)return cv;const f=document.createElement('canvas');f.width=mx;f.height=Math.max(1,Math.round(cv.height*mx/cv.width));const c=f.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,f.width,f.height);c.drawImage(cv,0,0,f.width,f.height);return f},
  sysPrintList(T,cvs){const urls=cvs.map(cv=>cv.toDataURL('image/png')),html=urls.map(url=>`<div class="pg"><img src="${url}" style="width:${T.w}mm;height:${T.h}mm;display:block"></div>`).join('');Print.raw(html,`${T.w}mm ${T.h}mm`,0)},
- async doPrint(sys){const T=this.T;if(!T||!T.els.length)return toast('Add something to the label first');if(!this.validateInputs())return;
-  const batchEl=this.dbBatchEl(),batch=batchEl&&$('#pr_batch')&&$('#pr_batch').checked,baseVars=this.srcVars(this.printVars||''),n=Math.max(1,+((($('#pr_n')||{}).value))||1),jobs=[],dpi=LabelPrint.profile().lpDpi;
+ async doPrint(sys,opt){const T=this.T;if(!T||!T.els.length)return toast('Add something to the label first');if(!this.validateInputs())return;
+  const batchEl=this.dbBatchEl(),batch=opt?!!opt.batch:!!(batchEl&&$('#pr_batch')&&$('#pr_batch').checked),baseVars=this.srcVars(this.printVars||''),n=opt?Math.max(1,+opt.n||1):Math.max(1,+((($('#pr_n')||{}).value))||1),jobs=[],dpi=LabelPrint.profile().lpDpi;
+  if(!sys&&!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}
   if(batch){const rows=this.dataRows(batchEl.src);if(!rows.length)return toast('No rows to print');rows.forEach(row=>jobs.push({row,copies:1}))}else jobs.push({row:null,copies:n});
   const cvs=[];for(const job of jobs)for(let i=0;i<job.copies;i++){const ctx={...this.pctx,vars:{...baseVars},row:job.row,copy:i,now:new Date(),counters:{}};this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi))}
-  if(sys||(Native.on?!Native.has():DB.d.set.conn==='browser')){try{this.sysPrintList(T,cvs);closeAll();toast(cvs.length+' label(s) sent to system print');return}catch(e){return toast('Print failed: '+(e.message||e))}}
+  if(sys||(!Native.on&&DB.d.set.conn==='browser')){try{this.sysPrintList(T,cvs);closeAll();toast(cvs.length+' label(s) sent to system print');return}catch(e){return toast('Print failed: '+(e.message||e))}}
   try{const parts=cvs.map(cv=>LabelPrint.bytes(T,this.bits(this.fitCv(cv)),1)),len=parts.reduce((s,p)=>s+p.length,0),all=new Uint8Array(len);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
    PrintQueue.enqueue({name:T.name||'Label',copies:cvs.length,bytes:all,meta:{label:T.name,w:T.w,h:T.h,lang:LabelPrint.lang(T)}});closeAll();toast(cvs.length+' label(s) added to print queue')}
-  catch(e){toast('Printer problem ('+(e.message||e)+') — opening system print');try{this.sysPrintList(T,cvs);closeAll()}catch(x){}}}
+  catch(e){if(!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}toast('Printer problem ('+(e.message||e)+') — opening system print');try{this.sysPrintList(T,cvs);closeAll()}catch(x){}}}
 };
 
 /* generic property schema */
