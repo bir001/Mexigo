@@ -1575,24 +1575,18 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldt .ldhb.on{background:rgba(255,255,255,.24);border-color:rgba(255,255,255,.55)}
 #ld .ldt .ldhb.on em{background:#fff;color:var(--b)}
 #ld .ldt .ldhb:active{background:rgba(255,255,255,.18)}
+#ld .ldt .lddone{display:none;align-items:center;justify-content:center;gap:5px;flex:none;height:44px;min-height:44px;min-width:44px;padding:0 10px;border:0;border-radius:11px;background:var(--ok);color:#fff;font:700 12.5px/1 Sora,system-ui,sans-serif}
+#ld .ldt .lddone.on{display:inline-flex}
+#ld .ldt .lddone svg{width:16px;height:16px;flex:none}
+#ld .ldt .lddone span{white-space:nowrap}
+#ld .ldt .lddone:active{filter:brightness(.94)}
 
-#ld .ldlive{padding:2px 10px 3px}
+#ld .ldlive{padding:2px 10px 3px;background:var(--bg2)}
 #ld .ldlive .ldlvh{height:40px;min-height:40px;margin-bottom:2px}
 #ld .ldlive .ldlvh>span{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11px 'Plus Jakarta Sans',Sora,system-ui,sans-serif;letter-spacing:0;text-transform:none;color:var(--mut)}
 #ld .ldlive .ldlvh>button{height:40px;min-height:40px;display:inline-flex;align-items:center;gap:5px;padding:0 11px;border:1px solid var(--ln);border-radius:10px;background:var(--bg2);color:var(--mut);font:700 10.5px Sora,system-ui,sans-serif;line-height:1;flex:none}
 #ld .ldlive .ldlvh>button svg{width:15px;height:15px}
 #ld .ldlive canvas#ldlvc{max-height:none!important;background:transparent;border-radius:0;box-shadow:none}
-
-/* ---- Step 22C-fix2: contextual selection bar above the canvas ---- */
-#ld .ldsel{flex:none;height:0;min-height:0;max-height:0;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0;border:0;overflow:hidden;background:var(--sf);opacity:0;visibility:hidden;transition:opacity .12s linear;pointer-events:none}
-#ld .ldsel.on{height:40px;min-height:40px;max-height:40px;padding:0 10px;border-bottom:1px solid var(--ln);overflow:visible;opacity:1;visibility:visible}
-#ld .ldsel>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font:600 12px 'Plus Jakarta Sans',Sora,system-ui,sans-serif;letter-spacing:.01em}
-#ld .ldsel>button{pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:88px;height:36px;min-height:36px;padding:0 14px;border:0;border-radius:10px;background:var(--ok);color:#fff;font:700 12.5px Sora,system-ui,sans-serif;line-height:1}
-#ld .ldsel>button:active{filter:brightness(.94)}
-#ld .ldsel>button svg{width:16px;height:16px;flex:none}
-#ld .ldsel>button b{font:inherit}
-#ld .ldsel>button.ldszbtn{min-width:64px;padding:0 10px;background:var(--bg2);border:1px solid var(--ln);color:var(--ink)}
-#ld .ldsel>button.ldszbtn.on{background:color-mix(in srgb,var(--b) 14%,var(--sf));border-color:color-mix(in srgb,var(--b) 45%,var(--ln));color:var(--b)}
 
 /* ---- Step 22D-quick-1: Size and position panel ---- */
 #ld .ldsize{flex:none;max-height:120px;display:flex;flex-direction:column;gap:3px;padding:4px 6px;background:var(--sf);border-top:1px solid var(--ln);overflow:hidden}
@@ -1633,6 +1627,7 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldw canvas#ldcv{box-shadow:var(--sh)}
 #ld .ldw canvas#lddim{grid-column:2;grid-row:3;display:block;margin-top:8px;background:transparent;box-shadow:none;pointer-events:none}
 #ld .ldw .rul{pointer-events:none}
+#ld .ldw .rc0{background:var(--bg2)}
 #ld .ldchipsx{position:relative;top:auto;left:auto;flex:none;align-self:center;display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;margin:0;padding:0;max-width:100%;pointer-events:none}
 #ld .ldc.haschips .ldchipsx{margin-top:auto;margin-bottom:8px}
 #ld .ldchip{pointer-events:auto;height:40px;min-height:40px;display:inline-flex;align-items:center;gap:5px;padding:0 12px;border:1px solid var(--ln);border-radius:10px;background:color-mix(in srgb,var(--sf) 94%,transparent);color:var(--mut);font:600 12px Sora,system-ui,sans-serif;line-height:1;box-shadow:0 2px 8px rgba(0,0,0,.12)}
