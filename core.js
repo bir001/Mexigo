@@ -61,7 +61,9 @@ let mxSelStarted=false,mxSelTimer=null;
 
 function mxSelSkip(sel){if(!sel||sel.tagName!=='SELECT'||sel.__mx||sel.getAttribute('data-mx'))return true;
  if(sel.multiple||(sel.size&&sel.size>1))return true;
- if(sel.closest&&(sel.closest('#printarea')||sel.closest('#ld')))return true;
+ if(sel.closest&&sel.closest('#printarea'))return true;
+ if(sel.closest&&sel.closest('[data-mx-theme]'))return false;
+ if(sel.closest&&sel.closest('#ld'))return true;
  return location.hash==='#labels'}
 
 function mxSelTitle(sel){try{const l=sel.labels&&sel.labels[0];if(l&&l.textContent.trim())return l.textContent.trim().replace(/\s+/g,' ')}catch(e){}
