@@ -1583,6 +1583,15 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldlive .ldlvh>button svg{width:15px;height:15px}
 #ld .ldlive canvas#ldlvc{max-height:none!important;background:transparent;border-radius:0;box-shadow:none}
 
+/* ---- Step 22C-fix2: contextual selection bar above the canvas ---- */
+#ld .ldsel{flex:none;height:40px;min-height:40px;max-height:40px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 10px;background:var(--sf);border-bottom:1px solid var(--ln);opacity:0;visibility:hidden;transition:opacity .12s linear;pointer-events:none}
+#ld .ldsel.on{opacity:1;visibility:visible}
+#ld .ldsel>span{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font:600 12px 'Plus Jakarta Sans',Sora,system-ui,sans-serif;letter-spacing:.01em}
+#ld .ldsel>button{pointer-events:auto;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;min-width:88px;height:36px;min-height:36px;padding:0 14px;border:0;border-radius:10px;background:var(--ok);color:#fff;font:700 12.5px Sora,system-ui,sans-serif;line-height:1}
+#ld .ldsel>button:active{filter:brightness(.94)}
+#ld .ldsel>button svg{width:16px;height:16px;flex:none}
+#ld .ldsel>button b{font:inherit}
+
 #ld .ldstage{position:relative;flex:1 1 auto;min-height:0;display:flex}
 #ld .ldstage .ldc{flex:1 1 auto;min-width:0;display:flex;align-items:unset;justify-content:unset;place-items:unset;padding:12px 12px 60px;overflow:auto;-webkit-overflow-scrolling:touch}
 #ld .ldstage .ldw{margin:auto;flex:none;padding:12px;border-radius:8px;background:radial-gradient(var(--ln) 1px,transparent 1px) 0 0/8px 8px}
