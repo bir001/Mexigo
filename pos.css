@@ -1736,3 +1736,13 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldundo.on{display:flex;transform:translate(-50%,0)}
 #ld .ldundo button{min-width:76px;height:44px;min-height:44px;padding:0 12px;border:0;border-radius:10px;background:var(--b);color:#fff;font:700 12px Sora,system-ui,sans-serif;flex:none}
 #ld .ldundo button:active{filter:brightness(.92)}
+
+/* ---- Step 22E-park: parking strip (never printed) ---- */
+#ld .ldpark{flex:none;height:64px;min-height:64px;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--sf);border-top:1px dashed var(--ln);overflow-x:auto;overflow-y:hidden;pointer-events:none;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#ld .ldpark::-webkit-scrollbar{display:none}
+#ld .ldpark .ldpklbl{flex:none;font:600 11px/1 Sora,system-ui,sans-serif;color:var(--mut);white-space:nowrap;letter-spacing:.1px}
+#ld .ldpk{pointer-events:auto;touch-action:none;display:flex;align-items:center;gap:6px;height:48px;min-height:48px;padding:3px 8px 3px 3px;border:1px solid var(--ln);border-radius:10px;background:var(--bg2);color:var(--ink);flex:none;user-select:none;cursor:grab}
+#ld .ldpk.on{border-color:var(--b);box-shadow:0 0 0 1px var(--b) inset}
+#ld .ldpk canvas{width:40px;height:40px;flex:none;border-radius:6px;background:#fff}
+#ld .ldpk span{font:600 10.5px/1 Sora,system-ui,sans-serif;max-width:68px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ld .ldpktag{display:inline-block;margin-left:6px;padding:1px 6px;border-radius:999px;background:var(--ln);color:var(--mut);font:700 9.5px/1.4 Sora,system-ui,sans-serif;vertical-align:middle}
