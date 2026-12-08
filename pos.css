@@ -1832,6 +1832,9 @@ body.upi-qr-open{overflow:hidden}
 .icpick .ictile svg{width:26px;height:26px;display:block}
 .icpick .ictile span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .icpick .ictile:active{background:var(--ln)}
+.icpick .ictile img{width:26px;height:26px;object-fit:contain;display:block}
+.icbar{display:flex;gap:8px;margin:0 0 8px}
+.icbar .btn{min-height:44px;flex:1}
 .iccur{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .iccur .icpv{width:44px;height:44px;flex:0 0 auto;display:grid;place-items:center;border:1.5px solid var(--ln);border-radius:10px;background:var(--sf);color:var(--ink)}
 .iccur .icpv svg{width:26px;height:26px}
