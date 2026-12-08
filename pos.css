@@ -224,6 +224,11 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .mx-menu-item.on:hover,.mx-menu-item.on:active{background:color-mix(in srgb,var(--b2) 22%,var(--sf))}
 .mx-menu-tick{display:inline-flex;flex:none;color:var(--b)}
 .mx-menu-card.mx-menu-select{max-height:70vh}
+.mx-menu-ov.mx-menu-anchored{background:transparent;align-items:flex-start;justify-content:flex-start}
+.mx-menu-card.mx-menu-pop{position:fixed;width:auto;max-width:calc(100vw - 16px);max-height:70vh;border:1px solid var(--ln);border-bottom:1px solid var(--ln);border-radius:16px;box-shadow:var(--sh);padding:6px;animation:mxFade .12s ease-out}
+.mx-menu-card.mx-menu-pop .mx-menu-grab{display:none}
+.mx-menu-card.mx-menu-pop .mx-menu-head{padding:2px 2px 4px;margin-bottom:2px}
+.mx-menu-card.mx-menu-pop .mx-menu-title{font-size:14px}
 .mx-menu-search{position:sticky;top:0;z-index:2;padding:2px 0 8px;background:var(--sf)}
 .mx-menu-search input{width:100%;height:42px;min-height:42px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:12px;background:var(--bg2);color:var(--ink);font-size:14px}
 .mx-menu-search input:focus{border-color:var(--b);box-shadow:0 0 0 3px color-mix(in srgb,var(--b) 15%,transparent)}

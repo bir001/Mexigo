@@ -46,6 +46,8 @@ function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose(false
   ${searchable?'<div class="mx-menu-search"><input type="search" id="mx-menu-q" placeholder="Search" autocomplete="off" aria-label="Search options"></div>':''}
   <div class="mx-menu-list" role="menu">`+opts.map(o=>{const on=o.value===selected;return `<button type="button" class="mx-menu-item ${on?'on':''}" role="menuitemradio" aria-checked="${on}" data-v="${esc(o.value)}"${o.disabled?' disabled aria-disabled="true"':''}><span class="mx-menu-label">${esc(o.label)}</span>${on?`<span class="mx-menu-tick">${MX_TICK}</span>`:''}</button>`}).join('')+`</div>`;
  ov.appendChild(card);document.body.appendChild(ov);
+ const anchored=opts.length<=6&&anchor&&anchor.getBoundingClientRect;
+ if(anchored){try{const r=anchor.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;ov.classList.add('mx-menu-anchored');card.classList.add('mx-menu-pop');const width=Math.max(200,Math.min(340,r.width||240,vw-16));card.style.width=width+'px';const want=Math.min(vh*.7,opts.length*52+78),below=r.bottom+6,topFit=vh-8-below;let top,maxH;if(topFit>=Math.min(want,160)){top=below;maxH=Math.min(want,topFit)}else{const above=Math.max(0,r.top-14);maxH=Math.min(want,Math.max(140,above));top=Math.max(8,r.top-6-maxH)}card.style.maxHeight=Math.round(maxH)+'px';card.style.top=Math.round(top)+'px';card.style.left=Math.round(Math.max(8,Math.min(r.left,vw-width-8)))+'px'}catch(e){}}
  const list=card.querySelector('.mx-menu-list');
  card.querySelector('.mx-menu-x').addEventListener('click',()=>mxMenuClose(true));
  list.addEventListener('click',e=>{const b=e.target.closest('.mx-menu-item');if(!b||b.disabled)return;const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose(true);if(f)f(v)});
@@ -59,13 +61,10 @@ function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose(false
 const MX_CHEV='<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
 let mxSelStarted=false,mxSelTimer=null;
 
-function mxSelSkip(sel){if(!sel||sel.tagName!=='SELECT'||sel.__mx||sel.getAttribute('data-mx'))return true;
+function mxSelSkip(sel){if(!sel||sel.tagName!=='SELECT'||sel.__mx||sel.getAttribute('data-mx')||sel.hasAttribute('data-native'))return true;
  if(sel.multiple||(sel.size&&sel.size>1))return true;
  if(sel.closest&&sel.closest('#printarea'))return true;
- if(sel.closest&&sel.closest('[data-mx-theme]'))return false;
- if(sel.closest&&sel.closest('#sheet'))return false;
- if(sel.closest&&sel.closest('#ld'))return true;
- return location.hash==='#labels'}
+ return false}
 
 function mxSelTitle(sel){try{const l=sel.labels&&sel.labels[0];if(l&&l.textContent.trim())return l.textContent.trim().replace(/\s+/g,' ')}catch(e){}
  const al=sel.getAttribute&&sel.getAttribute('aria-label');if(al&&al.trim())return al.trim();
