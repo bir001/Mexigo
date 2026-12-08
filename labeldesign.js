@@ -342,7 +342,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  sizeStepSync(){const b=$('#ldsize');if(!b)return;b.querySelectorAll('[data-szstep]').forEach(x=>x.classList.toggle('on',+x.getAttribute('data-szstep')===this.szStep))},
  sizeLockT(){this.szLock=!this.szLock;const b=$('#ldszratio');if(b)b.classList.toggle('on',!!this.szLock)},
  sizeSync(){const e=this.sel.length===1?this.el(this.sel[0]):null,b=$('#ldsize');if(!e||!b)return;b.querySelectorAll('[data-szv]').forEach(x=>{const k=x.getAttribute('data-szv');x.textContent=String(Math.round((+e[k]||0)*10)/10)})},
- sizeClamp(e){const T=this.T,a=this.sizeArea(),A=a.A;e.w=Math.max(.5,Math.min(+e.w||.5,a.w));e.h=Math.max(.5,Math.min(+e.h||.5,a.h));e.x=Math.max(a.x,Math.min(+e.x||0,Math.max(a.x,a.x+a.w-e.w)));e.y=Math.max(a.y,Math.min(+e.y||0,Math.max(a.y,a.y+a.h-e.h)));const cl=this.clampEl(T,e);return cl},
+ sizeClamp(e){const T=this.T,a=this.sizeArea(),A=a.A;e.w=Math.max(.5,Math.min(+e.w||.5,a.w));e.h=Math.max(.5,Math.min(+e.h||.5,a.h));e.x=Math.max(a.x,Math.min(+e.x||0,Math.max(a.x,a.x+a.w-e.w)));e.y=Math.max(a.y,Math.min(+e.y||0,Math.max(a.y,a.y+a.h-e.h)));const cl=this.clampEl(T,e);if(e.type==='picture')this.picClamp(e);return cl},
  sizeAct(k){const e=this.sel.length===1?this.el(this.sel[0]):null;if(!e)return;const a=this.sizeArea(),m=1,p=this.sizeProp(e),aw=Math.max(1,a.w-2*m),ah=Math.max(1,a.h-2*m),oldW=Math.max(.1,+e.w||.1),oldH=Math.max(.1,+e.h||.1);
   if(k==='fw'){if(p){let f=aw/oldW;if(oldH*f>ah)f=ah/oldH;e.w=+(oldW*f).toFixed(2);e.h=+(oldH*f).toFixed(2)}else e.w=+aw.toFixed(2);if(e.x+e.w>a.w)e.x=Math.max(a.x,a.w-e.w)}
   else if(k==='fh'){if(p){let f=ah/oldH;if(oldW*f>aw)f=aw/oldW;e.w=+(oldW*f).toFixed(2);e.h=+(oldH*f).toFixed(2)}else e.h=+ah.toFixed(2);if(e.y+e.h>a.y+a.h)e.y=Math.max(a.y,a.y+a.h-e.h)}
@@ -436,7 +436,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
     if(d.k.indexOf('n')>=0){const c=pick(gys,e.y);if(c!=null&&e.y+e.h-c>=1){e.h=+(e.y+e.h-c).toFixed(2);e.y=+c.toFixed(2);gs.push({y:+c.toFixed(2)})}}
     this._guides=gs}
    if((e.type==='qr'||e.type==='icon')&&d.k.length===2){e.h=e.w}if(e.type==='line')e.h=Math.max(1,e.h);d.moved=true}this.draw()},
- async up(ev){delete this.ptrs[ev.pointerId];if(this.pinch){if(Object.keys(this.ptrs).length<2)this.pinch=null;return}const d=this.drag;this.drag=null;this._guides=[];if(d&&d.moved){let cl=false;this.sel.forEach(id=>{if(this.clampEl(this.T,this.el(id)))cl=true});if(cl)toast('Tail area is not printable');await this.prep(this.T,this.pctx);this.push();this.draw();if(d.m==='rs')this.picRefreshSel()}},
+ async up(ev){delete this.ptrs[ev.pointerId];if(this.pinch){if(Object.keys(this.ptrs).length<2)this.pinch=null;return}const d=this.drag;this.drag=null;this._guides=[];if(d&&d.moved){let cl=false;this.sel.forEach(id=>{const e=this.el(id);if(d.m==='rs'&&e&&e.type==='picture')this.picClamp(e);if(this.clampEl(this.T,e))cl=true});if(cl)toast('Tail area is not printable');await this.prep(this.T,this.pctx);this.push();this.draw();if(d.m==='rs')this.picRefreshSel()}},
  /* ---------- property sheet ---------- */
  autoFit(e){if(!e||!this.T)return;const cv=document.createElement('canvas'),c=cv.getContext('2d');if(!c)return;const w=Math.max(.5,+e.w||1),h=Math.max(.5,+e.h||1),lsp=+e.lsp>0?+e.lsp:1.2,tr=+e.ltr||0,str=e.type==='time'?this.fmtDate(e.fmt||TFMT[0],(this.pctx&&this.pctx.now)||new Date()):this.val(e,this.pctx||this.vars);let fs=Math.max(.5,+e.fs||3),guard=0,lines=[];const set=()=>{c.font=`${e.i?'italic ':''}${e.b?700:500} ${fs}px ${FONTS[e.font||'sans']}`;lines=this.wrap(c,str,w,tr)};set();while(guard++<80&&(lines.length*fs*lsp>h||lines.some(l=>this.lw(c,l,tr)>w+.01))){fs=+(fs*.94).toFixed(3);if(fs<.5){fs=.5;set();break}set()}e.fs=+fs.toFixed(2);this.clampEl(this.T,e)},
  qf(k){const e=this.el(this.sel[0]);if(!e)return;e[k]=e[k]?0:1;if(k==='fit'&&e.fit)this.autoFit(e);this.push();this.draw();this.qfSync()},
@@ -577,29 +577,55 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    if(cv)this._picSrc.set(this.picKey(e),cv);return cv},
   async picFile(f){const url=await this.fileData(f),img=await this.loadImg(url),iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(!iw||!ih)return null;const k=Math.min(1,800/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*k)),h=Math.max(1,Math.round(ih*k)),cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,w,h);c.drawImage(img,0,0,w,h);return cv},
   picDots(e){const dm=203/25.4,pw=Math.max(1,Math.min(1200,Math.round((+e.w||1)*dm))),ph=Math.max(1,Math.min(1200,Math.round((+e.h||1)*dm)));return[pw,ph]},
+  picAlgo(e){const a=e&&e.algo;return a==='atkinson'||a==='sierra'||a==='halftone'||a==='floyd'?a:'floyd'},
+  htMat(){if(this._htM)return this._htM;const N=6,m=new Float32Array(N*N),c=(N-1)/2,arr=[];for(let y=0;y<N;y++)for(let x=0;x<N;x++)arr.push([x,y,Math.hypot(x-c,y-c)+((x+y)%2)*.001]);arr.sort((p,q)=>p[2]-q[2]);arr.forEach((p,i)=>{m[p[1]*N+p[0]]=(N*N-i-.5)/(N*N)*255});this._htM=m;return m},
+  clahe(a,pw,ph,st,clip){const s=Math.max(0,Math.min(100,st))/100;if(s<=0)return;const TX=8,TY=8,tw=Math.max(1,Math.ceil(pw/TX)),th=Math.max(1,Math.ceil(ph/TY)),lut=[];
+   for(let ty=0;ty<TY;ty++)for(let tx=0;tx<TX;tx++){const x0=tx*tw,x1=Math.min(pw,x0+tw),y0=ty*th,y1=Math.min(ph,y0+th),cnt=new Uint32Array(256),area=Math.max(1,(x1-x0)*(y1-y0));
+    for(let y=y0;y<y1;y++){const row=y*pw;for(let x=x0;x<x1;x++){let v=a[row+x];v=v<0?0:v>255?255:v|0;cnt[v]++}}
+    const lim=Math.max(1,Math.round(clip*area/256));let ex=0;for(let i=0;i<256;i++){if(cnt[i]>lim){ex+=cnt[i]-lim;cnt[i]=lim}}const add=ex/256,L=new Float32Array(256);let cum=0;
+    for(let i=0;i<256;i++){cum+=cnt[i]+add;L[i]=cum*255/area}lut.push(L)}
+   const s0=1-s;
+   for(let y=0;y<ph;y++){const gy=Math.min(TY-1,Math.max(0,(y+.5)/th-.5)),ty0=Math.floor(gy),ty1=Math.min(TY-1,ty0+1),fy=gy-ty0;
+    for(let x=0;x<pw;x++){const gx=Math.min(TX-1,Math.max(0,(x+.5)/tw-.5)),tx0=Math.floor(gx),tx1=Math.min(TX-1,tx0+1),fx=gx-tx0,i=y*pw+x;let v=a[i];v=v<0?0:v>255?255:v|0;
+     const L00=lut[ty0*TX+tx0][v],L10=lut[ty0*TX+tx1][v],L01=lut[ty1*TX+tx0][v],L11=lut[ty1*TX+tx1][v],top=L00+(L10-L00)*fx,bot=L01+(L11-L01)*fx,eq=top+(bot-top)*fy;a[i]=v*s0+eq*s}}},
+  picClean(bw,pw,ph){const s=bw.slice();
+   for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const i=y*pw+x;
+    if(!s[i]){if(x>0&&y>0&&x<pw-1&&y<ph-1){let all=1;for(let dy=-1;dy<=1&&all;dy++)for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;if(!s[i+dy*pw+dx]){all=0;break}}if(all)bw[i]=1}}
+    else{let alone=1;for(let dy=-1;dy<=1&&alone;dy++){const yy=y+dy;if(yy<0||yy>=ph){alone=0;break}for(let dx=-1;dx<=1;dx++){if(!dx&&!dy)continue;const xx=x+dx;if(xx<0||xx>=pw){alone=0;break}if(s[yy*pw+xx]){alone=0;break}}}if(alone)bw[i]=0}}},
+  picDiff(a,pw,ph,algo,inv){const bw=new Uint8Array(pw*ph),invb=!!inv;
+   if(algo==='halftone'){const M=this.htMat(),N=6,c=Math.SQRT1_2;
+    for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const u=(x*c+y*c)|0,v=(y*c-x*c)|0,ix=((u%N)+N)%N,iy=((v%N)+N)%N,i=y*pw+x,bl=a[i]<M[iy*N+ix];bw[i]=(bl!==invb)?1:0}
+    return bw}
+   const K=algo==='atkinson'?[[1,0,1/8],[2,0,1/8],[-1,1,1/8],[0,1,1/8],[1,1,1/8],[0,2,1/8]]:algo==='sierra'?[[1,0,2/4],[-1,1,1/4],[0,1,1/4]]:[[1,0,7/16],[-1,1,3/16],[0,1,5/16],[1,1,1/16]];
+   for(let y=0;y<ph;y++){const R=y%2===0;for(let xi=0;xi<pw;xi++){const x=R?xi:pw-1-xi,i=y*pw+x,old=a[i],nv=old<128?0:255,er=old-nv;a[i]=nv;
+    for(let k=0;k<K.length;k++){const xx=x+(R?K[k][0]:-K[k][0]),yy=y+K[k][1];if(xx>=0&&xx<pw&&yy<ph)a[yy*pw+xx]+=er*K[k][2]}bw[i]=((nv===0)!==invb)?1:0}}
+   return bw},
   picMake(e,src){if(!src)return null;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),[pw,ph]=this.picDots(e),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const c=cv.getContext('2d');if(mode==='photo'){c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'}c.fillStyle='#fff';c.fillRect(0,0,pw,ph);c.drawImage(src,0,0,pw,ph);
    const px=c.getImageData(0,0,pw,ph).data,rb=Math.ceil(pw/8),bits=new Uint8Array(rb*ph),im=c.createImageData(pw,ph),o=im.data,bt=+e.bright||0,ct=+e.contrast||0,th=Math.max(0,Math.min(255,e.th===undefined?128:+e.th)),inv=!!e.invert,
     cf=(259*(ct*2.55+255))/(255*(259-ct*2.55)),adj=l=>{l=(l+bt*1.27-128)*cf+128;return l<0?0:l>255?255:l},put=(i,bl)=>{if(bl){bits[(i/pw|0)*rb+((i%pw)>>3)]|=128>>(i%pw);o[i*4]=o[i*4+1]=o[i*4+2]=0}else{o[i*4]=o[i*4+1]=o[i*4+2]=255}o[i*4+3]=255};
    if(mode==='dither'){const a=new Float32Array(pw*ph);for(let i=0;i<a.length;i++){const j=i*4,al=px[j+3]/255;a[i]=adj((px[j]*.299+px[j+1]*.587+px[j+2]*.114)*al+255*(1-al))}
     for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const i=y*pw+x,old=a[i],nv=old<128?0:255,er=(old-nv)/8;a[i]=nv;if(x+1<pw)a[i+1]+=er;if(x+2<pw)a[i+2]+=er;if(y+1<ph){const q=i+pw;if(x>0)a[q-1]+=er;a[q]+=er;if(x+1<pw)a[q+1]+=er}if(y+2<ph)a[i+2*pw]+=er;const bl=nv===0?!inv:inv;if(bl){bits[y*rb+(x>>3)]|=128>>(x&7);o[i*4]=o[i*4+1]=o[i*4+2]=0}else{o[i*4]=o[i*4+1]=o[i*4+2]=255}o[i*4+3]=255}}
-   else if(mode==='photo'){const a=new Float32Array(pw*ph),n=pw*ph;
-    for(let i=0;i<n;i++){const j=i*4,al=px[j+3]/255;a[i]=(px[j]*.299+px[j+1]*.587+px[j+2]*.114)*al+255*(1-al)}
-    if(e.auto===undefined?1:+e.auto){const cnt=new Uint32Array(256);for(let i=0;i<n;i++)cnt[Math.max(0,Math.min(255,Math.round(a[i])))]++;
-     let lo=0,hi=255,acc=0;const lc=n*.01,hc=n*.99;
-     for(let v=0;v<256;v++){acc+=cnt[v];if(acc>=lc){lo=v;break}}
-     acc=0;for(let v=0;v<256;v++){acc+=cnt[v];if(acc>=hc){hi=v;break}}
-     if(hi-lo>=8){const sc=255/(hi-lo);for(let i=0;i<n;i++)a[i]=(a[i]-lo)*sc}}
-    if(bt||ct)for(let i=0;i<n;i++)a[i]=adj(a[i]);
-    const gm=1+Math.max(0,Math.min(100,+e.gamma||0))*.004;
-    if(gm>1.001){const ig=1/gm;for(let i=0;i<n;i++){const v=a[i]<0?0:a[i]>255?255:a[i];a[i]=255*Math.pow(v/255,ig)}}
+   else if(mode==='photo'){const n=pw*ph,au=e.auto===undefined?1:+e.auto,cl=Math.max(0,Math.min(100,e.clahe===undefined?0:+e.clahe)),dgc=Math.max(0,Math.min(100,e.dg===undefined?0:+e.dg)),gm=1+Math.max(0,Math.min(100,+e.gamma||0))*.004,alg=this.picAlgo(e),cln=(e.clean===undefined?0:+e.clean)?1:0;
+    const ck=this.picKey(e)+'|'+pw+'x'+ph+'|'+cl+'|'+gm+'|'+au+'|'+bt+'|'+ct;let a=null;
+    if(cl>0&&this.PCC&&this.PCC.has(ck))a=this.PCC.get(ck).slice();
+    if(!a){a=new Float32Array(n);
+     for(let i=0;i<n;i++){const j=i*4,al=px[j+3]/255;a[i]=(px[j]*.299+px[j+1]*.587+px[j+2]*.114)*al+255*(1-al)}
+     if(au){const cnt=new Uint32Array(256);for(let i=0;i<n;i++)cnt[Math.max(0,Math.min(255,Math.round(a[i])))]++;
+      let lo=0,hi=255,acc=0;const lc=n*.01,hc=n*.99;
+      for(let v=0;v<256;v++){acc+=cnt[v];if(acc>=lc){lo=v;break}}
+      acc=0;for(let v=0;v<256;v++){acc+=cnt[v];if(acc>=hc){hi=v;break}}
+      if(hi-lo>=8){const sc=255/(hi-lo);for(let i=0;i<n;i++)a[i]=(a[i]-lo)*sc}}
+     if(bt||ct)for(let i=0;i<n;i++)a[i]=adj(a[i]);
+     if(gm>1.001){const ig=1/gm;for(let i=0;i<n;i++){const v=a[i]<0?0:a[i]>255?255:a[i];a[i]=255*Math.pow(v/255,ig)}}
+     if(cl>0){this.clahe(a,pw,ph,cl,2);if(!this.PCC)this.PCC=new Map();this.PCC.set(ck,Float32Array.from(a));while(this.PCC.size>8)this.PCC.delete(this.PCC.keys().next().value)}}
+    if(dgc>0){const ex=1-dgc*.006;for(let i=0;i<n;i++){const v=a[i]<0?0:a[i]>255?255:a[i];a[i]=255*Math.pow(v/255,ex)}}
     const sh=Math.max(0,Math.min(100,e.sharp===undefined?50:+e.sharp));
     if(sh>0){const s0=a.slice(),amt=sh/100*1.2;
      for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){let sum=0;for(let dy=-1;dy<=1;dy++){const yy=y+dy<0?0:y+dy>=ph?ph-1:y+dy,k=(yy*pw+(x>0?x-1:0))*1;sum+=s0[k]*1;sum+=s0[yy*pw+x]*2;sum+=s0[yy*pw+(x+1<pw?x+1:x)]*1}
        const i=y*pw+x,blur=sum/16,v=s0[i]+amt*(s0[i]-blur);a[i]=v<0?0:v>255?255:v}}
-    for(let y=0;y<ph;y++){const R=y%2===0;for(let xi=0;xi<pw;xi++){const x=R?xi:pw-1-xi,i=y*pw+x,old=a[i],nv=old<128?0:255,er=old-nv;a[i]=nv;
-      if(R){if(x+1<pw)a[i+1]+=er*7/16;if(y+1<ph){if(x>0)a[i+pw-1]+=er*3/16;a[i+pw]+=er*5/16;if(x+1<pw)a[i+pw+1]+=er*1/16}}
-      else{if(x>0)a[i-1]+=er*7/16;if(y+1<ph){if(x+1<pw)a[i+pw+1]+=er*3/16;a[i+pw]+=er*5/16;if(x>0)a[i+pw-1]+=er*1/16}}
-      put(i,nv===0?!inv:inv)}}}
+    const bw=this.picDiff(a,pw,ph,alg,inv);
+    if(cln)this.picClean(bw,pw,ph);
+    for(let i=0;i<n;i++){if(bw[i]){bits[(i/pw|0)*rb+((i%pw)>>3)]|=128>>(i%pw);o[i*4]=o[i*4+1]=o[i*4+2]=0}else{o[i*4]=o[i*4+1]=o[i*4+2]=255}o[i*4+3]=255}}
    else{const adaptive=+e.adaptive||0;
     if(adaptive){const a=new Float32Array(pw*ph),n=pw*ph;for(let i=0;i<n;i++){const j=i*4,al=px[j+3]/255;a[i]=adj((px[j]*.299+px[j+1]*.587+px[j+2]*.114)*al+255*(1-al))}
      const I=new Float64Array((pw+1)*(ph+1)),W=pw+1;for(let y=0;y<ph;y++)for(let x=0;x<pw;x++)I[(y+1)*W+x+1]=a[y*pw+x]+I[y*W+x+1]+I[(y+1)*W+x]-I[y*W+x];
@@ -615,30 +641,46 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
     let src=null;try{src=await this.picFile(f)}catch(x){}
     if(!src){if(typeof mxAlert==='function')mxAlert('This image is not supported');else toast('This image is not supported');return}
     if(rep){const e=this.el(this.sel[0]);if(!e)return;if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);this.picSheet(e);return}
-    const T=this.T,ar=src.height/src.width;let w=Math.min(T.w*.6,T.w-2),h=w*ar;if(h>T.h-2){h=Math.max(2,T.h-2);w=h/ar}const e={id:uid(),type:'picture',w:+w.toFixed(1),h:+h.toFixed(1),mode:'photo',th:128,invert:0,bright:0,contrast:0,sharp:50,gamma:0,auto:1,adaptive:0,rot:0,src:null};
+    const T=this.T,ar=src.height/src.width;let w=Math.min(T.w*.6,T.w-2),h=w*ar;if(h>T.h-2){h=Math.max(2,T.h-2);w=h/ar}const e={id:uid(),type:'picture',w:+w.toFixed(1),h:+h.toFixed(1),mode:'photo',th:128,invert:0,bright:0,contrast:0,sharp:40,gamma:0,auto:1,adaptive:0,clahe:60,dg:35,algo:'atkinson',clean:1,rot:0,src:null};
     if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);await this.addEl(e)};i.click()},
   picSourceSheet(rep){this._picRep=!!rep;openSheet(`<h3>${rep?'Replace picture':'Add picture'}</h3><p class="mut">Pick an image. It is resized to a phone-safe working size and converted to 1-bit for thermal print.</p><div class="ldmore"><button type="button" onclick="closeAll();LD.picPick(0,${rep?1:0})">${I('image',20)}<span>Gallery</span></button><button type="button" onclick="closeAll();LD.picPick(1,${rep?1:0})">${I('eye',20)}<span>Camera</span></button></div>`)},
-  picSheet(e){e=e||this.el(this.sel[0]);if(!e||e.type!=='picture')return;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),th=e.th===undefined?128:+e.th,br=+e.bright||0,ct=+e.contrast||0,inv=!!e.invert,sh=e.sharp===undefined?50:+e.sharp,gm=+e.gamma||0,au=e.auto===undefined?1:+e.auto,ad=+e.adaptive||0;
-   openSheet(`<h3>Picture</h3><canvas id="picpv" style="display:block;width:100%;max-width:220px;max-height:180px;margin:0 auto 12px;background:#fff;border:1.5px solid var(--ln);border-radius:10px;image-rendering:pixelated"></canvas>
+  picSheet(e){e=e||this.el(this.sel[0]);if(!e||e.type!=='picture')return;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),th=e.th===undefined?128:+e.th,br=+e.bright||0,ct=+e.contrast||0,inv=!!e.invert,sh=e.sharp===undefined?50:+e.sharp,gm=+e.gamma||0,au=e.auto===undefined?1:+e.auto,ad=+e.adaptive||0,clahe=e.clahe===undefined?50:+e.clahe,dg=e.dg===undefined?30:+e.dg,alg=this.picAlgo(e),cle=e.clean===undefined?0:+e.clean;
+   const PR={Portrait:[60,35,40,'atkinson',1],Detail:[40,25,70,'floyd',0],Clean:[50,40,30,'sierra',1],Halftone:[50,20,30,'halftone',0]},cur=Object.keys(PR).find(k=>{const p=PR[k];return mode==='photo'&&clahe===p[0]&&dg===p[1]&&sh===p[2]&&alg===p[3]&&cle===p[4]})||'';
+   openSheet(`<h3>Picture</h3>
+   <label class="lb">Presets</label><div class="ldchips" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${Object.keys(PR).map(k=>`<button type="button" class="${cur===k?'on':''}" onclick="LD.picPreset('${k.toLowerCase()}')">${k}</button>`).join('')}</div>
+   <canvas id="picpv" style="display:block;width:100%;max-width:220px;max-height:180px;margin:0 auto 12px;background:#fff;border:1.5px solid var(--ln);border-radius:10px;image-rendering:pixelated"></canvas>
+   <details class="ldadv"><summary>Advanced</summary>
    <label class="lb">Mode</label><div class="ldchips" id="pic_mode"><button type="button" class="${mode==='photo'?'on':''}" data-v="photo" onclick="LD.picMode('photo')">Photo</button><button type="button" class="${mode==='dither'?'on':''}" data-v="dither" onclick="LD.picMode('dither')">Dither</button><button type="button" class="${mode==='threshold'?'on':''}" data-v="threshold" onclick="LD.picMode('threshold')">Threshold</button></div>
    <div id="pic_thr"><label class="lb">Threshold</label><div class="ldstep" style="max-width:240px"><button type="button" aria-label="Lower threshold" onclick="LD.picStep('th',-10,0,255)">−</button><b id="pic_thr_v">${th}</b><button type="button" aria-label="Higher threshold" onclick="LD.picStep('th',10,0,255)">+</button></div><label class="lb">Adaptive</label><div class="ldchips" id="pic_adapt"><button type="button" class="${!ad?'on':''}" data-v="0" onclick="LD.picAdapt(0)">Off</button><button type="button" class="${ad?'on':''}" data-v="1" onclick="LD.picAdapt(1)">On</button></div></div>
-   <div class="fg"><div><label class="lb">Brightness</label><div class="ldstep"><button type="button" onclick="LD.picStep('bright',-10,-100,100)">−</button><b id="pic_br_v">${br}</b><button type="button" onclick="LD.picStep('bright',10,-100,100)">+</button></div></div><div><label class="lb">Contrast</label><div class="ldstep"><button type="button" onclick="LD.picStep('contrast',-10,-100,100)">−</button><b id="pic_ct_v">${ct}</b><button type="button" onclick="LD.picStep('contrast',10,-100,100)">+</button></div></div></div>
-   <div id="pic_photo"><div class="fg"><div><label class="lb">Sharpness</label><div class="ldstep"><button type="button" onclick="LD.picStep('sharp',-10,0,100)">−</button><b id="pic_sh_v">${sh}</b><button type="button" onclick="LD.picStep('sharp',10,0,100)">+</button></div></div><div><label class="lb">Lighten</label><div class="ldstep"><button type="button" onclick="LD.picStep('gamma',-10,0,100)">−</button><b id="pic_gm_v">${gm}</b><button type="button" onclick="LD.picStep('gamma',10,0,100)">+</button></div></div></div>
-   <label class="lb">Auto levels</label><div class="ldchips" id="pic_auto"><button type="button" class="${!au?'on':''}" data-v="0" onclick="LD.picAuto(0)">Off</button><button type="button" class="${au?'on':''}" data-v="1" onclick="LD.picAuto(1)">On</button></div><div class="ldchips"><button type="button" onclick="LD.picReset()">Reset</button></div></div>
+   <div id="pic_photo"><label class="lb">Algorithm</label><div class="ldchips" id="pic_algo">${[['atkinson','Atkinson'],['floyd','Floyd'],['sierra','Sierra'],['halftone','Halftone']].map(([v,l])=>`<button type="button" class="${alg===v?'on':''}" data-v="${v}" onclick="LD.picAlgo('${v}')">${l}</button>`).join('')}</div>
+    <div class="fg"><div><label class="lb">Local contrast</label><div class="ldstep"><button type="button" onclick="LD.picStep('clahe',-10,0,100)">−</button><b id="pic_cl_v">${clahe}</b><button type="button" onclick="LD.picStep('clahe',10,0,100)">+</button></div></div><div><label class="lb">Dot gain</label><div class="ldstep"><button type="button" onclick="LD.picStep('dg',-10,0,100)">−</button><b id="pic_dg_v">${dg}</b><button type="button" onclick="LD.picStep('dg',10,0,100)">+</button></div></div>
+     <div><label class="lb">Sharpen</label><div class="ldstep"><button type="button" onclick="LD.picStep('sharp',-10,0,100)">−</button><b id="pic_sh_v">${sh}</b><button type="button" onclick="LD.picStep('sharp',10,0,100)">+</button></div></div><div><label class="lb">Brightness</label><div class="ldstep"><button type="button" onclick="LD.picStep('bright',-10,-100,100)">−</button><b id="pic_br_v">${br}</b><button type="button" onclick="LD.picStep('bright',10,-100,100)">+</button></div></div>
+     <div class="full"><label class="lb">Contrast</label><div class="ldstep"><button type="button" onclick="LD.picStep('contrast',-10,-100,100)">−</button><b id="pic_ct_v">${ct}</b><button type="button" onclick="LD.picStep('contrast',10,-100,100)">+</button></div></div></div>
+    <label class="lb">Clean dots</label><div class="ldchips" id="pic_clean"><button type="button" class="${!cle?'on':''}" data-v="0" onclick="LD.picClean(0)">Off</button><button type="button" class="${cle?'on':''}" data-v="1" onclick="LD.picClean(1)">On</button></div>
+    <label class="lb">Auto levels</label><div class="ldchips" id="pic_auto"><button type="button" class="${!au?'on':''}" data-v="0" onclick="LD.picAuto(0)">Off</button><button type="button" class="${au?'on':''}" data-v="1" onclick="LD.picAuto(1)">On</button></div><div class="ldchips"><button type="button" onclick="LD.picReset()">Reset</button></div></div>
    <label class="lb">Invert</label><div class="ldchips" id="pic_inv"><button type="button" class="${!inv?'on':''}" data-v="0" onclick="LD.picInv(0)">Off</button><button type="button" class="${inv?'on':''}" data-v="1" onclick="LD.picInv(1)">On</button></div>
-   <label class="lb">Rotate</label><div style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><button type="button" class="btn o" style="min-height:44px;min-width:80px" onclick="LD.picRot()">90°</button><button type="button" class="btn o" style="min-height:44px" onclick="closeAll();LD.sizeT()">Size panel</button></div>
-   <div class="acts"><button type="button" class="btn o" onclick="closeAll();LD.picSourceSheet(1)">Replace</button><button type="button" class="btn o" onclick="closeAll();LD.del()">Delete</button><button type="button" class="btn b" onclick="LD.picDone()">Done</button></div>`);
+   <label class="lb">Rotate</label><div style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><button type="button" class="btn o" style="min-height:44px;min-width:80px" onclick="LD.picRot()">90°</button></div>
+   <div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="closeAll();LD.picSourceSheet(1)">Replace</button><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="closeAll();LD.del()">Delete</button></div>
+   </details>
+   <div class="acts"><button type="button" class="btn b" onclick="LD.picDone()">Done</button></div>`);
    this.picSyncMode();this.picPreview(e)},
+  picPreset(k){const e=this.el(this.sel[0]);if(!e||e.type!=='picture')return;const P={portrait:{clahe:60,dg:35,sharp:40,algo:'atkinson',clean:1},detail:{clahe:40,dg:25,sharp:70,algo:'floyd',clean:0},clean:{clahe:50,dg:40,sharp:30,algo:'sierra',clean:1},halftone:{clahe:50,dg:20,sharp:30,algo:'halftone',clean:0}}[k];if(!P)return;e.mode='photo';e.bright=0;e.contrast=0;e.gamma=0;e.auto=1;e.invert=0;Object.assign(e,P);this.picSheet(e);this.picLater(e)},
   picDone(){const e=this.el(this.sel[0]);if(e)this.push();closeAll();this.tools();this.draw()},
   picSyncMode(){const e=this.el(this.sel[0]);if(!e)return;const m=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),set=(id,on)=>{const r=$(id);if(r)r.style.display=on?'':'none'};set('#pic_thr',m==='threshold');set('#pic_photo',m==='photo');set('#pic_adapt',m==='threshold')},
   picMode(v){const e=this.el(this.sel[0]);if(!e)return;e.mode=v==='photo'?'photo':(v==='dither'?'dither':'threshold');const g=$('#pic_mode');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===e.mode));this.picSyncMode();this.picLater(e)},
-  picStep(k,d,min,max){const e=this.el(this.sel[0]);if(!e)return;let v=(+e[k]||0)+d;v=Math.max(min,Math.min(max,v));e[k]=v;const id={th:'#pic_thr_v',bright:'#pic_br_v',contrast:'#pic_ct_v',sharp:'#pic_sh_v',gamma:'#pic_gm_v'}[k],b=id?$(id):null;if(b)b.textContent=String(v);this.picLater(e)},
+  picAlgo(v){const e=this.el(this.sel[0]);if(!e)return;e.algo=['atkinson','floyd','sierra','halftone'].includes(v)?v:'atkinson';if(e.clean===undefined)e.clean=e.algo==='halftone'?0:1;const g=$('#pic_algo');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===e.algo));const c=$('#pic_clean');if(c)[...c.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(e.clean)));this.picLater(e)},
+  picClean(v){const e=this.el(this.sel[0]);if(!e)return;e.clean=+v?1:0;const g=$('#pic_clean');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(e.clean)));this.picLater(e)},
+  picStep(k,d,min,max){const e=this.el(this.sel[0]);if(!e)return;const dv={th:128,clahe:50,dg:30,sharp:50}[k]||0;let v=(e[k]===undefined?dv:+e[k]||0)+d;v=Math.max(min,Math.min(max,v));e[k]=v;const id={th:'#pic_thr_v',bright:'#pic_br_v',contrast:'#pic_ct_v',sharp:'#pic_sh_v',gamma:'#pic_gm_v',clahe:'#pic_cl_v',dg:'#pic_dg_v'}[k],b=id?$(id):null;if(b)b.textContent=String(v);this.picLater(e)},
   picAuto(v){const e=this.el(this.sel[0]);if(!e)return;e.auto=+v?1:0;const g=$('#pic_auto');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(e.auto)));this.picLater(e)},
   picAdapt(v){const e=this.el(this.sel[0]);if(!e)return;e.adaptive=+v?1:0;const g=$('#pic_adapt');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(e.adaptive)));this.picLater(e)},
-  picReset(){const e=this.el(this.sel[0]);if(!e)return;e.bright=0;e.contrast=0;e.sharp=50;e.gamma=0;e.auto=1;const set=(id,v)=>{const b=$(id);if(b)b.textContent=String(v)};set('#pic_br_v',0);set('#pic_ct_v',0);set('#pic_sh_v',50);set('#pic_gm_v',0);const g=$('#pic_auto');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='1'));this.picLater(e)},
+  picReset(){const e=this.el(this.sel[0]);if(!e)return;e.bright=0;e.contrast=0;e.sharp=50;e.gamma=0;e.auto=1;e.clahe=50;e.dg=30;e.algo='atkinson';e.clean=1;const set=(id,v)=>{const b=$(id);if(b)b.textContent=String(v)};set('#pic_br_v',0);set('#pic_ct_v',0);set('#pic_sh_v',50);set('#pic_gm_v',0);set('#pic_cl_v',50);set('#pic_dg_v',30);const a=$('#pic_auto');if(a)[...a.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='1'));const g=$('#pic_algo');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='atkinson'));const c=$('#pic_clean');if(c)[...c.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='1'));this.picLater(e)},
   picRefreshSel(){this.sel.forEach(id=>{const e=this.el(id);if(e&&e.type==='picture'&&e.src)this.picLater(e)})},
   picInv(v){const e=this.el(this.sel[0]);if(!e)return;e.invert=+v?1:0;const g=$('#pic_inv');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(e.invert)));this.picLater(e)},
-  picRot(){const e=this.el(this.sel[0]);if(!e)return;e.rot=((+e.rot||0)+90)%360;this.clampEl(this.T,e);this.draw()},
+  picClamp(e){if(!e||!this.T)return;const A=this.getPrintArea(this.T),x0=0,y0=A.top,x1=Math.max(x0+1,A.tailStart),y1=Math.max(y0+1,(+this.T.h||1)-A.bottom);let b=this.bbox(e);
+   if(b.w>x1-x0||b.h>y1-y0){const k=Math.min((x1-x0)/b.w,(y1-y0)/b.h);e.w=+(e.w*k).toFixed(2);e.h=+(e.h*k).toFixed(2);b=this.bbox(e)}
+   if(b.x<x0)e.x=+(e.x+x0-b.x).toFixed(2);if(b.y<y0)e.y=+(e.y+y0-b.y).toFixed(2);b=this.bbox(e);
+   if(b.x+b.w>x1)e.x=+(e.x-(b.x+b.w-x1)).toFixed(2);if(b.y+b.h>y1)e.y=+(e.y-(b.y+b.h-y1)).toFixed(2)},
+  picRot(){const e=this.el(this.sel[0]);if(!e)return;e.rot=((+e.rot||0)+90)%360;this.picClamp(e);this.clampEl(this.T,e);this.draw();this.picLater(e)},
   /* ---------- picture tool end ---------- */
  edit(){const e=this.el(this.sel[0]);if(!e)return toast('Select an item first');if(e.type==='barcode')return this.barSheet(e);if(e.type==='qr')return this.qrSheet(e);if(e.type==='shape')return this.shapeSheet(e);if(e.type==='line')return this.lineSheet(e);if(e.type==='icon')return this.iconSheet(e);if(e.type==='picture')return this.picSheet(e);const sc=[...(SCH[e.type]||[]),...COMMON].filter(x=>!(e.type==='text'&&['b','i','u','al','fit'].includes(x[0]))),chips=(e.type==='text'||e.type==='barcode'||e.type==='qr'||e.type==='table')?`<div class="ldchips">${['{name}','{price}','{code}','{cat}','{date}','{shop}','{purity}','{huid}','{gross}','{net}','{mrp}','{ean}','{order}','{awb}','{weight}'].map(v=>`<button onclick="LD.ins('${v}')">${v}</button>`).join('')}</div>`:'';
   const mic=e.type==='text'?`<button class="btn o sm" style="margin:-4px 0 10px" onclick="LD.mic('f_text')">${I('chat',16)} Voice dictation</button>`:'';
