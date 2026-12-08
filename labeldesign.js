@@ -570,10 +570,11 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    for(let i=0;i<cv.width*cv.height;i++){const v=(u[(i/cv.width|0)*rb+((i%cv.width)>>3)]&(128>>(i%cv.width)))?0:255;p[i*4]=p[i*4+1]=p[i*4+2]=v;p[i*4+3]=255}
    c.putImageData(im,0,0);return cv},
   picCv(e){const s=e&&e.src;if(!s)return null;if(!this.PCW)this.PCW=new WeakMap();let cv=this.PCW.get(s);if(cv)return cv;if(s.k==='bits'){cv=this.bitsCanvas(s.w,s.h,s.d);this.PCW.set(s,cv)}return cv||null},
-  async picSource(e){if(!this._picSrc)this._picSrc=new Map();let cv=this._picSrc.get(e.id);if(cv)return cv;const s=e.src||{};
+  picKey(e){return (this.T&&this.T.id||'')+':'+e.id},
+  async picSource(e){if(!this._picSrc)this._picSrc=new Map();let cv=this._picSrc.get(this.picKey(e));if(cv)return cv;const s=e.src||{};
    if(s.k==='bits')cv=this.bitsCanvas(s.w,s.h,s.d);
    else if(s.k==='png'){const im=await this.loadImg(s.d).catch(()=>null);if(!im)return null;cv=document.createElement('canvas');cv.width=Math.max(1,s.w||im.naturalWidth);cv.height=Math.max(1,s.h||im.naturalHeight);const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0,cv.width,cv.height)}
-   if(cv)this._picSrc.set(e.id,cv);return cv},
+   if(cv)this._picSrc.set(this.picKey(e),cv);return cv},
   async picFile(f){const url=await this.fileData(f),img=await this.loadImg(url),iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(!iw||!ih)return null;const k=Math.min(1,800/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*k)),h=Math.max(1,Math.round(ih*k)),cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,w,h);c.drawImage(img,0,0,w,h);return cv},
   picDots(e){const dm=203/25.4,pw=Math.max(1,Math.min(1200,Math.round((+e.w||1)*dm))),ph=Math.max(1,Math.min(1200,Math.round((+e.h||1)*dm)));return[pw,ph]},
   picMake(e,src){if(!src)return null;const[pw,ph]=this.picDots(e),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,pw,ph);c.drawImage(src,0,0,pw,ph);
@@ -591,9 +592,9 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   async picPick(cam,rep){const i=document.createElement('input');i.type='file';i.accept='image/*';if(cam)i.setAttribute('capture','environment');i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;if(f.size>5242880){if(typeof mxAlert==='function')mxAlert('Image too large, max 5 MB');else toast('Image too large, max 5 MB');return}
     let src=null;try{src=await this.picFile(f)}catch(x){}
     if(!src){if(typeof mxAlert==='function')mxAlert('This image is not supported');else toast('This image is not supported');return}
-    if(rep){const e=this.el(this.sel[0]);if(!e)return;if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(e.id,src);await this.picApply(e,src);this.picSheet(e);return}
+    if(rep){const e=this.el(this.sel[0]);if(!e)return;if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);this.picSheet(e);return}
     const T=this.T,ar=src.height/src.width;let w=Math.min(T.w*.6,T.w-2),h=w*ar;if(h>T.h-2){h=Math.max(2,T.h-2);w=h/ar}const e={id:uid(),type:'picture',w:+w.toFixed(1),h:+h.toFixed(1),mode:'threshold',th:128,invert:0,bright:0,contrast:0,rot:0,src:null};
-    if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(e.id,src);await this.picApply(e,src);await this.addEl(e)};i.click()},
+    if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);await this.addEl(e)};i.click()},
   picSourceSheet(rep){this._picRep=!!rep;openSheet(`<h3>${rep?'Replace picture':'Add picture'}</h3><p class="mut">Pick an image. It is resized to a phone-safe working size and converted to 1-bit for thermal print.</p><div class="ldmore"><button type="button" onclick="closeAll();LD.picPick(0,${rep?1:0})">${I('image',20)}<span>Gallery</span></button><button type="button" onclick="closeAll();LD.picPick(1,${rep?1:0})">${I('eye',20)}<span>Camera</span></button></div>`)},
   picSheet(e){e=e||this.el(this.sel[0]);if(!e||e.type!=='picture')return;const mode=e.mode==='dither'?'dither':'threshold',th=e.th===undefined?128:+e.th,br=+e.bright||0,ct=+e.contrast||0,inv=!!e.invert;
    openSheet(`<h3>Picture</h3><canvas id="picpv" style="display:block;width:100%;max-width:220px;max-height:180px;margin:0 auto 12px;background:#fff;border:1.5px solid var(--ln);border-radius:10px"></canvas>
