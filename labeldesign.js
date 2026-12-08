@@ -599,17 +599,41 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  autoT(a,i){const d=a.list[i],g=this.geomFor(a.w,a.h);return{id:'auto_'+Date.now()+'_'+i,name:d.name,w:a.w,h:a.h,cat:'jewellery',rattail:g,isPaid:false,preset:false,mode:'auto',paper:'gap',gap:2,dir:0,tear:'off',dpi:203,unit:'mm',snap:1,shape:'rect',els:JSON.parse(JSON.stringify(d.els))}},
  async autoThumbs(){const a=this._auto;if(!a)return;for(let i=0;i<a.list.length;i++){const cv=$('#agc_'+i);if(!cv)continue;try{const b=await this.bitmap(this.autoT(a,i),a.v,140);cv.width=b.width;cv.height=b.height;cv.style.width='100%';cv.style.height='auto';cv.getContext('2d').drawImage(b,0,0)}catch(e){}}},
  autoPick(i,print){const a=this._auto;if(!a||!a.list[i])return;const T=this.autoT(a,i);T.id=uid();T.name=`${a.list[i].name} ${a.w}×${a.h}`;DB.d.labels.push(T);DB.save();this.T=T;closeAll();this.open();toast('Design added to My labels');if(print)setTimeout(()=>{if(this.T&&!$('#prv'))this.printSheet()},160)},
- autoDesigns(w,h,v){const g=this.geomFor(w,h)||{printW:w,fold:w/2,tail:0},F=g.printW/2,P=Math.max(.28,h*.035),ih=h-P*2,inner=Math.max(4,F-P*1.7),fs=Math.max(1,h*.16),sm=Math.max(.82,h*.108),lx=F/2-inner/2,rx=F+(F-inner)/2,r=n=>+n.toFixed(2);
-  const tx=(x,y,ww,hh,t,f,o={})=>({type:'text',x:r(x),y:r(y),w:r(ww),h:r(hh),text:String(t??''),fs:r(f),b:1,al:'c',fit:1,...o}),bd=(x,y,ww,hh)=>({type:'border',x:r(x),y:r(y),w:r(ww),h:r(hh),sw:.2,r:.3}),ln=(x,y,ww,hh,sw=.14,dash=1)=>({type:'line',x:r(x),y:r(y),w:r(ww),h:r(hh),sw,dash}),bc=(x,y,ww,hh,show=0)=>({type:'barcode',x:r(x),y:r(y),w:r(ww),h:r(hh),text:v.code,sym:'code128',show,set:'auto',fs:r(sm)}),qr=(x,y,z)=>({type:'qr',x:r(x),y:r(y),w:r(z),h:r(z),text:v.code});
-  const shop=v.shop,item=v.item,purity=v.purity,price=v.price,gross=v.gross,net=v.net,code=v.code,bl=()=>[bd(P*.35,P*.35,F-P*.7,ih),bd(F+P*.35,P*.35,F-P*.7,ih)],out=[];
-  out.push({name:'Classic Duo',els:[...bl(),tx(lx,P+ih*.03,inner,ih*.21,shop,fs*.84),ln(F/2-inner*.42,P+ih*.27,inner*.84,.15),tx(lx,P+ih*.3,inner,ih*.23,purity,fs*1.04),tx(lx,P+ih*.55,inner,ih*.18,'HUID '+code,sm*.86),tx(lx,P+ih*.73,inner,ih*.25,'G '+gross+'\nN '+net,sm*.84),tx(rx,P+ih*.02,inner,ih*.22,item,fs*.8),tx(rx,P+ih*.25,inner,ih*.27,price,fs*1.06),bc(rx,P+ih*.55,inner,ih*.23,0),tx(rx,P+ih*.8,inner,ih*.18,code,sm*.78,{b:0})]});
-  out.push({name:'Price First',els:[...bl(),tx(lx,P+ih*.08,inner,ih*.22,shop,fs*.8),tx(lx,P+ih*.33,inner,ih*.32,price,fs*1.24),tx(lx,P+ih*.68,inner,ih*.26,item,sm*.94),tx(rx,P+ih*.04,inner,ih*.18,'JEWELLERY',sm*.78,{b:0}),tx(rx,P+ih*.25,inner,ih*.24,purity,fs*.94),tx(rx,P+ih*.52,inner,ih*.18,'Gross '+gross,sm*.76),tx(rx,P+ih*.7,inner,ih*.18,'Net '+net,sm*.76),tx(rx,P+ih*.88,inner,ih*.1,code,sm*.64,{b:0})]});
-  out.push({name:'Barcode Focus',els:[...bl(),tx(lx,P+ih*.04,inner,ih*.22,shop,fs*.82),tx(lx,P+ih*.28,inner,ih*.24,item,sm*.9),tx(lx,P+ih*.54,inner,ih*.2,purity,fs*.9),tx(lx,P+ih*.76,inner,ih*.2,'G '+gross+'  N '+net,sm*.7),tx(rx,P+ih*.03,inner,ih*.2,price,fs*1.02),bc(rx,P+ih*.3,inner,ih*.44,0),tx(rx,P+ih*.8,inner,ih*.16,code,sm*.8,{b:0})]});
-  out.push({name:'Minimal Line',els:[tx(lx,P+ih*.04,inner,ih*.18,shop.toUpperCase(),sm*.8),ln(lx,P+ih*.25,inner,.15),tx(lx,P+ih*.3,inner,ih*.26,purity,fs*1.1),tx(lx,P+ih*.6,inner,ih*.18,'W '+gross,sm*.82,{b:0}),tx(lx,P+ih*.78,inner,ih*.16,'N '+net,sm*.76,{b:0}),tx(rx,P+ih*.04,inner,ih*.2,item,sm*.9),tx(rx,P+ih*.26,inner,ih*.34,price,fs*1.3),ln(rx,P+ih*.64,inner,.15),tx(rx,P+ih*.7,inner,ih*.18,code,sm*.8,{b:0})]});
-  const z=Math.min(F*.46,ih*.4);
-  out.push({name:'Boutique QR',els:[...bl(),qr(F/2-z/2,P+ih*.02,z),tx(lx,P+ih*.46,inner,ih*.2,shop,fs*.86),tx(lx,P+ih*.68,inner,ih*.18,purity,sm*.86),tx(lx,P+ih*.86,inner,ih*.12,'G '+gross,sm*.7,{b:0}),tx(rx,P+ih*.03,inner,ih*.22,item,fs*.82),tx(rx,P+ih*.3,inner,ih*.28,price,fs*1.12),ln(rx,P+ih*.62,inner,.15),tx(rx,P+ih*.68,inner,ih*.14,'N '+net,sm*.72,{b:0}),tx(rx,P+ih*.82,inner,ih*.14,code,sm*.68,{b:0})]});
-  out.push({name:'Compact All',els:[...bl(),tx(lx,P+ih*.03,inner,ih*.19,shop,fs*.8),tx(lx,P+ih*.24,inner,ih*.19,item,sm*.86),tx(lx,P+ih*.45,inner,ih*.19,purity,sm*.8),tx(lx,P+ih*.66,inner,ih*.28,'G '+gross+'\nN '+net,sm*.72),tx(rx,P+ih*.04,inner,ih*.28,price,fs*1.18),bc(rx,P+ih*.4,inner,ih*.3,0),tx(rx,P+ih*.76,inner,ih*.2,code,sm*.78,{b:0})]});
-  return out},
+ autoDesigns(w,h,v){const g=this.geomFor(w,h),rat=!!g,pw=rat?+g.printW:+w,fold=rat?+g.fold:+w/2,M=1.5,GAP=1,r=n=>+n.toFixed(2);
+  const shop=String(v.shop||''),item=String(v.item||''),purity=String(v.purity||''),price=String(v.price||''),gross=String(v.gross||''),code=String(v.code||'');
+  const ch=Math.max(4,h-M*2),cellW=Math.max(4,fold-M*2),rightW=Math.max(4,pw-fold-M*2);
+  const L={x:M,y:M,w:cellW,h:ch},R={x:fold+M,y:M,w:rightW,h:ch};
+  const hero=Math.min(4,Math.max(3.2,ch*.3)),sec=Math.min(3,Math.max(2.4,ch*.24)),small=2.2;
+  const grossS=gross.replace(/(\.\d*?)0+(?=\s|$)/,'$1').replace(/\.(?=\s|$)/,'');
+  const lh=f=>r(f*1.12),pf=cell=>cell.w>=24?Math.min(2.6,Math.max(2.4,ch*.2)):2.2,pLine=cell=>cell.w>=20?[purity,grossS].filter(Boolean).join(' | '):(grossS||purity),wFit=(t,f,ww)=>String(t).length*f*.6<=ww*1.04;
+  const shopRow=(cell,al,req)=>wFit(shop,small,cell.w)?row(shop,small,al,req):null;
+  const cut=(t,f,ww)=>{t=String(t??'');if(!t||t.length*f*.62<=ww)return t;const n=Math.max(1,Math.floor(ww/(f*.62))-1);return t.slice(0,n)+'…'};
+  const tx=(x,y,ww,hh,t,f,o={})=>({type:'text',x:r(x),y:r(y),w:r(ww),h:r(hh),text:String(t??''),fs:r(f),b:1,al:'c',fit:1,lsp:1.1,...o});
+  const row=(t,f,al,req)=>({t,f,al:al||'c',hh:lh(f),req:req!==false});
+  const bcRow=(hh,req)=>({bc:true,hh:r(hh),req:req!==false});
+  const sepRow=(w2,al)=>({sep:true,sw:w2,al:al||'c',hh:.3,req:false});
+  const stack=(cell,rows)=>{
+    const list=rows.filter(Boolean);
+    const tot=()=>list.reduce((a,it)=>a+it.hh,0)+GAP*Math.max(0,list.length-1);
+    while(list.length&&tot()>cell.h+1e-6){let i=-1;for(let k=list.length-1;k>=0;k--){if(!list[k].req){i=k;break}}if(i<0)break;list.splice(i,1)}
+    let y=cell.y+Math.max(0,(cell.h-tot())/2),out=[];
+    list.forEach(it=>{
+      if(it.bc)out.push({type:'barcode',x:r(cell.x),y:r(y),w:r(cell.w),h:r(it.hh),text:code,sym:'code128',show:1,set:'auto',fs:2.2});
+      else if(it.sep)out.push({type:'line',x:r(it.al==='c'?cell.x+cell.w*(1-it.sw)/2:cell.x),y:r(y),w:r(cell.w*it.sw),h:.3,sw:.3,dash:0});
+      else out.push(tx(cell.x,y,cell.w,it.hh,cut(it.t,it.f,cell.w),it.f,{al:it.al}));
+      y+=it.hh+GAP;
+    });
+    return out;
+  };
+  const B=cell=>r(Math.min(cell.h,Math.max(5,cell.h*.78)));
+  const out=[];
+  out.push({name:'Classic Split',els:[...stack(L,[shopRow(L,'l',false),sepRow(.42,'l'),row(item,hero,'l'),row(price,sec,'l')]),...stack(R,[bcRow(B(R))])]});
+  out.push({name:'Price Focus',els:[...stack(L,[row(price,hero,'c'),row(item,sec,'c'),row(pLine(L),pf(L),'c',false)]),...stack(R,[shopRow(R,'c',false),bcRow(r(Math.min(R.h,Math.max(4.5,R.h*.7))))])]});
+  out.push({name:'Tag Stack',els:[...stack(L,[row(item,hero,'l'),row(pLine(L),pf(L),'l',false),bcRow(r(Math.max(3.4,ch*.42)))]),...stack(R,[shopRow(R,'l',false),row(price,sec,'l')])]});
+  out.push({name:'Compact Duo',els:[...stack(L,[row(item,sec,'l'),row(pLine(L),pf(L),'l')]),...stack(R,[row(price,hero,'l'),bcRow(r(Math.max(3,Math.min(6,R.h-lh(hero)-GAP))))])]});
+  out.push({name:'Scan First',els:[...stack(L,[bcRow(r(Math.min(L.h,Math.max(3.8,L.h*.52)))),row(item,sec,'l'),row(pLine(L),pf(L),'l',false)]),...stack(R,[row(price,hero,'l'),shopRow(R,'l',false)])]});
+  out.push({name:'Shop Banner',els:[...stack(L,[shopRow(L,'c',false),sepRow(.5,'c'),row(item,hero,'c'),row(price,sec,'c')]),...stack(R,[row(pLine(R),pf(R),'c')])]});
+  return out.map(d=>({name:d.name,els:d.els.map(e=>{this.clampEl({w,h,rattail:g||null},e);return e})}))},
  /* ---------- library UI ---------- */
  catChips(){return `<div class="ldchips ldcats"><button class="${this.filterCat==='all'?'on':''}" onclick="LD.setFilter('all')">All</button>${CATS.map(c=>`<button class="${this.filterCat===c.id?'on':''}" style="--cc:${c.color}" onclick="LD.setFilter('${c.id}')"><i class="catdot"></i>${c.name}</button>`).join('')}</div>`},
  setFilter(id){this.filterCat=id;render()},
