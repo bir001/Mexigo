@@ -14,6 +14,9 @@ const TNAME={text:'Text',barcode:'Barcode',qr:'QR code',shape:'Shape',line:'Line
 const SYMOPTS=SYMS.reduce((o,[a,b])=>(o[a]=b,o),{});
 const newT=(o={})=>{const st=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{};return{id:uid(),name:'My label',w:50,h:25,paper:'gap',gap:2,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,mirrorCopy:false,flip:false,dpi:203,unit:st.studioUnit==='in'?'in':'mm',snap:st.studioSnap===undefined?0:+st.studioSnap,cat:'food',els:[],rattail:null,autofill:null,...o}};
 
+let ICONP=null;
+function loadMXIcons(){if(window.MX_ICONS)return Promise.resolve(window.MX_ICONS);if(!ICONP)ICONP=new Promise(res=>{try{const s=document.createElement('script');s.src='mxicons.js';s.onload=()=>res(window.MX_ICONS||null);s.onerror=()=>res(null);(document.head||document.body).appendChild(s)}catch(e){res(null)}});return ICONP}
+
 const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot:0,drag:null,QRC:{},IMG:{},BIMG:{},pctx:null,printVars:'',filterCat:'all',srcType:'',admin:false,noPrint:false,hook:null,afterClose:null,grid:false,snapOn:false,live:true,actual:false,szOpen:false,szStep:.5,szLock:null,_szSel:null,guidesOn:true,_guides:[],_match:null,_alignOpen:false,_undoT:null,land:'home',_auto:null,_upT:null,
  CATS,
  /* ---------- storage helpers ---------- */
@@ -97,7 +100,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  readEls(){return(this.T?this.T.els:[]).filter(e=>e.src&&e.src.type==='read')},
  freshCtx(){return{vars:{...this.sampleVars()},inputs:{},lists:{},scanned:'',row:null,now:new Date(),copy:0,counters:{}}},
  /* ---------- async prep ---------- */
- async prep(T,c){const v=this.normCtx(c);for(const e of T.els){
+ async prep(T,c){const v=this.normCtx(c);if(!window.MX_ICONS&&(T.els||[]).some(e=>e.type==='icon'&&e.icon))await loadMXIcons();for(const e of T.els){
    if(e.type==='qr'){const s=this.val(e,v)||' ',ec=['L','M','Q','H'].includes(e.ec)?e.ec:'M',key=s+'|'+ec;if(!this.QRC[key]){try{const m=await Barcode.qr(s,{ec}),d=new Uint8Array(m.n*m.n);for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)d[r*m.n+k]=m.dark(r,k)?1:0;this.QRC[key]={n:m.n,d}}catch(x){}}}
    if(e.type==='barcode'&&Barcode.is2D(e.sym||'code128')){const val=this.val(e,v)||' ',key=(e.sym||'')+'|'+val;let im=this.BIMG[key];
     if(!im||!im.src){im=this.BIMG[key]=new Image();try{const url=await Barcode.imageDataUrl(e.sym,val,{scale:3});if(url){const done=new Promise(res=>{im.onload=res;im.onerror=res});im.src=url;await done;if($('#ldcv')||$('#prv'))this.draw()}else delete this.BIMG[key]}catch(x){delete this.BIMG[key]}}
@@ -139,7 +142,9 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
     else if(e.lp==='arrow'){seg(0,L,0);const hd=Math.max(3,lw*2.6),ha=lw*1.3,a=P(L-hd,ha),b=P(L-hd,-ha),q=P(L,0);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(q[0],q[1]);c.lineTo(b[0],b[1]);c.stroke()}
     else if(e.lp==='round'){c.lineCap='round';c.lineWidth=Math.max(1,lw);seg(0,L,0)}
     else{const arr={dash:[4,2.5],dot:[.45,1.3],dashdot:[4,1.4,.45,1.4],long:[8,3],short:[1.8,1.3],dense:[.6,.7]}[e.lp];if(arr){c.setLineDash(arr.map(v=>Math.max(1,v*lw)));seg(0,L,0);c.setLineDash([])}else seg(0,L,0)}}}
-  else if(t==='icon'){c.font=`${Math.min(w,h)*.92}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='middle';c.fillText(e.g||'★',w/2,h/2)}
+  else if(t==='icon'){const ic=e.icon&&window.MX_ICONS&&window.MX_ICONS[e.icon];
+   if(ic){const k=Math.min(w,h)/24;try{const p=new Path2D(ic.d);c.save();c.translate((w-24*k)/2,(h-24*k)/2);c.scale(k,k);c.lineWidth=Math.max(1/k,2.04);c.lineCap='round';c.lineJoin='round';c.strokeStyle=e.color==='white'?'#fff':'#000';c.stroke(p);c.restore()}catch(x){}}
+   else if(!e.icon){c.font=`${Math.min(w,h)*.92}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='middle';c.fillText(e.g||'★',w/2,h/2)}}
   else if(t==='image'){const im=this.IMG[e.src];if(im&&im.complete&&im.naturalWidth)c.drawImage(im,0,0,w,h);else{c.strokeRect(0,0,w,h);c.beginPath();c.moveTo(0,0);c.lineTo(w,h);c.moveTo(w,0);c.lineTo(0,h);c.stroke()}}
   else if(t==='border'){const lw=Math.max(1,(e.sw||.3)*s);c.lineWidth=lw;c.beginPath();this.rr(c,lw/2,lw/2,w-lw,h-lw,(e.r||0)*s);c.stroke()}
   else if(t==='table'){const rows=this.tableRows(e);if(rows.length){const cols=Math.max(1,...rows.map(r=>r.length)),rh=h/rows.length,cw=w/cols,lw=Math.max(1,(e.sw||.18)*s),fs=Math.max(1,(e.fs||2)*s);c.lineWidth=lw;c.strokeRect(0,0,w,h);
@@ -363,6 +368,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  async add(t){if(!this.T)return;const T=this.T,D={text:{w:Math.min(T.w-2,30),h:5,text:'Text here',fs:3.4,b:0,i:0,u:0,al:'l',font:'sans',inv:0,fit:1},barcode:{w:Math.min(T.w-2,36),h:Math.max(8,T.h*.4),text:'{code}',sym:'code128',show:1,set:'auto'},qr:{w:Math.min(T.h-2,T.w-2,16),h:Math.min(T.h-2,T.w-2,16),text:'{code}'},
   shape:{kind:'rect',w:Math.min(T.w-2,16),h:Math.min(T.h-2,8),sw:.3,fill:'none'},line:{w:Math.min(T.w-2,24),h:1,sw:.3,dash:0},icon:{w:6,h:6,g:'★'},image:{w:12,h:12,src:''},time:{w:25,h:4,fmt:'DD-MM-YYYY',fs:3,b:0,al:'l'},border:{x:.5,y:.5,w:T.w-1,h:T.h-1,sw:.3,r:0},table:{w:Math.min(T.w-2,30),h:Math.min(T.h-2,18),rows:[['Item','Qty'],['Protein','12 g']],header:1,grid:1,fs:2,al:'l',sw:.18}}[t];
   if(t==='scan')return openScanner(code=>{closeAll();LD.addEl({type:'barcode',w:Math.min(T.w-2,36),h:Math.max(8,T.h*.4),text:code,sym:'code128',show:1,set:'auto'})});
+  if(t==='icon')return this.iconPick(0);
   if(t==='shapeR'||t==='shapeE')return this.addEl({type:'shape',kind:t==='shapeR'?'round':'ellipse',w:Math.min(T.w-2,16),h:Math.min(T.h-2,8),sw:.3,fill:'none'});
   if(t==='image')return $('#imgpick')?$('#imgpick').click():this.pick();
   this.addEl({type:t,...D})},
@@ -497,7 +503,25 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    <label class="lb">Pattern</label><div class="ldpat" id="chips_f_lp">${LINE_PATS.map(([a,b])=>`<button type="button" class="${pat===a?'on':''}" data-v="${a}" onclick="LD.elChip('f_lp','${a}')">${this.patSvg(a)}<span>${b}</span></button>`).join('')}</div><select id="f_lp" data-mx="chip" hidden tabindex="-1" aria-hidden="true"><option value="" ${lpval===''?'selected':''}>Current</option>${LINE_PATS.map(([a,b])=>`<option value="${a}" ${lpval===a?'selected':''}>${b}</option>`).join('')}</select>
    ${this.commonFields(e,['rot'],'')}<div class="acts"><button class="btn b" onclick="LD.apply()">Apply</button></div>`);
   setTimeout(()=>{const f=$('#f_sw');if(f&&f.focus)f.focus()},60)},
- edit(){const e=this.el(this.sel[0]);if(!e)return toast('Select an item first');if(e.type==='barcode')return this.barSheet(e);if(e.type==='qr')return this.qrSheet(e);if(e.type==='shape')return this.shapeSheet(e);if(e.type==='line')return this.lineSheet(e);const sc=[...(SCH[e.type]||[]),...COMMON].filter(x=>!(e.type==='text'&&['b','i','u','al','fit'].includes(x[0]))),chips=(e.type==='text'||e.type==='barcode'||e.type==='qr'||e.type==='table')?`<div class="ldchips">${['{name}','{price}','{code}','{cat}','{date}','{shop}','{purity}','{huid}','{gross}','{net}','{mrp}','{ean}','{order}','{awb}','{weight}'].map(v=>`<button onclick="LD.ins('${v}')">${v}</button>`).join('')}</div>`:'';
+ iconSvg(id){const ic=window.MX_ICONS&&window.MX_ICONS[id];if(!ic)return '';return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ic.d}"/></svg>`},
+ iconSheet(e){const d=this._icDraft||{};this._icDraft=null;
+  const icon=d.icon!==undefined?d.icon:(e.icon||''),color=d.color!==undefined?d.color:(e.color==='white'?'white':'black'),rot=d.rot!==undefined?d.rot:((((+e.rot||0)%360)+360)%360),ic=icon&&window.MX_ICONS?window.MX_ICONS[icon]:null,name=ic?ic.name:(icon?'Icon':'No icon');
+  openSheet(`<h3>Icon</h3>
+   <label class="lb">Icon</label><div class="iccur"><span class="icpv">${icon?this.iconSvg(icon):''}</span><b>${esc(name)}</b><button type="button" class="btn o" style="min-height:44px" onclick="LD.iconPick(1)">Replace icon</button></div><input id="f_icon" type="hidden" value="${esc(icon)}">
+   <label class="lb">Color</label><div class="ldchips" id="chips_f_color">${[['black','Black'],['white','White']].map(([a,b])=>`<button type="button" class="${color===a?'on':''}" data-v="${a}" onclick="LD.elChip('f_color','${a}')">${b}</button>`).join('')}</div><select id="f_color" data-mx="chip" hidden tabindex="-1" aria-hidden="true">${[['black','Black'],['white','White']].map(([a,b])=>`<option value="${a}" ${color===a?'selected':''}>${b}</option>`).join('')}</select>
+   <label class="lb">Rotate</label><div style="display:flex;gap:8px;align-items:center;margin:0 0 10px"><div class="ldstep" style="flex:1;margin:0"><b id="f_rot_v">${rot}°</b></div><button type="button" class="btn o" style="min-height:44px;min-width:72px" onclick="LD.shapeRot90()">90°</button></div><input id="f_rot" type="hidden" value="${rot}">
+   ${this.commonFields(e,['rot'],'')}<div class="acts"><button class="btn o" onclick="closeAll();LD.del()">Delete</button><button class="btn b" onclick="LD.apply()">Apply</button></div>`);
+ },
+ iconPick(replace){this._icRep=!!replace;
+  if(replace){const e=this.el(this.sel[0]),c=$('#f_color'),r=$('#f_rot'),i=$('#f_icon');this._icDraft={icon:i?i.value:(e&&e.icon)||'',color:c?c.value:((e&&e.color)||'black'),rot:r?(((+r.value||0)%360)+360)%360:((e&&+e.rot)||0)}}
+  else this._icDraft=null;
+  openSheet(`<h3>Icon</h3><p class="mut">Pick an icon for the label.</p><div class="iccats" id="iccats"></div><div class="icpick" id="icgrid"><div class="mut" style="grid-column:1/-1;padding:12px">Loading icons…</div></div>`);
+  loadMXIcons().then(()=>{if(!$('#icgrid'))return;this.iconCat(this._icCat||'all')})},
+ iconCat(cat){const m=window.MX_ICONS||{};this._icCat=cat||'all';const cats=[['all','All'],['jewellery','Jewellery'],['garment','Garment'],['care','Care'],['shop','Shop'],['contact','Contact']],chips=$('#iccats');if(chips)chips.innerHTML=cats.map(([a,b])=>`<button type="button" class="${this._icCat===a?'on':''}" data-v="${a}" onclick="LD.iconCat('${a}')">${b}</button>`).join('');
+  const g=$('#icgrid');if(!g)return;const ids=Object.keys(m).filter(id=>this._icCat==='all'||m[id].cat===this._icCat);
+  g.innerHTML=ids.length?ids.map(id=>`<button type="button" class="ictile" title="${esc(m[id].name)}" onclick="LD.iconTake('${id}')">${this.iconSvg(id)}<span>${esc(m[id].name)}</span></button>`).join(''):'<div class="mut" style="grid-column:1/-1;padding:12px">No icons.</div>'},
+ iconTake(id){if(this._icRep){const d=this._icDraft||{};d.icon=id;this._icDraft=d;this._icRep=false;this.edit();return}closeAll();this.addEl({type:'icon',icon:id,w:8,h:8,color:'black',rot:0})},
+ edit(){const e=this.el(this.sel[0]);if(!e)return toast('Select an item first');if(e.type==='barcode')return this.barSheet(e);if(e.type==='qr')return this.qrSheet(e);if(e.type==='shape')return this.shapeSheet(e);if(e.type==='line')return this.lineSheet(e);if(e.type==='icon')return this.iconSheet(e);const sc=[...(SCH[e.type]||[]),...COMMON].filter(x=>!(e.type==='text'&&['b','i','u','al','fit'].includes(x[0]))),chips=(e.type==='text'||e.type==='barcode'||e.type==='qr'||e.type==='table')?`<div class="ldchips">${['{name}','{price}','{code}','{cat}','{date}','{shop}','{purity}','{huid}','{gross}','{net}','{mrp}','{ean}','{order}','{awb}','{weight}'].map(v=>`<button onclick="LD.ins('${v}')">${v}</button>`).join('')}</div>`:'';
   const mic=e.type==='text'?`<button class="btn o sm" style="margin:-4px 0 10px" onclick="LD.mic('f_text')">${I('chat',16)} Voice dictation</button>`:'';
   const qf=e.type==='text'?this.qfHtml(e):'';
   const data=['text','barcode','qr','table','time'].includes(e.type)?`<button class="btn o w" style="margin-top:4px" onclick="LD.srcSheet()">${I('sliders',16)} Variable data source (${esc((e.src&&e.src.type)||'direct')})</button>`:'';
@@ -777,7 +801,7 @@ const SCH={
  barcode:[['text','Value','txt'],['sym','Type','sel',SYMOPTS],['set','Code 128 set','sel',{auto:'Auto',A:'A',B:'B',C:'C'}],['show','Show number','tog'],['pos','Number position','sel',{below:'Below',above:'Above'}],['fs','Number size (mm)','num'],['bearer','Bearer bars (ITF-14)','tog']],
  qr:[['text','Value','txt'],['ec','Error correction','sel',{L:'L',M:'M',Q:'Q',H:'H'}],['qz','Quiet zone (modules)','num']],
  shape:[['kind','Shape','sel',{rect:'Rectangle',round:'Rounded',ellipse:'Ellipse'}],['fill','Fill','sel',{none:'None',black:'Black',white:'White'}],['outlineMm','Outline (mm)','num'],['radiusMm','Corner radius (mm)','num']],
- line:[['sw','Thickness (mm)','num'],['lstyle','Style','sel',{solid:'Solid',dash:'Dashed',dot:'Dotted'}],['lp','Pattern','sel',LPATS],['vert','Orientation','sel',{0:'Horizontal',1:'Vertical'}]],icon:[['g','Icon','icons']],image:[['src','Picture','img']],
+ line:[['sw','Thickness (mm)','num'],['lstyle','Style','sel',{solid:'Solid',dash:'Dashed',dot:'Dotted'}],['lp','Pattern','sel',LPATS],['vert','Orientation','sel',{0:'Horizontal',1:'Vertical'}]],icon:[['icon','Icon','txt'],['color','Color','sel',{black:'Black',white:'White'}]],image:[['src','Picture','img']],
  time:[['fmt','Format','sel',Object.fromEntries(DTFMT)],['fs','Font size (mm)','num'],['b','Bold','tog'],['al','Align','sel',{l:'Left',c:'Center',r:'Right'}]],
  border:[['sw','Line width (mm)','num'],['r','Corner radius (mm)','num']],
  table:[['rows','Rows (tab or comma separated)','rows'],['fs','Font size (mm)','num'],['header','Bold first row','tog'],['grid','Show grid lines','tog'],['al','Align','sel',{l:'Left',c:'Center',r:'Right'}],['sw','Line width (mm)','num']]
