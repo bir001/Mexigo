@@ -1611,6 +1611,13 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldtools.sel .ldpb button{flex:none;min-width:48px;width:auto;height:36px;flex-direction:row;gap:5px;padding:0 10px;font-size:11px;border-radius:9px}
 #ld .ldtools.sel .ldhint{display:none}
 
+#ld .ldtabstrip{display:flex;flex-direction:row;align-items:center;flex:none;gap:8px;min-height:52px;padding:4px 8px;overflow-x:auto;overflow-y:hidden;background:var(--sf);border-top:1px solid var(--ln);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#ld .ldtabstrip.hide{display:none}
+#ld .ldtabstrip::-webkit-scrollbar{display:none}
+#ld .ldtabstrip>button{flex:none;min-height:44px;padding:0 14px;border:1.5px solid var(--ln);border-radius:99px;background:var(--bg2);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;line-height:1}
+#ld .ldtabstrip>button:active{background:var(--ln)}
+#ld .ldtabstrip>button.on{border-color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf))}
+
 #ld .ldb{height:calc(48px + env(safe-area-inset-bottom,0px));min-height:calc(48px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);gap:6px}
 #ld .ldb .btn{flex:1 1 0;min-width:0;height:40px;min-height:40px;padding:0 8px;border-radius:11px;font-size:12.5px;gap:5px;white-space:nowrap;overflow:hidden}
 #ld .ldb .sq{width:40px;min-width:40px;height:40px;border-radius:11px;flex:none}
