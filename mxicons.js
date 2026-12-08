@@ -92,7 +92,52 @@ const MX_ICONS={
  map:{cat:'contact',name:'Map',d:'M3 6 L9 4 L15 6 L21 4 V18 L15 20 L9 18 L3 20 Z M9 4 V18 M15 6 V20'},
  calendar:{cat:'contact',name:'Calendar',d:'M4 6 H20 V20 H4 Z M4 10 H20 M8 3 V7 M16 3 V7 M8 14 H10 M13 14 H15 M8 17 H10'},
  user:{cat:'contact',name:'User',d:'M12 4 a4 4 0 1 0 0 8 a4 4 0 1 0 0-8 M4 21 C4 16 8 14 12 14 C16 14 20 16 20 21'},
- shopfront:{cat:'contact',name:'Shop front',d:'M4 8 L6 4 H18 L20 8 Z M4 8 V20 H20 V8 M9 20 V13 H15 V20 M8 8 V20 M16 8 V20'}
+ shopfront:{cat:'contact',name:'Shop front',d:'M4 8 L6 4 H18 L20 8 Z M4 8 V20 H20 V8 M9 20 V13 H15 V20 M8 8 V20 M16 8 V20'},
+ /* Food */
+ cup:{cat:'food',name:'Cup',d:'M4 9 H16 V15 a4 4 0 0 1 -4 4 H8 a4 4 0 0 1 -4 -4 Z M16 10 H18 a2 2 0 0 1 0 4 H16 M6 5 V7 M10 4 V7 M4 20 H16'},
+ tea:{cat:'food',name:'Tea',d:'M4 10 H16 V15 a4 4 0 0 1 -4 4 H8 a4 4 0 0 1 -4 -4 Z M16 11 H18 a2 2 0 0 1 0 4 H16 M12 3 V6 M10 3 H14 M10 6 H14 L13 9 H11 Z'},
+ plate:{cat:'food',name:'Plate',d:'M12 3 a9 9 0 1 0 0 18 a9 9 0 1 0 0-18 M12 7 a5 5 0 1 0 0 10 a5 5 0 1 0 0-10'},
+ cutlery:{cat:'food',name:'Cutlery',d:'M7 3 V7 a2 2 0 0 0 4 0 V3 M9 7 V21 M16 3 C14 5 14 8 16 10 V21'},
+ bowl:{cat:'food',name:'Bowl',d:'M3 11 H21 C21 16 17 20 12 20 C7 20 3 16 3 11 Z M8 7 C8 5 10 5 10 3 M14 7 C14 5 16 5 16 3'},
+ bottle:{cat:'food',name:'Bottle',d:'M10 3 H14 V6 L16 9 V20 H8 V9 L10 6 Z M8 12 H16 M10 6 H14'},
+ cake:{cat:'food',name:'Cake',d:'M4 12 H20 V20 H4 Z M4 12 C4 10 6 10 6 12 C6 14 8 14 8 12 C8 10 10 10 10 12 C10 14 12 14 12 12 C12 10 14 10 14 12 C14 14 16 14 16 12 C16 10 18 10 18 12 C18 14 20 14 20 12 M9 12 V7 M15 12 V7 M9 4 V6 M15 4 V6'},
+ leaf:{cat:'food',name:'Leaf',d:'M5 19 C5 10 12 4 21 4 C21 13 15 20 6 20 Z M5 19 C9 15 13 11 17 8'},
+ /* Pack / shipping */
+ fragile:{cat:'pack',name:'Fragile',d:'M8 3 H16 L15 10 C15 12 13 13 12 13 C11 13 9 12 9 10 Z M12 13 V20 M8 20 H16 M9 6 H15'},
+ thissideup:{cat:'pack',name:'This side up',d:'M5 10 H19 V21 H5 Z M8 10 V15 M8 15 L6 13 M8 15 L10 13 M16 10 V15 M16 15 L14 13 M16 15 L18 13'},
+ keepdry:{cat:'pack',name:'Keep dry',d:'M3 12 a9 9 0 0 1 18 0 Z M12 12 V19 M10 21 a2 2 0 0 0 4 0 M6 16 L5 19 M18 16 L19 19'},
+ handlecare:{cat:'pack',name:'Handle with care',d:'M12 8 C12 5 16 5 16 8 C16 11 12 14 12 14 C12 14 8 11 8 8 C8 5 12 5 12 8 Z M4 17 C6 19 8 20 10 20 M20 17 C18 19 16 20 14 20'},
+ stacklimit:{cat:'pack',name:'Stack limit',d:'M4 16 H20 V20 H4 Z M6 11 H18 V15 H6 Z M8 6 H16 V10 H8 Z M4 3 H20'},
+ recycle:{cat:'pack',name:'Recycle',d:'M12 3 L15 8 H9 Z M19 10 L21 16 L15 14 Z M5 10 L3 16 L9 14 Z M12 9 L14 13 H10 Z'},
+ parcel:{cat:'pack',name:'Parcel',d:'M4 8 L12 4 L20 8 V18 L12 22 L4 18 Z M4 8 L12 12 L20 8 M12 12 V22 M8 6 V16'},
+ return:{cat:'pack',name:'Return',d:'M9 5 L4 10 L9 15 M4 10 H14 a5 5 0 0 1 0 10 H10'},
+ /* Arrows / symbols */
+ arrowright:{cat:'arrows',name:'Arrow right',d:'M3 12 H21 M14 5 L21 12 L14 19'},
+ arrowup:{cat:'arrows',name:'Arrow up',d:'M12 21 V3 M5 10 L12 3 L19 10'},
+ doublearrow:{cat:'arrows',name:'Double arrow',d:'M3 12 H21 M7 8 L3 12 L7 16 M17 8 L21 12 L17 16'},
+ plus:{cat:'arrows',name:'Plus',d:'M12 5 V19 M5 12 H19'},
+ minus:{cat:'arrows',name:'Minus',d:'M5 12 H19'},
+ cross:{cat:'arrows',name:'Cross',d:'M6 6 L18 18 M18 6 L6 18'},
+ warning:{cat:'arrows',name:'Warning',d:'M12 3 L22 20 H2 Z M12 9 V14 M12 17 h.1'},
+ info:{cat:'arrows',name:'Info',d:C+' M12 11 V16 M12 8 h.1'},
+ /* Festival / occasion */
+ diya:{cat:'festival',name:'Diya',d:'M3 13 H21 C21 18 17 20 12 20 C7 20 3 18 3 13 Z M12 13 C9 11 10 8 12 6 C14 8 15 11 12 13 Z'},
+ flower:{cat:'festival',name:'Flower',d:'M12 3.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M17 6.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M17 12.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M12 15.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M7 12.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M7 6.5 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M9 12 a3 3 0 1 0 6 0 a3 3 0 1 0 -6 0'},
+ bell:{cat:'festival',name:'Bell',d:'M6 16 V11 a6 6 0 0 1 12 0 V16 L20 18 H4 Z M10 21 a2 2 0 0 0 4 0 M12 4 V6'},
+ balloon:{cat:'festival',name:'Balloon',d:'M6 9 a6 7 0 1 0 12 0 a6 7 0 1 0 -12 0 M12 16 L10 19 L13 22'},
+ ribbon:{cat:'festival',name:'Ribbon',d:'M12 9 C8 9 5 7 5 5 C5 3 8 3 10 5 C11 6 12 7 12 9 Z M12 9 C16 9 19 7 19 5 C19 3 16 3 14 5 C13 6 12 7 12 9 Z M12 9 V12 M12 12 L9 21 M12 12 L15 21'},
+ sparkle:{cat:'festival',name:'Sparkle',d:'M12 3 L14 10 L21 12 L14 14 L12 21 L10 14 L3 12 L10 10 Z M18 4 L18.7 6.3 L21 7 L18.7 7.7 L18 10 L17.3 7.7 L15 7 L17.3 6.3 Z'},
+ moonstar:{cat:'festival',name:'Moon star',d:'M15 3 C10 4 7 8 7 12 C7 17 11 21 16 21 C13 19 11 16 11 12 C11 8 13 5 15 3 Z M18 5 L18.8 7.2 L21 8 L18.8 8.8 L18 11 L17.2 8.8 L15 8 L17.2 7.2 Z'},
+ sun:{cat:'festival',name:'Sun',d:'M8 12 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 M12 6 V3 M12 21 V18 M6 12 H3 M21 12 H18 M7.8 7.8 L5.6 5.6 M18.4 18.4 L16.2 16.2 M7.8 16.2 L5.6 18.4 M18.4 5.6 L16.2 7.8'},
+ /* Business */
+ bank:{cat:'business',name:'Bank',d:'M3 9 L12 4 L21 9 Z M4 9 V18 M8 9 V18 M12 9 V18 M16 9 V18 M20 9 V18 M3 21 H21 M5 18 H19'},
+ certificate:{cat:'business',name:'Certificate',d:'M5 3 H15 L19 7 V15 H5 Z M15 3 V7 H19 M8 8 H14 M8 11 H14 M8 14 H12 M16 15 a2.5 2.5 0 1 0 0 5 a2.5 2.5 0 1 0 0-5 M14.5 20 L15.5 17.5 M18.5 20 L17.5 17.5'},
+ medal:{cat:'business',name:'Medal',d:'M12 3 a5 5 0 1 0 0 10 a5 5 0 1 0 0-10 M9 12 L7 21 L12 18 L17 21 L15 12 M12 5 L13 8 L16 8'},
+ shield:{cat:'business',name:'Shield',d:'M12 3 L20 6 V12 C20 17 16 20 12 21 C8 20 4 17 4 12 V6 Z M9 12 L11 14 L15 9'},
+ lock:{cat:'business',name:'Lock',d:'M7 11 V8 a5 5 0 0 1 10 0 V11 M5 11 H19 V21 H5 Z M12 14 V18'},
+ key:{cat:'business',name:'Key',d:'M8 9 a4 4 0 1 0 0 8 a4 4 0 1 0 0-8 M11 11 L21 11 M18 11 V14 M15 11 V13'},
+ handshake:{cat:'business',name:'Handshake',d:'M4 11 L8 7 L12 10 M20 11 L16 7 L12 10 M4 11 V15 L9 19 M20 11 V15 L15 19 M9 19 L12 17 L15 19 M12 10 V14'},
+ trophy:{cat:'business',name:'Trophy',d:'M8 4 H16 V9 a4 4 0 0 1 -8 0 Z M8 6 H4 V8 a3 3 0 0 0 4 3 M16 6 H20 V8 a3 3 0 0 1 -4 3 M12 13 V17 M8 20 H16 M10 17 H14 V20 H10 Z'}
 };
 window.MX_ICONS=MX_ICONS;
 })();
