@@ -83,7 +83,7 @@ const Barcode={
  svg(txt,h=40,q=10){return this.svgFromMods(this.mods(txt),h,q)},
  svgSym(sym,val,h=40,q=10,opt={}){const b=this.bars(sym,val,opt);return this.svgFromMods(b.mods,h,b.quiet||q,{bearer:b.bearer})},
  /* ---------- QR / 2D ---------- */
- async qr(txt){await loadLib(QRLIB);const q=qrcode(0,'M');q.addData(String(txt));q.make();const n=q.getModuleCount();return{n,dark:(r,c)=>q.isDark(r,c)}},
+ async qr(txt,opt={}){await loadLib(QRLIB);const ec=['L','M','Q','H'].includes(opt.ec)?opt.ec:'M';const q=qrcode(0,ec);q.addData(String(txt));q.make();const n=q.getModuleCount();return{n,dark:(r,c)=>q.isDark(r,c)}},
  async qrSvg(txt){const m=await this.qr(txt);let d='';for(let r=0;r<m.n;r++){let c=0;while(c<m.n){if(m.dark(r,c)){const s=c;while(c<m.n&&m.dark(r,c))c++;d+=`M${s+4} ${r+4}h${c-s}v1h-${c-s}z`}else c++}}
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m.n+8} ${m.n+8}" shape-rendering="crispEdges"><path d="${d}"/></svg>`},
  async bwip(){if(!window.bwipjs)await loadLib(BWIPLIB);return window.bwipjs},
