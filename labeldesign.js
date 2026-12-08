@@ -571,10 +571,12 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    c.putImageData(im,0,0);return cv},
   picCv(e){const s=e&&e.src;if(!s)return null;if(!this.PCW)this.PCW=new WeakMap();let cv=this.PCW.get(s);if(cv)return cv;if(s.k==='bits'){cv=this.bitsCanvas(s.w,s.h,s.d);this.PCW.set(s,cv)}return cv||null},
   picKey(e){return (this.T&&this.T.id||'')+':'+e.id},
-  async picSource(e){if(!this._picSrc)this._picSrc=new Map();let cv=this._picSrc.get(this.picKey(e));if(cv)return cv;const s=e.src||{};
+  async picSource(e){if(!this._picSrc)this._picSrc=new Map();const key=this.picKey(e);let cv=this._picSrc.get(key);if(cv)return cv;
+   if(e.cb){const im=await this.loadImg(e.cb).catch(()=>null);if(im){cv=document.createElement('canvas');cv.width=Math.max(1,im.naturalWidth||im.width);cv.height=Math.max(1,im.naturalHeight||im.height);const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0,cv.width,cv.height);this._picSrc.set(key,cv);return cv}}
+   const s=e.src||{};
    if(s.k==='bits')cv=this.bitsCanvas(s.w,s.h,s.d);
    else if(s.k==='png'){const im=await this.loadImg(s.d).catch(()=>null);if(!im)return null;cv=document.createElement('canvas');cv.width=Math.max(1,s.w||im.naturalWidth);cv.height=Math.max(1,s.h||im.naturalHeight);const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0,cv.width,cv.height)}
-   if(cv)this._picSrc.set(this.picKey(e),cv);return cv},
+   if(cv)this._picSrc.set(key,cv);return cv},
   async picFile(f){const url=await this.fileData(f),img=await this.loadImg(url),iw=img.naturalWidth||img.width,ih=img.naturalHeight||img.height;if(!iw||!ih)return null;const k=Math.min(1,800/Math.max(iw,ih)),w=Math.max(1,Math.round(iw*k)),h=Math.max(1,Math.round(ih*k)),cv=document.createElement('canvas');cv.width=w;cv.height=h;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,w,h);c.drawImage(img,0,0,w,h);return cv},
   picDots(e){const dm=203/25.4,pw=Math.max(1,Math.min(1200,Math.round((+e.w||1)*dm))),ph=Math.max(1,Math.min(1200,Math.round((+e.h||1)*dm)));return[pw,ph]},
   picAlgo(e){const a=e&&e.algo;return a==='atkinson'||a==='sierra'||a==='halftone'||a==='floyd'?a:'floyd'},
@@ -600,13 +602,14 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    for(let y=0;y<ph;y++){const R=y%2===0;for(let xi=0;xi<pw;xi++){const x=R?xi:pw-1-xi,i=y*pw+x,old=a[i],nv=old<128?0:255,er=old-nv;a[i]=nv;
     for(let k=0;k<K.length;k++){const xx=x+(R?K[k][0]:-K[k][0]),yy=y+K[k][1];if(xx>=0&&xx<pw&&yy<ph)a[yy*pw+xx]+=er*K[k][2]}bw[i]=((nv===0)!==invb)?1:0}}
    return bw},
-  picMake(e,src){if(!src)return null;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),[pw,ph]=this.picDots(e),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const c=cv.getContext('2d');if(mode==='photo'){c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'}c.fillStyle='#fff';c.fillRect(0,0,pw,ph);c.drawImage(src,0,0,pw,ph);
+  picMake(e,src){if(!src)return null;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),[pw,ph]=this.picDots(e),cv=document.createElement('canvas');cv.width=pw;cv.height=ph;const c=cv.getContext('2d');if(mode==='photo'){c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'}c.fillStyle='#fff';c.fillRect(0,0,pw,ph);const cr=e.crop&&+e.crop.w>0&&+e.crop.h>0?e.crop:null;
+   if(cr){const sx=Math.max(0,Math.min(1,+cr.x||0))*src.width,sy=Math.max(0,Math.min(1,+cr.y||0))*src.height,sw=Math.min(src.width-sx,Math.max(1,(+cr.w||1)*src.width)),sh=Math.min(src.height-sy,Math.max(1,(+cr.h||1)*src.height));c.drawImage(src,sx,sy,sw,sh,0,0,pw,ph)}else c.drawImage(src,0,0,pw,ph);
    const px=c.getImageData(0,0,pw,ph).data,rb=Math.ceil(pw/8),bits=new Uint8Array(rb*ph),im=c.createImageData(pw,ph),o=im.data,bt=+e.bright||0,ct=+e.contrast||0,th=Math.max(0,Math.min(255,e.th===undefined?128:+e.th)),inv=!!e.invert,
     cf=(259*(ct*2.55+255))/(255*(259-ct*2.55)),adj=l=>{l=(l+bt*1.27-128)*cf+128;return l<0?0:l>255?255:l},put=(i,bl)=>{if(bl){bits[(i/pw|0)*rb+((i%pw)>>3)]|=128>>(i%pw);o[i*4]=o[i*4+1]=o[i*4+2]=0}else{o[i*4]=o[i*4+1]=o[i*4+2]=255}o[i*4+3]=255};
    if(mode==='dither'){const a=new Float32Array(pw*ph);for(let i=0;i<a.length;i++){const j=i*4,al=px[j+3]/255;a[i]=adj((px[j]*.299+px[j+1]*.587+px[j+2]*.114)*al+255*(1-al))}
     for(let y=0;y<ph;y++)for(let x=0;x<pw;x++){const i=y*pw+x,old=a[i],nv=old<128?0:255,er=(old-nv)/8;a[i]=nv;if(x+1<pw)a[i+1]+=er;if(x+2<pw)a[i+2]+=er;if(y+1<ph){const q=i+pw;if(x>0)a[q-1]+=er;a[q]+=er;if(x+1<pw)a[q+1]+=er}if(y+2<ph)a[i+2*pw]+=er;const bl=nv===0?!inv:inv;if(bl){bits[y*rb+(x>>3)]|=128>>(x&7);o[i*4]=o[i*4+1]=o[i*4+2]=0}else{o[i*4]=o[i*4+1]=o[i*4+2]=255}o[i*4+3]=255}}
    else if(mode==='photo'){const n=pw*ph,au=e.auto===undefined?1:+e.auto,cl=Math.max(0,Math.min(100,e.clahe===undefined?0:+e.clahe)),dgc=Math.max(0,Math.min(100,e.dg===undefined?0:+e.dg)),gm=1+Math.max(0,Math.min(100,+e.gamma||0))*.004,alg=this.picAlgo(e),cln=(e.clean===undefined?0:+e.clean)?1:0;
-    const ck=this.picKey(e)+'|'+pw+'x'+ph+'|'+cl+'|'+gm+'|'+au+'|'+bt+'|'+ct;let a=null;
+    const ck=this.picKey(e)+'|'+pw+'x'+ph+'|'+cl+'|'+gm+'|'+au+'|'+bt+'|'+ct+'|'+(e.crop?(+e.crop.x+','+ +e.crop.y+','+ +e.crop.w+','+ +e.crop.h):'full');let a=null;
     if(cl>0&&this.PCC&&this.PCC.has(ck))a=this.PCC.get(ck).slice();
     if(!a){a=new Float32Array(n);
      for(let i=0;i<n;i++){const j=i*4,al=px[j+3]/255;a[i]=(px[j]*.299+px[j+1]*.587+px[j+2]*.114)*al+255*(1-al)}
@@ -640,11 +643,11 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   async picPick(cam,rep){const i=document.createElement('input');i.type='file';i.accept='image/*';if(cam)i.setAttribute('capture','environment');i.onchange=async()=>{const f=i.files&&i.files[0];if(!f)return;if(f.size>5242880){if(typeof mxAlert==='function')mxAlert('Image too large, max 5 MB');else toast('Image too large, max 5 MB');return}
     let src=null;try{src=await this.picFile(f)}catch(x){}
     if(!src){if(typeof mxAlert==='function')mxAlert('This image is not supported');else toast('This image is not supported');return}
-    if(rep){const e=this.el(this.sel[0]);if(!e)return;if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);this.picSheet(e);return}
+    if(rep){const e=this.el(this.sel[0]);if(!e)return;delete e.crop;delete e.cb;if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);this.picSheet(e);return}
     const T=this.T,ar=src.height/src.width;let w=Math.min(T.w*.6,T.w-2),h=w*ar;if(h>T.h-2){h=Math.max(2,T.h-2);w=h/ar}const e={id:uid(),type:'picture',w:+w.toFixed(1),h:+h.toFixed(1),mode:'photo',th:128,invert:0,bright:0,contrast:0,sharp:40,gamma:0,auto:1,adaptive:0,clahe:60,dg:35,algo:'atkinson',clean:1,rot:0,src:null};
     if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);await this.addEl(e)};i.click()},
   picSourceSheet(rep){this._picRep=!!rep;openSheet(`<h3>${rep?'Replace picture':'Add picture'}</h3><p class="mut">Pick an image. It is resized to a phone-safe working size and converted to 1-bit for thermal print.</p><div class="ldmore"><button type="button" onclick="closeAll();LD.picPick(0,${rep?1:0})">${I('image',20)}<span>Gallery</span></button><button type="button" onclick="closeAll();LD.picPick(1,${rep?1:0})">${I('eye',20)}<span>Camera</span></button></div>`)},
-  picSheet(e){e=e||this.el(this.sel[0]);if(!e||e.type!=='picture')return;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),th=e.th===undefined?128:+e.th,br=+e.bright||0,ct=+e.contrast||0,inv=!!e.invert,sh=e.sharp===undefined?50:+e.sharp,gm=+e.gamma||0,au=e.auto===undefined?1:+e.auto,ad=+e.adaptive||0,clahe=e.clahe===undefined?50:+e.clahe,dg=e.dg===undefined?30:+e.dg,alg=this.picAlgo(e),cle=e.clean===undefined?0:+e.clean;
+  picSheet(e){e=e||this.el(this.sel[0]);if(!e||e.type!=='picture')return;const mode=e.mode==='photo'?'photo':(e.mode==='dither'?'dither':'threshold'),th=e.th===undefined?128:+e.th,br=+e.bright||0,ct=+e.contrast||0,inv=!!e.invert,sh=e.sharp===undefined?50:+e.sharp,gm=+e.gamma||0,au=e.auto===undefined?1:+e.auto,ad=+e.adaptive||0,clahe=e.clahe===undefined?50:+e.clahe,dg=e.dg===undefined?30:+e.dg,alg=this.picAlgo(e),cle=e.clean===undefined?0:+e.clean,hasCrop=!!(e.crop&&+e.crop.w>0);
    const PR={Portrait:[60,35,40,'atkinson',1],Detail:[40,25,70,'floyd',0],Clean:[50,40,30,'sierra',1],Halftone:[50,20,30,'halftone',0]},cur=Object.keys(PR).find(k=>{const p=PR[k];return mode==='photo'&&clahe===p[0]&&dg===p[1]&&sh===p[2]&&alg===p[3]&&cle===p[4]})||'';
    openSheet(`<h3>Picture</h3>
    <label class="lb">Presets</label><div class="ldchips" style="display:grid;grid-template-columns:1fr 1fr;gap:8px">${Object.keys(PR).map(k=>`<button type="button" class="${cur===k?'on':''}" onclick="LD.picPreset('${k.toLowerCase()}')">${k}</button>`).join('')}</div>
@@ -660,7 +663,8 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
     <label class="lb">Auto levels</label><div class="ldchips" id="pic_auto"><button type="button" class="${!au?'on':''}" data-v="0" onclick="LD.picAuto(0)">Off</button><button type="button" class="${au?'on':''}" data-v="1" onclick="LD.picAuto(1)">On</button></div><div class="ldchips"><button type="button" onclick="LD.picReset()">Reset</button></div></div>
    <label class="lb">Invert</label><div class="ldchips" id="pic_inv"><button type="button" class="${!inv?'on':''}" data-v="0" onclick="LD.picInv(0)">Off</button><button type="button" class="${inv?'on':''}" data-v="1" onclick="LD.picInv(1)">On</button></div>
    <label class="lb">Rotate</label><div style="display:flex;gap:8px;align-items:center;margin:0 0 12px"><button type="button" class="btn o" style="min-height:44px;min-width:80px" onclick="LD.picRot()">90°</button></div>
-   <div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="closeAll();LD.picSourceSheet(1)">Replace</button><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="closeAll();LD.del()">Delete</button></div>
+   <div style="display:flex;gap:8px;margin:0 0 10px"><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="LD.picCropOpen()">Crop</button><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="closeAll();LD.picSourceSheet(1)">Replace</button><button type="button" class="btn o" style="min-height:44px;flex:1" onclick="closeAll();LD.del()">Delete</button></div>
+   ${hasCrop?'<div class="ldchips"><button type="button" onclick="LD.picCropReset()">Reset crop</button></div>':''}
    </details>
    <div class="acts"><button type="button" class="btn b" onclick="LD.picDone()">Done</button></div>`);
    this.picSyncMode();this.picPreview(e)},
@@ -676,6 +680,61 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   picReset(){const e=this.el(this.sel[0]);if(!e)return;e.bright=0;e.contrast=0;e.sharp=50;e.gamma=0;e.auto=1;e.clahe=50;e.dg=30;e.algo='atkinson';e.clean=1;const set=(id,v)=>{const b=$(id);if(b)b.textContent=String(v)};set('#pic_br_v',0);set('#pic_ct_v',0);set('#pic_sh_v',50);set('#pic_gm_v',0);set('#pic_cl_v',50);set('#pic_dg_v',30);const a=$('#pic_auto');if(a)[...a.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='1'));const g=$('#pic_algo');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='atkinson'));const c=$('#pic_clean');if(c)[...c.children].forEach(b=>b.classList.toggle('on',b.dataset.v==='1'));this.picLater(e)},
   picRefreshSel(){this.sel.forEach(id=>{const e=this.el(id);if(e&&e.type==='picture'&&e.src)this.picLater(e)})},
   picInv(v){const e=this.el(this.sel[0]);if(!e)return;e.invert=+v?1:0;const g=$('#pic_inv');if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(e.invert)));this.picLater(e)},
+  picCropRatio(e,a,src){if(a==='free'||!a)return 0;if(a==='label')return Math.max(.05,(+e.w||1)/(+e.h||1));const p=String(a).split(':');return p.length===2?Math.max(.05,(+p[0]||1)/(+p[1]||1)):0},
+  picCropClamp(c){c.w=Math.max(.1,Math.min(1,+c.w||.1));c.h=Math.max(.1,Math.min(1,+c.h||.1));c.x=Math.max(0,Math.min(1-c.w,+c.x||0));c.y=Math.max(0,Math.min(1-c.h,+c.y||0));return c},
+  picCropFit(r,src){const k=r?r*src.height/src.width:src.height/src.width;let w=1,h=1/k;if(h>1){h=1;w=k}if(w>1){w=1;h=1/k}return this.picCropClamp({x:(1-w)/2,y:(1-h)/2,w,h})},
+  picCropChipFor(e,c,src){const rr=(c.w*src.width)/(c.h*src.height),list=[['label',(+e.w||1)/(+e.h||1)],['1:1',1],['3:4',3/4],['4:3',4/3]];for(const k of list)if(Math.abs(rr-k[1])<.025)return k[0];return 'free'},
+  async picCropOpen(){const e=this.el(this.sel[0]);if(!e||e.type!=='picture')return;const src=await this.picSource(e);if(!src)return toast('Picture is not ready');closeAll();
+   const ov=document.createElement('div');ov.id='piccrop-ov';ov.className='piccrop-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-label','Crop picture');
+   ov.innerHTML=`<div class="piccrop-head"><button type="button" class="piccrop-back" onclick="LD.picCropCancel()" aria-label="Cancel">${I('back',20)}</button><b class="piccrop-title">Crop picture</b></div><div class="piccrop-stage" id="piccrop-stage"><canvas id="piccrop-cv"></canvas></div><label class="lb">Aspect</label><div class="piccrop-chips" id="piccrop-chips"></div><div class="piccrop-acts"><button type="button" class="btn o" onclick="LD.picCropFull()">Reset</button><button type="button" class="btn o" onclick="LD.picCropCancel()">Cancel</button><button type="button" class="btn b" onclick="LD.picCropApply()">Apply</button></div>`;
+   document.body.appendChild(ov);document.body.classList.add('piccrop-open');
+   const box=e.crop&&+e.crop.w>0?{x:+e.crop.x,y:+e.crop.y,w:+e.crop.w,h:+e.crop.h}:this.picCropFit(this.picCropRatio(e,'label',src),src);
+   this._crop={e,src,crop:this.picCropClamp(box),aspect:this.picCropChipFor(e,this.picCropClamp({...box}),src),drag:null,ptrs:{},pinch:null};
+   this.picCropDraw();this.picCropChips();
+   const cv=$('#piccrop-cv');if(cv){cv.addEventListener('pointerdown',ev=>this.picCropDown(ev));cv.addEventListener('pointermove',ev=>this.picCropMove(ev));cv.addEventListener('pointerup',ev=>this.picCropUp(ev));cv.addEventListener('pointercancel',ev=>this.picCropUp(ev))}
+   requestAnimationFrame(()=>this.picCropDraw())},
+  picCropDraw(){const st=this._crop;if(!st)return;const cv=$('#piccrop-cv'),stage=$('#piccrop-stage');if(!cv||!stage)return;const W=Math.max(1,Math.floor(stage.clientWidth)),H=Math.max(1,Math.floor(stage.clientHeight));if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H}const ctx=cv.getContext('2d');if(!ctx)return;
+   const sc=Math.min(W/st.src.width,H/st.src.height),iw=st.src.width*sc,ih=st.src.height*sc,ix=(W-iw)/2,iy=(H-ih)/2;st.rect={x:ix,y:iy,w:iw,h:ih};ctx.fillStyle='#111';ctx.fillRect(0,0,W,H);
+   try{ctx.filter='grayscale(1)'}catch(e){}ctx.drawImage(st.src,ix,iy,iw,ih);try{ctx.filter='none'}catch(e){}
+   const c=st.crop,cx=ix+c.x*iw,cy=iy+c.y*ih,cw=c.w*iw,ch=c.h*ih;
+   ctx.fillStyle='rgba(0,0,0,.5)';ctx.fillRect(ix,iy,iw,Math.max(0,cy-iy));ctx.fillRect(ix,cy+ch,iw,Math.max(0,iy+ih-(cy+ch)));ctx.fillRect(ix,cy,Math.max(0,cx-ix),ch);ctx.fillRect(cx+cw,cy,Math.max(0,ix+iw-(cx+cw)),ch);
+   ctx.save();ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.setLineDash([7,5]);ctx.strokeRect(cx,cy,cw,ch);ctx.restore();
+   const hs=18;ctx.fillStyle='#fff';ctx.strokeStyle='#000';ctx.lineWidth=2;[[cx,cy],[cx+cw,cy],[cx,cy+ch],[cx+cw,cy+ch]].forEach(([x,y])=>{ctx.beginPath();ctx.rect(x-hs/2,y-hs/2,hs,hs);ctx.fill();ctx.stroke()})},
+  picCropChips(){const st=this._crop,b=$('#piccrop-chips');if(!st||!b)return;const A=[['free','Free'],['label','Label'],['1:1','1:1'],['3:4','3:4'],['4:3','4:3']];b.innerHTML=A.map(([v,l])=>`<button type="button" class="${st.aspect===v?'on':''}" onclick="LD.picCropAspect('${v}')">${l}</button>`).join('')},
+  picCropAspect(a){const st=this._crop;if(!st)return;st.aspect=a;const r=this.picCropRatio(st.e,a,st.src);if(!r){this.picCropChips();this.picCropDraw();return}const k=r*st.src.height/st.src.width,c=st.crop,cx=c.x+c.w/2,cy=c.y+c.h/2,area=Math.max(.01,c.w*c.h);let w=Math.sqrt(area*k),h=w/k;
+   if(h<.1){h=.1;w=h*k}else if(w<.1){w=.1;h=w/k}if(w>1){w=1;h=w/k}if(h>1){h=1;w=h*k}const z=Math.min(1,1/w,1/h);w*=z;h*=z;
+   st.crop=this.picCropClamp({x:cx-w/2,y:cy-h/2,w,h});this.picCropChips();this.picCropDraw()},
+  picCropFull(){const st=this._crop;if(!st)return;st.crop={x:0,y:0,w:1,h:1};st.aspect='free';this.picCropChips();this.picCropDraw()},
+  picCropPt(ev){const cv=$('#piccrop-cv'),r=cv.getBoundingClientRect();return{x:(ev.clientX-r.left)*cv.width/Math.max(1,r.width),y:(ev.clientY-r.top)*cv.height/Math.max(1,r.height)}},
+  picCropFrac(p){const st=this._crop,R=st&&st.rect;return R?{x:Math.max(0,Math.min(1,(p.x-R.x)/R.w)),y:Math.max(0,Math.min(1,(p.y-R.y)/R.h))}:{x:0,y:0}},
+  picCropCorner(p){const st=this._crop;if(!st||!st.rect)return null;const c=st.crop,R=st.rect,cx=R.x+c.x*R.w,cy=R.y+c.y*R.h,cw=c.w*R.w,ch=c.h*R.h,pts={nw:[cx,cy],ne:[cx+cw,cy],sw:[cx,cy+ch],se:[cx+cw,cy+ch]};let best=null,bd=26;for(const k in pts){const d=Math.hypot(p.x-pts[k][0],p.y-pts[k][1]);if(d<bd){bd=d;best=k}}return best},
+  picCropDown(ev){const st=this._crop;if(!st)return;ev.preventDefault();const p=this.picCropPt(ev);ev.target.setPointerCapture&&ev.target.setPointerCapture(ev.pointerId);st.ptrs[ev.pointerId]=p;const ids=Object.keys(st.ptrs);
+   if(ids.length===2){const q=ids.map(i=>st.ptrs[i]),mid={x:(q[0].x+q[1].x)/2,y:(q[0].y+q[1].y)/2};st.pinch={d:Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y)||1,c:{...st.crop},f:this.picCropFrac(mid)};st.drag=null;return}
+   const corner=this.picCropCorner(p),c=st.crop,R=st.rect,inside=p.x>=R.x+c.x*R.w&&p.x<=R.x+(c.x+c.w)*R.w&&p.y>=R.y+c.y*R.h&&p.y<=R.y+(c.y+c.h)*R.h;
+   st.drag={m:corner?'rs':(inside?'mv':null),k:corner,sx:p.x,sy:p.y,c:{...c}}},
+  picCropMove(ev){const st=this._crop;if(!st||!st.ptrs[ev.pointerId])return;const p=this.picCropPt(ev);st.ptrs[ev.pointerId]=p;const ids=Object.keys(st.ptrs);
+   if(st.pinch&&ids.length>=2){const q=ids.map(i=>st.ptrs[i]),d=Math.hypot(q[0].x-q[1].x,q[0].y-q[1].y)||1,S=st.pinch.c,f=st.pinch.f;
+    const lo=Math.max(.1/S.w,.1/S.h),hi=Math.min(1/S.w,1/S.h),s=Math.max(lo,Math.min(hi,d/st.pinch.d)),w=S.w*s,h=S.h*s;
+    st.crop=this.picCropClamp({x:S.x+(S.w-w)*f.x,y:S.y+(S.h-h)*f.y,w,h});this.picCropDraw();return}
+   const d=st.drag,R=st.rect;if(!d||!R)return;const dx=(p.x-d.sx)/R.w,dy=(p.y-d.sy)/R.h,S=d.c,k=d.k;
+   if(d.m==='mv')st.crop=this.picCropClamp({x:S.x+dx,y:S.y+dy,w:S.w,h:S.h});
+   else if(d.m==='rs'){
+    if(st.aspect==='free'){let l=S.x,t=S.y,r=S.x+S.w,b=S.y+S.h;if(k.includes('w'))l=S.x+dx;if(k.includes('e'))r=S.x+S.w+dx;if(k.includes('n'))t=S.y+dy;if(k.includes('s'))b=S.y+S.h+dy;
+     l=Math.max(0,Math.min(l,r-.1));r=Math.min(1,Math.max(r,l+.1));t=Math.max(0,Math.min(t,b-.1));b=Math.min(1,Math.max(b,t+.1));st.crop={x:l,y:t,w:r-l,h:b-t}}
+    else{const r=this.picCropRatio(st.e,st.aspect,st.src),q=r*st.src.height/st.src.width,sx=k.includes('e')?1:-1,sy=k.includes('s')?1:-1,wX=S.w+sx*dx,wY=(S.h+sy*dy)*q;let nw=Math.abs(dx)>=Math.abs(dy)?wX:wY;
+     const maxW=Math.min(sx>0?1-S.x:S.x+S.w,(sy>0?1-S.y:S.y+S.h)*q);nw=Math.max(.1,Math.min(maxW,nw));let nh=nw/q;
+     if(nh<.1){nh=.1;nw=nh*q}if(nw>maxW){nw=maxW;nh=nw/q}st.crop=this.picCropClamp({x:sx>0?S.x:S.x+S.w-nw,y:sy>0?S.y:S.y+S.h-nh,w:nw,h:nh})}}
+   this.picCropDraw()},
+  picCropUp(ev){const st=this._crop;if(!st)return;delete st.ptrs[ev.pointerId];if(Object.keys(st.ptrs).length<2)st.pinch=null;if(!Object.keys(st.ptrs).length)st.drag=null},
+  picCropCancel(){const ov=$('#piccrop-ov');if(ov)ov.remove();document.body.classList.remove('piccrop-open');this._crop=null;const e=this.el(this.sel[0]);if(e&&e.type==='picture')this.picSheet(e)},
+  async picCropApply(){const st=this._crop;if(!st)return;const e=st.e,src=st.src,r=(st.crop.w*src.width)/(st.crop.h*src.height);e.crop={x:+st.crop.x.toFixed(5),y:+st.crop.y.toFixed(5),w:+st.crop.w.toFixed(5),h:+st.crop.h.toFixed(5)};
+   try{e.cb=src.toDataURL('image/jpeg',.72)}catch(x){}
+   if(r>0&&isFinite(r)){let w=+e.w||1,h=+e.h||1;const cx=(+e.x||0)+w/2,cy=(+e.y||0)+h/2;if(w/h>r)w=h*r;else h=w/r;e.w=+w.toFixed(2);e.h=+h.toFixed(2);e.x=+(cx-w/2).toFixed(2);e.y=+(cy-h/2).toFixed(2)}
+   this.picClamp(e);this.clampEl(this.T,e);this.szLock=true;const ov=$('#piccrop-ov');if(ov)ov.remove();document.body.classList.remove('piccrop-open');this._crop=null;
+   await this.picApply(e,src);this.push();this.picSheet(e)},
+  async picCropReset(){const e=this.el(this.sel[0]);if(!e||e.type!=='picture'||!e.crop)return;const src=await this.picSource(e);if(!src)return;const r=src.width/src.height;delete e.crop;delete e.cb;
+   let w=+e.w||1,h=+e.h||1;const cx=(+e.x||0)+w/2,cy=(+e.y||0)+h/2;if(w/h>r)w=h*r;else h=w/r;e.w=+w.toFixed(2);e.h=+h.toFixed(2);e.x=+(cx-w/2).toFixed(2);e.y=+(cy-h/2).toFixed(2);this.picClamp(e);this.clampEl(this.T,e);
+   if(!this._picSrc)this._picSrc=new Map();this._picSrc.set(this.picKey(e),src);await this.picApply(e,src);this.push();this.picSheet(e)},
   picClamp(e){if(!e||!this.T)return;const A=this.getPrintArea(this.T),x0=0,y0=A.top,x1=Math.max(x0+1,A.tailStart),y1=Math.max(y0+1,(+this.T.h||1)-A.bottom);let b=this.bbox(e);
    if(b.w>x1-x0||b.h>y1-y0){const k=Math.min((x1-x0)/b.w,(y1-y0)/b.h);e.w=+(e.w*k).toFixed(2);e.h=+(e.h*k).toFixed(2);b=this.bbox(e)}
    if(b.x<x0)e.x=+(e.x+x0-b.x).toFixed(2);if(b.y<y0)e.y=+(e.y+y0-b.y).toFixed(2);b=this.bbox(e);

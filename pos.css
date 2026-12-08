@@ -1840,3 +1840,16 @@ body.upi-qr-open{overflow:hidden}
 .iccur .icpv svg{width:26px;height:26px}
 .iccur b{flex:1;min-width:70px;font:700 13px Sora,system-ui,sans-serif;color:var(--ink)}
 .ldadv .fg{padding:0 0 8px}
+/* Picture crop overlay */
+body.piccrop-open{overflow:hidden}
+.piccrop-ov{position:fixed;inset:0;z-index:78;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;padding:calc(10px + env(safe-area-inset-top,0px)) 16px calc(12px + env(safe-area-inset-bottom,0px));overflow:hidden}
+.piccrop-head{display:flex;align-items:center;gap:12px;min-height:48px;flex:none}
+.piccrop-back{width:44px;height:44px;min-width:44px;border-radius:50%;border:1px solid var(--ln);background:var(--sf);color:var(--ink);display:grid;place-items:center}
+.piccrop-title{font:700 17px/1.2 Sora,system-ui,sans-serif;color:var(--ink)}
+.piccrop-stage{flex:1;min-height:0;position:relative;display:flex;align-items:center;justify-content:center;margin:6px 0 10px;overflow:hidden;touch-action:none}
+.piccrop-stage canvas{display:block;max-width:100%;max-height:100%;border-radius:12px;background:#111;touch-action:none}
+.piccrop-chips{display:flex;gap:8px;flex-wrap:wrap;flex:none;margin:0 0 10px}
+.piccrop-chips button{min-height:44px;padding:0 14px;border:1.5px solid var(--ln);border-radius:99px;background:var(--sf);color:var(--ink);font:600 13px/1 'Plus Jakarta Sans',Sora,system-ui,sans-serif}
+.piccrop-chips button.on{border-color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
+.piccrop-acts{display:flex;gap:8px;flex:none}
+.piccrop-acts .btn{flex:1;min-height:44px}
