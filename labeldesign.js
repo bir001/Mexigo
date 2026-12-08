@@ -34,7 +34,8 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  sampleVars(){const d=new Date();return{name:'Text here',price:'₹2,450',code:'8901234567890',cat:'Jewellery',date:d.toLocaleDateString('en-IN'),time:d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit'}),shop:DB.d.set.name||'My Shop',purity:'22K 916',huid:'HUID-AB1234',gross:'8.420 g',net:'7.950 g',brand:'MEXIGO',size:'M',article:'ART-1042',mrp:'₹1,299',ean:'8901234567890',courier:'FLIPKART',awb:'AWB1234567890',buyer:'Ravi Kumar\n12 MG Road\nBengaluru 560001\nPh: 98765 43210',seller:'MEXIGO Retail\n45 Market Road\nMumbai 400001\nGSTIN: 27ABCDE1234F1Z5',order:'OD-99887766',weight:'0.450 kg',cod:'PREPAID',qty:'1',batch:'LOT-2026-A',serial:'SN-000123',mfg:this.fmtDate('DD-MM-YYYY',d),exp:this.fmtDate('DD-MM-YYYY',this.offsetDate(d,180,'days')),gtin:'89012345678903',sscc:'189012345678901234'}},
  /* ---------- geometry ---------- */
  el(id){return this.T&&this.T.els.find(e=>e.id===id)},
- bbox(e){const r=(e.rot||0)%180!==0,cx=e.x+e.w/2,cy=e.y+e.h/2,w=r?e.h:e.w,h=r?e.w:e.h;return{x:cx-w/2,y:cy-h/2,w,h}},
+ elDim(e){if(!e||e.type!=='line')return{w:+e.w||0,h:+e.h||0};const w=+e.w||0,h=+e.h||0,d=Math.max(.2,+e.sw||.3)+1;return +e.vert?{w:Math.max(w,d),h}:{w,h:Math.max(h,d)}},
+ bbox(e){const r=(e.rot||0)%180!==0,cx=e.x+e.w/2,cy=e.y+e.h/2,d=this.elDim(e),w=r?d.h:d.w,h=r?d.w:d.h;return{x:cx-w/2,y:cy-h/2,w,h}},
  unit(){return this.T&&this.T.unit==='in'?'in':'mm'},
  u2mm(v){return this.unit()==='in'?+v*25.4:+v},
  mm2u(v){return this.unit()==='in'?+v/25.4:+v},
@@ -126,7 +127,19 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    if(!e.fillc){path(lw/2);e.fill?c.fill():c.stroke()}
    else if(mode==='none'){path(lw/2);c.stroke()}
    else{const ins=e.sw>0?lw/2:0;path(ins);c.fillStyle=mode==='white'?'#fff':'#000';c.fill();if(e.sw>0){c.strokeStyle='#000';c.stroke()}}}
-  else if(t==='line'){const st=e.lstyle||(e.dash?'dash':'solid'),lw=Math.max(1,(e.sw||.3)*s);c.lineWidth=lw;if(st==='dash')c.setLineDash([3*s,2*s]);else if(st==='dot')c.setLineDash([Math.max(1,lw*.5),Math.max(1,lw*1.5)]);else if(e.lstyle||e.vert)c.setLineDash([]);c.beginPath();if(+e.vert){c.moveTo(w/2,0);c.lineTo(w/2,h)}else{c.moveTo(0,h/2);c.lineTo(w,h/2)}c.stroke()}
+  else if(t==='line'){const sw=+e.sw||.3,lw=Math.max(1,sw*s);
+   if(!e.lp){const st=e.lstyle||(e.dash?'dash':'solid');c.lineWidth=lw;if(st==='dash')c.setLineDash([3*s,2*s]);else if(st==='dot')c.setLineDash([Math.max(1,lw*.5),Math.max(1,lw*1.5)]);else if(e.lstyle||e.vert)c.setLineDash([]);c.beginPath();if(+e.vert){c.moveTo(w/2,0);c.lineTo(w/2,h)}else{c.moveTo(0,h/2);c.lineTo(w,h/2)}c.stroke()}
+   else{const along=+e.vert,L=along?h:w,m=along?w/2:h/2,P=(u,d)=>along?[m+d,u]:[u,m+d],seg=(u0,u1,d)=>{const a=P(u0,d||0),b=P(u1,d||0);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()},tick=(u,d0,d1)=>{const a=P(u,d0),b=P(u,d1);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(b[0],b[1]);c.stroke()};
+    c.lineWidth=lw;c.lineCap='butt';c.setLineDash([]);
+    if(e.lp==='double'){c.lineWidth=Math.max(1,lw*.45);seg(0,L,-lw*.8);seg(0,L,lw*.8)}
+    else if(e.lp==='triple'){c.lineWidth=Math.max(1,lw*.3);[-1.15,0,1.15].forEach(k=>seg(0,L,k*lw))}
+    else if(e.lp==='thickthin'||e.lp==='thinick'){const o=(e.lp==='thickthin'?-1:1)*lw*.9;c.lineWidth=lw;seg(0,L,o);c.lineWidth=Math.max(1,lw*.35);seg(0,L,-o)}
+    else if(e.lp==='zigzag'){c.lineWidth=Math.max(1,lw*.6);const a=lw*.9,st=Math.max(2,lw*1.8);c.beginPath();for(let u=0,i=0;u<=L+st;u+=st,i++){const q=P(Math.min(u,L),i%2?a:-a);i?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])}c.stroke()}
+    else if(e.lp==='wave'){c.lineWidth=Math.max(1,lw*.7);const a=lw*.8,wl=Math.max(6,lw*7);c.beginPath();for(let u=0;u<=L;u+=1){const q=P(u,a*Math.sin(u/wl*Math.PI*2));u?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1])}c.stroke()}
+    else if(e.lp==='rail'){c.lineWidth=lw;seg(0,L,0);c.lineWidth=Math.max(1,lw*.5);const st=Math.max(3,lw*2.6);for(let u=0;u<=L+.01;u+=st)tick(u,-lw*1.15,lw*1.15)}
+    else if(e.lp==='arrow'){seg(0,L,0);const hd=Math.max(3,lw*2.6),ha=lw*1.3,a=P(L-hd,ha),b=P(L-hd,-ha),q=P(L,0);c.beginPath();c.moveTo(a[0],a[1]);c.lineTo(q[0],q[1]);c.lineTo(b[0],b[1]);c.stroke()}
+    else if(e.lp==='round'){c.lineCap='round';c.lineWidth=Math.max(1,lw);seg(0,L,0)}
+    else{const arr={dash:[4,2.5],dot:[.45,1.3],dashdot:[4,1.4,.45,1.4],long:[8,3],short:[1.8,1.3],dense:[.6,.7]}[e.lp];if(arr){c.setLineDash(arr.map(v=>Math.max(1,v*lw)));seg(0,L,0);c.setLineDash([])}else seg(0,L,0)}}}
   else if(t==='icon'){c.font=`${Math.min(w,h)*.92}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='middle';c.fillText(e.g||'★',w/2,h/2)}
   else if(t==='image'){const im=this.IMG[e.src];if(im&&im.complete&&im.naturalWidth)c.drawImage(im,0,0,w,h);else{c.strokeRect(0,0,w,h);c.beginPath();c.moveTo(0,0);c.lineTo(w,h);c.moveTo(w,0);c.lineTo(0,h);c.stroke()}}
   else if(t==='border'){const lw=Math.max(1,(e.sw||.3)*s);c.lineWidth=lw;c.beginPath();this.rr(c,lw/2,lw/2,w-lw,h-lw,(e.r||0)*s);c.stroke()}
@@ -458,11 +471,29 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    <label class="lb">Rotate</label><div class="ldchips" id="chips_f_rot">${[0,90,180,270].map(a=>`<button type="button" class="${String(+e.rot||0)===String(a)?'on':''}" data-v="${a}" onclick="LD.elChip('f_rot','${a}')">${a}°</button>`).join('')}</div><select id="f_rot" data-mx="chip" hidden tabindex="-1" aria-hidden="true">${[0,90,180,270].map(a=>`<option value="${a}" ${String(+e.rot||0)===String(a)?'selected':''}>${a}°</option>`).join('')}</select>
    ${this.commonFields(e,['rot'],'')}<div class="acts"><button class="btn b" onclick="LD.apply()">Apply</button></div>`);
   setTimeout(()=>{const f=$('#f_sw');if(f&&f.focus)f.focus()},60)},
- lineSheet(e){const sw=(e.sw===undefined||e.sw==='')?.3:Math.max(.1,+e.sw),st=['solid','dash','dot'].includes(e.lstyle)?e.lstyle:(e.dash?'dash':'solid'),vert=+e.vert?1:0;
+ patSvg(id){const W=64,H=22,Y=11,L1=(y,wd,d,cap)=>`<line x1="4" y1="${y}" x2="${W-4}" y2="${y}" stroke="currentColor" stroke-width="${wd}"${d?` stroke-dasharray="${d}"`:''} stroke-linecap="${cap||'butt'}"/>`,poly=(pts,wd)=>`<polyline points="${pts}" fill="none" stroke="currentColor" stroke-width="${wd||2}" stroke-linejoin="miter"/>`;let g='';
+  if(id==='double')g=L1(Y-3,1)+L1(Y+3,1);
+  else if(id==='triple')g=L1(Y-4,1)+L1(Y,1)+L1(Y+4,1);
+  else if(id==='thickthin')g=L1(Y-3,2.6)+L1(Y+3,1);
+  else if(id==='thinick')g=L1(Y-3,1)+L1(Y+3,2.6);
+  else if(id==='zigzag')g=poly('4,15 10,7 16,15 22,7 28,15 34,7 40,15 46,7 52,15 58,7');
+  else if(id==='wave'){let p='';for(let x=4;x<=60;x+=2)p+=`${x},${(Y+4.5*Math.sin((x-4)/56*Math.PI*4)).toFixed(2)} `;g=poly(p.trim(),1.6)}
+  else if(id==='rail'){g=L1(Y,1.6);let t='';for(let x=8;x<=58;x+=6)t+=`M${x} ${Y-5}V${Y+5}`;g+=`<path d="${t}" stroke="currentColor" stroke-width="1" fill="none"/>`}
+  else if(id==='arrow')g=L1(Y,2)+'<polyline points="52,5 58,11 52,17" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="miter"/>';
+  else if(id==='round')g=L1(Y,3.4,'','round');
+  else if(id==='dash')g=L1(Y,2,'6 4');
+  else if(id==='dot')g=L1(Y,2.4,'0.1 3.2','round');
+  else if(id==='dashdot')g=L1(Y,2,'6 3 0.1 3');
+  else if(id==='long')g=L1(Y,2,'11 4');
+  else if(id==='short')g=L1(Y,2,'3 2.6');
+  else if(id==='dense')g=L1(Y,2.2,'0.1 2','round');
+  else g=L1(Y,2);
+  return `<svg viewBox="0 0 ${W} ${H}" aria-hidden="true">${g}</svg>`},
+ lineSheet(e){const sw=(e.sw===undefined||e.sw==='')?.3:Math.max(.1,+e.sw),st=e.lp&&LPATS[e.lp]?e.lp:(['solid','dash','dot'].includes(e.lstyle)?e.lstyle:(e.dash?'dash':'solid')),pat=LPATS[st]?st:'solid',lpval=e.lp&&LPATS[e.lp]?e.lp:'',vert=+e.vert?1:0;
   openSheet(`<h3>Line</h3>
    <label class="lb">Thickness</label><div class="ldstep" style="max-width:240px"><button type="button" aria-label="Thinner line" onclick="LD.elStep('sw',-1,.1,.1,5)">−</button><b id="f_sw_v">${sw.toFixed(1)} mm</b><button type="button" aria-label="Thicker line" onclick="LD.elStep('sw',1,.1,.1,5)">+</button></div><input id="f_sw" type="hidden" value="${sw}">
-   <label class="lb">Style</label><div class="ldchips" id="chips_f_lstyle">${[['solid','Solid'],['dash','Dashed'],['dot','Dotted']].map(([a,b])=>`<button type="button" class="${st===a?'on':''}" data-v="${a}" onclick="LD.elChip('f_lstyle','${a}')">${b}</button>`).join('')}</div><select id="f_lstyle" data-mx="chip" hidden tabindex="-1" aria-hidden="true">${[['solid','Solid'],['dash','Dashed'],['dot','Dotted']].map(([a,b])=>`<option value="${a}" ${st===a?'selected':''}>${b}</option>`).join('')}</select>
    <label class="lb">Orientation</label><div class="ldchips" id="chips_f_vert"><button type="button" class="${vert?'':'on'}" data-v="0" onclick="LD.lineOrient('0')">Horizontal</button><button type="button" class="${vert?'on':''}" data-v="1" onclick="LD.lineOrient('1')">Vertical</button></div><select id="f_vert" data-mx="chip" hidden tabindex="-1" aria-hidden="true"><option value="0" ${!vert?'selected':''}>Horizontal</option><option value="1" ${vert?'selected':''}>Vertical</option></select>
+   <label class="lb">Pattern</label><div class="ldpat" id="chips_f_lp">${LINE_PATS.map(([a,b])=>`<button type="button" class="${pat===a?'on':''}" data-v="${a}" onclick="LD.elChip('f_lp','${a}')">${this.patSvg(a)}<span>${b}</span></button>`).join('')}</div><select id="f_lp" data-mx="chip" hidden tabindex="-1" aria-hidden="true"><option value="" ${lpval===''?'selected':''}>Current</option>${LINE_PATS.map(([a,b])=>`<option value="${a}" ${lpval===a?'selected':''}>${b}</option>`).join('')}</select>
    ${this.commonFields(e,['rot'],'')}<div class="acts"><button class="btn b" onclick="LD.apply()">Apply</button></div>`);
   setTimeout(()=>{const f=$('#f_sw');if(f&&f.focus)f.focus()},60)},
  edit(){const e=this.el(this.sel[0]);if(!e)return toast('Select an item first');if(e.type==='barcode')return this.barSheet(e);if(e.type==='qr')return this.qrSheet(e);if(e.type==='shape')return this.shapeSheet(e);if(e.type==='line')return this.lineSheet(e);const sc=[...(SCH[e.type]||[]),...COMMON].filter(x=>!(e.type==='text'&&['b','i','u','al','fit'].includes(x[0]))),chips=(e.type==='text'||e.type==='barcode'||e.type==='qr'||e.type==='table')?`<div class="ldchips">${['{name}','{price}','{code}','{cat}','{date}','{shop}','{purity}','{huid}','{gross}','{net}','{mrp}','{ean}','{order}','{awb}','{weight}'].map(v=>`<button onclick="LD.ins('${v}')">${v}</button>`).join('')}</div>`:'';
@@ -736,13 +767,16 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   catch(e){if(!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}toast('Printer problem ('+(e.message||e)+') — opening system print');try{this.sysPrintList(T,cvs);closeAll()}catch(x){}}}
 };
 
+/* line patterns: id, label (SVG preview drawn by LD.patSvg) */
+const LINE_PATS=[['solid','Solid'],['dash','Dashed'],['dot','Dotted'],['dashdot','Dash-dot'],['long','Long dash'],['short','Short dash'],['dense','Dense dots'],['double','Double line'],['triple','Triple line'],['thickthin','Thick-thin'],['thinick','Thin-thick'],['zigzag','Zigzag'],['wave','Wavy'],['rail','Rail'],['arrow','Arrow end'],['round','Round ends']];
+const LPATS=Object.fromEntries(LINE_PATS);
 /* generic property schema */
 const SCH={
  text:[['text','Text','area'],['fs','Font size (mm)','num'],['font','Font','sel',{sans:'Sans',serif:'Serif',mono:'Mono'}],['b','Bold','tog'],['i','Italic','tog'],['u','Underline','tog'],['al','Align','sel',{l:'Left',c:'Center',r:'Right'}],['inv','White on black','tog'],['fit','Auto-fit to box','tog']],
  barcode:[['text','Value','txt'],['sym','Type','sel',SYMOPTS],['set','Code 128 set','sel',{auto:'Auto',A:'A',B:'B',C:'C'}],['show','Show number','tog'],['pos','Number position','sel',{below:'Below',above:'Above'}],['fs','Number size (mm)','num'],['bearer','Bearer bars (ITF-14)','tog']],
  qr:[['text','Value','txt'],['ec','Error correction','sel',{L:'L',M:'M',Q:'Q',H:'H'}],['qz','Quiet zone (modules)','num']],
  shape:[['kind','Shape','sel',{rect:'Rectangle',round:'Rounded',ellipse:'Ellipse'}],['fillc','Fill','sel',{none:'None',black:'Black',white:'White'}],['sw','Outline (mm)','num'],['r','Corner radius (mm)','num']],
- line:[['sw','Thickness (mm)','num'],['lstyle','Style','sel',{solid:'Solid',dash:'Dashed',dot:'Dotted'}],['vert','Orientation','sel',{0:'Horizontal',1:'Vertical'}]],icon:[['g','Icon','icons']],image:[['src','Picture','img']],
+ line:[['sw','Thickness (mm)','num'],['lstyle','Style','sel',{solid:'Solid',dash:'Dashed',dot:'Dotted'}],['lp','Pattern','sel',LPATS],['vert','Orientation','sel',{0:'Horizontal',1:'Vertical'}]],icon:[['g','Icon','icons']],image:[['src','Picture','img']],
  time:[['fmt','Format','sel',Object.fromEntries(DTFMT)],['fs','Font size (mm)','num'],['b','Bold','tog'],['al','Align','sel',{l:'Left',c:'Center',r:'Right'}]],
  border:[['sw','Line width (mm)','num'],['r','Corner radius (mm)','num']],
  table:[['rows','Rows (tab or comma separated)','rows'],['fs','Font size (mm)','num'],['header','Bold first row','tog'],['grid','Show grid lines','tog'],['al','Align','sel',{l:'Left',c:'Center',r:'Right'}],['sw','Line width (mm)','num']]
