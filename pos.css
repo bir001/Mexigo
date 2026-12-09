@@ -1617,6 +1617,13 @@ body.upi-qr-open{overflow:hidden}
 #ld .ldtabstrip::-webkit-scrollbar{display:none}
 #ld .ldtabstrip>button{flex:none;min-height:44px;padding:0 14px;border:1.5px solid var(--ln);border-radius:99px;background:var(--bg2);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;line-height:1}
 #ld .ldtabstrip>button:active{background:var(--ln)}
+#ld .ldrecbar{display:flex;flex-direction:row;align-items:center;flex:none;gap:8px;min-height:52px;padding:4px 8px;overflow-x:auto;overflow-y:hidden;background:var(--sf);border-top:1px solid var(--ln);scrollbar-width:none;-webkit-overflow-scrolling:touch}
+#ld .ldrecbar.hide{display:none}
+#ld .ldrecbar::-webkit-scrollbar{display:none}
+#ld .ldrecbar>button{flex:none;min-height:44px;padding:0 12px;border:1.5px solid var(--ln);border-radius:99px;background:var(--bg2);color:var(--ink);font-size:13px;font-weight:600;white-space:nowrap;line-height:1}
+#ld .ldrecbar>button.recno{flex:1 1 auto;min-width:112px;background:var(--sf)}
+#ld .ldrecbar>button:active{background:var(--ln)}
+#ld .ldrecbar>button:disabled{opacity:.45}
 #ld .ldtabstrip>button.on{border-color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf))}
 
 #ld .ldb{height:calc(48px + env(safe-area-inset-bottom,0px));min-height:calc(48px + env(safe-area-inset-bottom,0px));padding:0 8px env(safe-area-inset-bottom,0px);gap:6px}
