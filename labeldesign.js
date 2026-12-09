@@ -20,13 +20,13 @@ function loadMXIcons(){if(window.MX_ICONS)return Promise.resolve(window.MX_ICONS
 const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot:0,drag:null,QRC:{},IMG:{},BIMG:{},pctx:null,printVars:'',filterCat:'all',srcType:'',admin:false,noPrint:false,hook:null,afterClose:null,grid:false,snapOn:false,live:true,actual:false,szOpen:false,szStep:.5,szLock:null,_szSel:null,guidesOn:true,_guides:[],_match:null,_alignOpen:false,_undoT:null,land:'home',_auto:null,_upT:null,
  CATS,
  /* ---------- storage helpers ---------- */
- getStore(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');o.cats=o.cats||{};o.counters=o.counters||{};return o}catch(e){return{cats:{},counters:{}}}},
+ getStore(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');o.cats=o.cats||{};o.counters=o.counters||{};o.datasets=o.datasets||{};return o}catch(e){return{cats:{},counters:{},datasets:{}}}},
  saveStore(o){try{localStorage.setItem('mx_studio_v1',JSON.stringify(o))}catch(e){}},
  importRows(){try{return JSON.parse(localStorage.getItem('mx_studio_import_v1')||'[]')}catch(e){return[]}},
  saveImport(rows){try{localStorage.setItem('mx_studio_import_v1',JSON.stringify((rows||[]).slice(0,5000)))}catch(e){toast('Imported rows are too large to store offline')}},
  catInfo(id){return CATS.find(c=>c.id===id)||CATS[CATS.length-1]},
  /* ---------- value / date helpers ---------- */
- sub(t,v){return String(t??'').replace(/\{(\w+)\}/g,(m,k)=>v&&v[k]!==undefined?v[k]:m)},
+ sub(t,v){return String(t??'').replace(/{(?!\{)(\w+)}(?!})/g,(m,k)=>v&&v[k]!==undefined?v[k]:m)},
  tcol(n,f){try{return getComputedStyle(document.documentElement).getPropertyValue(n).trim()||f}catch(e){return f}},
  fmtDate(f,d){const x=d instanceof Date?d:new Date(d||Date.now()),p=n=>String(n).padStart(2,'0'),M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
   const doy=Math.floor((x-new Date(x.getFullYear(),0,0))/864e5);
@@ -59,8 +59,8 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  mirrorEls(T){const t=T||this.T||{},A=this.getPrintArea(t);if(!A.rat||!t.mirrorCopy)return[];return (t.els||[]).filter(e=>{const b=this.bbox(e);return b.x+b.w/2<A.fold-(1e-6)}).map(e=>({e,b:this.mirrorBBox(e,A.fold)}))},
  /* ---------- runtime data ---------- */
  normCtx(c){return c&&c.vars?c:{vars:c||this.vars,inputs:{},lists:{},scanned:'',row:null,now:new Date(),copy:0,counters:{}}},
- val(e,c){const v=this.normCtx(c),s=e.src||{type:'direct'};
-  try{switch(s.type){
+ val(e,c){const v=this.normCtx(c),s=e.src||{type:'direct'};let r;
+  try{r=(()=>{switch(s.type){
    case 'input':return v.inputs[e.id]!==undefined&&v.inputs[e.id]!==''?v.inputs[e.id]:(s.def||e.text||'');
    case 'datetime':return this.fmtDate(s.fmt||TFMT[0],v.now||new Date());
    case 'offset':return this.fmtDate(s.fmt||TFMT[0],this.offsetDate(v.now||new Date(),s.amt,s.unit));
@@ -71,7 +71,12 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    case 'check':return this.checkVal(s,v);
    case 'read':return v.scanned||s.def||e.text||'';
    case 'math':return this.mathVal(s,v);
-   default:return this.sub(e.text,v.vars)}}catch(x){return e.text||''}},
+   default:return this.sub(e.text,v.vars)}})()}catch(x){r=e.text||''}
+  return this.tok(r,v)},
+ tok(str,v){const s=String(str==null?'':str);if(s.indexOf('{{')<0)return s;const T=this._dsT||this.T,ds=T&&T.dsId?this.dsGet(T.dsId):null;if(!ds)return s;const rec=Math.max(0,Math.min((ds.rows||[]).length-1,+((T&&T.dsRec)||0))),row=(ds.rows||[])[rec]||[],map={};ds.columns.forEach((c,i)=>map[String(c).toLowerCase()]=row[i]);
+  return s.replace(/\{\{\s*([^}]+?)\s*\}\}/g,(m,k)=>{const q=map[k.toLowerCase()];return q!==undefined&&q!==null?String(q):''})},
+ dsGet(id){const o=this.getStore();return id&&o.datasets?o.datasets[id]:null},
+ dsCols(){const T=this.T,ds=T&&T.dsId?this.dsGet(T.dsId):null;return ds&&Array.isArray(ds.columns)?ds.columns:[]},
  fieldVal(s,v){const arr=(s.fields&&s.fields.length?s.fields:[s.field||'name']).map(f=>{const k=String(f).replace(/[{}]/g,'');return v.vars[k]!==undefined?v.vars[k]:this.sub(f,v.vars)});return this.trimVal(arr.filter(x=>x!==undefined&&x!==null&&x!=='').join(s.join===undefined?' ':s.join),s.trim)},
  trimVal(x,m){const s=String(x??'');if(m==='left')return s.replace(/^\s+/,'');if(m==='right')return s.replace(/\s+$/,'');if(m==='middle')return s.replace(/\s+/g,' ').trim();if(m==='both')return s.trim();return s},
  checkVal(s,v){const raw=this.sub(s.of||'{code}',v.vars);const ch=Barcode.check(s.algo||'mod10',raw);return s.append?raw+ch:ch},
@@ -452,7 +457,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  ensureSelVisible(){const S=this.selView(this.T);if(!S)return;const a=$('#ldc'),cv=$('#ldcv');if(!a||!cv)return;const r=cv.getBoundingClientRect(),ar=a.getBoundingClientRect(),pad=20,rx1=r.left+S.x1*this.k,rx2=r.left+S.x2*this.k,ry1=r.top+S.y1*this.k,ry2=r.top+S.y2*this.k;let dx=0,dy=0;
   if(rx1<ar.left+pad)dx=rx1-(ar.left+pad);else if(rx2>ar.right-pad)dx=rx2-(ar.right-pad);if(ry1<ar.top+pad)dy=ry1-(ar.top+pad);else if(ry2>ar.bottom-pad)dy=ry2-(ar.bottom-pad);if(dx)a.scrollLeft+=dx;if(dy)a.scrollTop+=dy},
  /* ---------- history ---------- */
- snapshot(){return JSON.stringify({els:this.T.els,w:this.T.w,h:this.T.h,name:this.T.name,cat:this.T.cat,unit:this.T.unit,snap:this.T.snap,paper:this.T.paper,gap:this.T.gap,mode:this.T.mode,dir:this.T.dir,tear:this.T.tear,dpi:this.T.dpi,flip:this.T.flip,shape:this.T.shape,mirror:this.T.mirror,mirrorCopy:this.T.mirrorCopy,printArea:this.T.printArea,rattail:this.T.rattail,autofill:this.T.autofill})},
+ snapshot(){return JSON.stringify({els:this.T.els,w:this.T.w,h:this.T.h,name:this.T.name,cat:this.T.cat,unit:this.T.unit,snap:this.T.snap,paper:this.T.paper,gap:this.T.gap,mode:this.T.mode,dir:this.T.dir,tear:this.T.tear,dpi:this.T.dpi,flip:this.T.flip,shape:this.T.shape,mirror:this.T.mirror,mirrorCopy:this.T.mirrorCopy,printArea:this.T.printArea,rattail:this.T.rattail,autofill:this.T.autofill,dsId:this.T.dsId,dsRec:this.T.dsRec})},
  push(){if(!this.T)return;const s=this.snapshot();if(this.hist[this.hist.length-1]!==s){this.hist.push(s);if(this.hist.length>100)this.hist.shift();this.redo=[]}},
  restore(s){const o=JSON.parse(s),tid=this.T.id;Object.assign(this.T,o);this.T.id=tid;this.sel=this.sel.filter(id=>this.el(id));this.tools();this.draw()},
  undo(){if(this.hist.length<2)return;this.redo.push(this.hist.pop());this.restore(this.hist[this.hist.length-1])},
@@ -521,11 +526,11 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   const items=has?[['sliders','Edit','LD.edit()'],['grid','Align','LD.alignCtxT()'],['layout','Size','LD.sizeT()'],['trash','Delete','LD.del()'],['dots','More','LD.moreSheet()']]:[['undo','Undo','LD.undo()'],['redo','Redo','LD.redoo()'],['plus','Add','LD.addSheet()'],['list','Layers','LD.layers()'],['dots','More','LD.moreSheet()']];
   t.innerHTML=items.map(x=>`<button onclick="${x[2]}" title="${x[1]}">${I(x[0],21)}<span>${x[1]}</span></button>`).join('');this.tabStrip()},
  moreSheet(){const has=this.sel.length>0,items=[['undo','Undo','LD.undo()'],['redo','Redo','LD.redoo()']];
-  if(has)items.push(['sliders','Edit','LD.edit()'],['list','Data','LD.srcSheet()'],['layout','Size','closeAll();LD.sizeT()'],['copy','Copy','LD.copy()'],['trash','Delete','LD.del()']);
+  if(has)items.push(['sliders','Edit','LD.edit()'],['list','Variable','LD.srcSheet()'],['layout','Size','closeAll();LD.sizeT()'],['copy','Copy','LD.copy()'],['trash','Delete','LD.del()']);
   items.push(['rotate','Rotate','LD.rot()'],['grid','Align','LD.alignSheet()'],['list','Layers','LD.layers()'],['lock','Lock','LD.lockSel()']);
   items.push(['select',this.multi?'Multi':'Single',"LD.mm();LD.moreSheet()",this.multi]);
   if(has){items.push(['minus','A−','LD.fs(-.4)'],['plus','A+','LD.fs(.4)']);items.push(['','Left','LD.nudge(-.5,0)',false,this.szIco('<path d="M19 12H5M11 6l-6 6 6 6"/>',20)],['','Right','LD.nudge(.5,0)',false,this.szIco('<path d="M5 12h14M13 6l6 6-6 6"/>',20)],['','Up','LD.nudge(0,-.5)',false,this.szIco('<path d="M12 19V5M6 11l6-6 6 6"/>',20)],['','Down','LD.nudge(0,.5)',false,this.szIco('<path d="M12 5v14M6 13l6 6 6-6"/>',20)])}
-  items.push(['layout','Layout','LD.layouts()'],['plus','Add','LD.addSheet()'],['tag','Snap to grid','LD.snapT();LD.moreSheet()',this.snapOn]);
+  items.push(['layout','Layout','LD.layouts()'],['plus','Add','LD.addSheet()'],['list','Data','LD.dataSheet()'],['tag','Snap to grid','LD.snapT();LD.moreSheet()',this.snapOn]);
   items.push(['','Guides','LD.guidesT();LD.moreSheet()',this.guidesOn,this.szIco('<path d="M7 4v8a5 5 0 0010 0V4"/><path d="M7 4h4v5H7zM13 4h4v5h-4z"/>',20)]);
   openSheet(`<h3>More tools</h3><p class="mut">All label tools in one place.</p><div class="ldmore">${items.map(x=>`<button class="${x[3]?'on':''}" onclick="${x[2]}">${x[4]||I(x[0],20)}<span>${x[1]}</span></button>`).join('')}</div>`)},
  done(){this.sel=[];this.lt=null;this._alignOpen=false;this.tools();this.draw();toast('Changes applied')},
@@ -615,7 +620,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  varChips(){return `<div class="ldchips">${['{name}','{price}','{code}','{cat}','{date}','{shop}','{purity}','{huid}','{gross}','{net}','{mrp}','{ean}','{order}','{awb}','{weight}'].map(v=>`<button onclick="LD.ins('${v}')">${v}</button>`).join('')}</div>`},
  commonFields(e,skip,cb){const S=skip||[];return `<details class="ldadv"><summary>Position &amp; size</summary><div class="fg">${COMMON.filter(([k])=>!S.includes(k)).map(([k,l])=>{const v=e[k]===undefined?'':e[k];if(k==='rot')return `<div><label class="lb">${l}</label><select id="f_${k}">${[0,90,180,270].map(a=>`<option value="${a}" ${String(+v||0)===String(a)?'selected':''}>${a}°</option>`).join('')}</select></div>`;return `<div><label class="lb">${l}</label><input id="f_${k}" type="number" step="0.1" value="${v}" oninput="${cb||'LD.barCheck()'}"></div>`}).join('')}</div></details>`},
  barSheet(e){const sym=e.sym||'code128',show=!!e.show,pos=e.pos==='above'?'above':'below',fs=+(e.fs||2.2),bh=+(e.h||Math.max(8,fs+3)),v=k=>e[k]===undefined?'':e[k],data=`<button class="btn o w" style="margin-top:4px" onclick="LD.srcSheet()">${I('sliders',16)} Variable data source (${esc((e.src&&e.src.type)||'direct')})</button>`;
-  openSheet(`<h3>Barcode</h3>${this.varChips()}
+  openSheet(`<h3>Barcode</h3>${this.varChips()}${this.fieldBlock()}
    <label class="lb">Value</label><input id="f_text" value="${esc(v('text'))}" oninput="LD.barCheck()">
    <label class="lb">Type</label><select id="f_sym" onchange="LD.barCheck()">${Object.entries(SYMOPTS).map(([a,b])=>`<option value="${a}" ${a===sym?'selected':''}>${b}</option>`).join('')}</select>
    <div class="fg"><div><label class="lb">Show number</label><div class="ldchips" id="chips_f_show"><button type="button" class="${show?'on':''}" data-v="1" onclick="LD.elChip('f_show','1')">Yes</button><button type="button" class="${!show?'on':''}" data-v="0" onclick="LD.elChip('f_show','0')">No</button></div><select id="f_show" data-mx="chip" hidden tabindex="-1" aria-hidden="true" onchange="LD.barCheck()"><option value="1" ${show?'selected':''}>Yes</option><option value="0" ${!show?'selected':''}>No</option></select></div>
@@ -628,7 +633,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    <div class="acts"><button class="btn b" onclick="LD.apply()">Apply</button></div>`);
   setTimeout(()=>{this.barCheck();const f=$('#f_text');if(f&&f.focus){f.focus();f.select&&f.select()}},60)},
  qrSheet(e){const ec=['L','M','Q','H'].includes(e.ec)?e.ec:'M',qz=isFinite(+e.qz)?Math.max(0,Math.min(8,+e.qz)):1,v=k=>e[k]===undefined?'':e[k],data=`<button class="btn o w" style="margin-top:4px" onclick="LD.srcSheet()">${I('sliders',16)} Variable data source (${esc((e.src&&e.src.type)||'direct')})</button>`;
-  openSheet(`<h3>QR code</h3>${this.varChips()}
+  openSheet(`<h3>QR code</h3>${this.varChips()}${this.fieldBlock()}
    <label class="lb">Value</label><input id="f_text" value="${esc(v('text'))}" oninput="LD.qrCheck()">
    <label class="lb">Error correction</label><div class="ldchips" id="chips_f_ec">${['L','M','Q','H'].map(a=>`<button type="button" class="${ec===a?'on':''}" data-v="${a}" onclick="LD.elChip('f_ec','${a}')">${a}</button>`).join('')}</div><select id="f_ec" data-mx="chip" hidden tabindex="-1" aria-hidden="true" onchange="LD.qrCheck()">${['L','M','Q','H'].map(a=>`<option value="${a}" ${ec===a?'selected':''}>${a}</option>`).join('')}</select>
    <label class="lb">Quiet zone</label><div class="ldstep" style="max-width:240px"><button type="button" aria-label="Smaller quiet zone" onclick="LD.qrStep(-1)">−</button><b id="f_qz_v">${qz} modules</b><button type="button" aria-label="Larger quiet zone" onclick="LD.qrStep(1)">+</button></div><input id="f_qz" type="hidden" value="${qz}">
@@ -911,9 +916,10 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   /* ---------- picture tool end ---------- */
  edit(){const e=this.el(this.sel[0]);if(!e)return toast('Select an item first');if(e.type==='barcode')return this.barSheet(e);if(e.type==='qr')return this.qrSheet(e);if(e.type==='shape')return this.shapeSheet(e);if(e.type==='line')return this.lineSheet(e);if(e.type==='icon')return this.iconSheet(e);if(e.type==='picture')return this.picSheet(e);if(e.type==='table')return this.tableSheet(e);const sc=[...(SCH[e.type]||[]),...COMMON].filter(x=>!(e.type==='text'&&['b','i','u','al','fit'].includes(x[0]))),chips=(e.type==='text'||e.type==='barcode'||e.type==='qr'||e.type==='table')?`<div class="ldchips">${['{name}','{price}','{code}','{cat}','{date}','{shop}','{purity}','{huid}','{gross}','{net}','{mrp}','{ean}','{order}','{awb}','{weight}'].map(v=>`<button onclick="LD.ins('${v}')">${v}</button>`).join('')}</div>`:'';
   const mic=e.type==='text'?`<button class="btn o sm" style="margin:-4px 0 10px" onclick="LD.mic('f_text')">${I('chat',16)} Voice dictation</button>`:'';
+  const fld=e.type==='text'?this.fieldBlock():'';
   const qf=e.type==='text'?this.qfHtml(e):'';
   const data=['text','barcode','qr','table','time'].includes(e.type)?`<button class="btn o w" style="margin-top:4px" onclick="LD.srcSheet()">${I('sliders',16)} Variable data source (${esc((e.src&&e.src.type)||'direct')})</button>`:'';
-  openSheet(`<h3>${TNAME[e.type]}</h3>${chips}${mic}${qf}${sc.map(([k,l,kind,o])=>{const v=e[k]===undefined?'':e[k],id='f_'+k;
+  openSheet(`<h3>${TNAME[e.type]}</h3>${chips}${fld}${mic}${qf}${sc.map(([k,l,kind,o])=>{const v=e[k]===undefined?'':e[k],id='f_'+k;
    if(kind==='area')return `<label class="lb">${l}</label><textarea id="${id}" rows="3">${esc(v)}</textarea>`;
    if(kind==='rows'){const rows=this.tableRows(e).map(r=>r.join('\t')).join('\n');return `<label class="lb">${l}</label><textarea id="${id}" rows="5">${esc(rows)}</textarea>`}
    if(kind==='txt')return `<label class="lb">${l}</label><input id="${id}" value="${esc(v)}">`;
@@ -929,6 +935,36 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   if(fi&&fi.files&&fi.files[0]){const r=new FileReader();r.onload=()=>{e.src=r.result;done()};r.readAsDataURL(fi.files[0])}else done()},
  elChip(id,v){const s=$('#'+id);if(!s)return;s.value=String(v);const g=$('#chips_'+id);if(g)[...g.children].forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));try{s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){}},
  /* ---------- variable data source ---------- */
+ dataSheet(){const T=this.T;if(!T)return;const ds=T.dsId?this.dsGet(T.dsId):null,n=ds?(ds.rows||[]).length:0,m=ds?(ds.columns||[]).length:0,rec=n?Math.max(0,Math.min(n-1,+T.dsRec||0)):0;
+  openSheet(`<h3>Data</h3>${ds?`<p class="mut"><b>${esc(ds.name||'Dataset')}</b><br>${n} rows, ${m} columns</p><p class="mut" style="font-size:12px">Insert fields as {{Column}} in text, barcode or QR. The label shows the current record.</p>`:'<p class="mut">No data yet. Import a CSV/TSV file or paste rows from Excel or Sheets.</p>'}
+   <div class="ldchips" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px"><button type="button" onclick="LD.dsPickFile()">Import file</button><button type="button" onclick="LD.dsPasteSheet()">Paste data</button></div>
+   ${ds?`<label class="lb">Preview record</label><div class="ldstep" style="max-width:260px"><button type="button" aria-label="Previous record" onclick="LD.dsRecStep(-1)">−</button><b>Record ${rec+1} of ${n}</b><button type="button" aria-label="Next record" onclick="LD.dsRecStep(1)">+</button></div><button type="button" class="btn o w" style="margin-top:8px" onclick="LD.dsRemove()">Remove data</button>`:''}
+   <div class="acts"><button type="button" class="btn b" onclick="closeAll()">Done</button></div>`)},
+ dsPickFile(){this._dsHdr=1;const inp=document.createElement('input');inp.type='file';inp.accept='.csv,.tsv,.txt';inp.onchange=()=>{const f=inp.files&&inp.files[0];if(!f)return;if(+f.size>2*1024*1024)return toast('Data too large, max 5000 rows');const r=new FileReader();r.onload=()=>{const t=String(r.result||'');const p=this.dsParseText(t);if(p.err)return toast(p.err);this._dsParse={rows:p.rows,name:(f.name||'Dataset').replace(/\.[a-z0-9]+$/i,'')};this.dsReviewSheet()};r.onerror=()=>toast('Could not read this file');r.readAsText(f,'UTF-8')};inp.click()},
+ dsPasteSheet(){this._dsHdr=1;openSheet(`<h3>Paste data</h3><p class="mut">Copy rows from Excel or Sheets, then paste below. Tab, comma or semicolon separates columns.</p><textarea id="ds_paste" class="ldpaste" rows="6" placeholder="Paste rows here"></textarea><div class="acts"><button type="button" class="btn b" onclick="LD.dsPasteRead()">Preview</button></div>`)},
+ dsPasteRead(){const ta=$('#ds_paste'),p=this.dsParseText(ta?ta.value:'');if(p.err)return toast(p.err);this._dsParse={rows:p.rows,name:'Pasted data'};this.dsReviewSheet()},
+ dsDetectDelim(t){const line=String(t).split(/\r?\n/).find(l=>l.trim())||'';let q=false,a=[0,0,0];const ds=[',','\t',';'];for(let i=0;i<line.length;i++){const ch=line[i];if(ch==='"'){if(q&&line[i+1]==='"')i++;else q=!q;continue}if(q)continue;const k=ds.indexOf(ch);if(k>=0)a[k]++}let b=0;for(let i=1;i<3;i++)if(a[i]>a[b])b=i;return ds[b]},
+ dsParseText(text){let src=String(text==null?'':text).replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');if(!src.trim())return{err:'Paste data first'};if(src.length>2*1024*1024)return{err:'Data too large, max 5000 rows'};const d=this.dsDetectDelim(src);let rows=[],row=[],cell='',q=false,i=0;
+  while(i<src.length){const ch=src[i];
+   if(q){if(ch==='"'){if(src[i+1]==='"'){cell+='"';i+=2;continue}q=false;i++;continue}cell+=ch;i++;continue}
+   if(ch==='"'){q=true;i++;continue}
+   if(ch===d){row.push(cell);cell='';i++;continue}
+   if(ch==='\n'){row.push(cell);rows.push(row);row=[];cell='';i++;continue}
+   cell+=ch;i++}
+  row.push(cell);rows.push(row);rows=rows.filter((r,ix)=>ix<rows.length-1||r.some(v=>String(v).trim()!==''));if(!rows.length)return{err:'Paste data first'};
+  if(rows.length>5001)return{err:'Data too large, max 5000 rows'};const cols=Math.max(1,...rows.map(r=>r.length));if(cols>30)return{err:'Data too large, max 5000 rows'};rows.forEach(r=>{while(r.length<cols)r.push('')});return{rows,cols}},
+ dsReviewSheet(){const p=this._dsParse;if(!p)return;const hdr=!!this._dsHdr,raw=p.rows,data=hdr?raw.slice(1):raw.slice(),cols=raw[0]?raw[0].length:0,bad=(hdr?data.length:raw.length)>5000||cols>30||cols<1,show=data.slice(0,5);const heads=hdr?(raw[0]||[]).map((c,i)=>String(c==null?'':c).trim()||('Column '+(i+1))):Array.from({length:cols},(_,i)=>'Column '+(i+1));
+  const grid=cols?`<div style="display:grid;grid-template-columns:repeat(${Math.max(1,Math.min(cols,12))},minmax(0,1fr));gap:1px;background:var(--ln);border:1px solid var(--ln);border-radius:8px;overflow:hidden;margin:8px 0">${[heads,...show].map((r,ri)=>r.slice(0,12).map(v=>`<span style="background:${ri?'var(--sf)':'var(--bg2)'};padding:6px;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;${ri?'':'font-weight:700'}">${esc(v||'')}</span>`).join('')).join('')}</div>`:'';
+  openSheet(`<h3>Import data</h3><p class="mut">${esc(p.name||'Dataset')} — ${data.length} rows, ${cols} columns</p><div class="ldchips"><button type="button" class="${hdr?'on':''}" onclick="LD.dsHdrToggle()">First row is header</button></div>${grid}${bad?'<div class="ldmsg bad">Data too large, max 5000 rows</div>':''}<div class="acts"><button type="button" class="btn o" onclick="LD.dataSheet()">Back</button><button type="button" class="btn b" ${bad?'disabled':''} onclick="LD.dsUse()">Use data</button></div>`)},
+ dsHdrToggle(){this._dsHdr=this._dsHdr?0:1;this.dsReviewSheet()},
+ dsUse(){const p=this._dsParse;if(!p)return;const hdr=!!this._dsHdr,raw=p.rows,cols=raw[0]?raw[0].length:0;let data=hdr?raw.slice(1):raw.slice();if(cols<1||cols>30||data.length>5000)return toast('Data too large, max 5000 rows');if(!data.length)return toast('No data rows');const T=this.T;if(!T)return;
+  const columns=(hdr?(raw[0]||[]):Array.from({length:cols},(_,i)=>'Column '+(i+1))).map((c,i)=>String(c==null?'':c).replace(/[{}]/g,'').trim()||('Column '+(i+1)));
+  data=data.map(r=>{const a=r.slice(0,cols).map(v=>String(v==null?'':v));while(a.length<cols)a.push('');return a});
+  const o=this.getStore();if(T.dsId&&o.datasets[T.dsId])delete o.datasets[T.dsId];const id='ds'+Date.now().toString(36);o.datasets[id]={id,name:String(p.name||'Dataset').slice(0,60),columns,rows:data,at:Date.now()};this.saveStore(o);T.dsId=id;T.dsRec=0;this._dsParse=null;this._dsHdr=1;closeAll();this.push();this.draw();this.tools();toast('Data ready — '+data.length+' records')},
+ dsRemove(){const T=this.T;if(!T||!T.dsId)return;const o=this.getStore();if(o.datasets[T.dsId])delete o.datasets[T.dsId];this.saveStore(o);delete T.dsId;delete T.dsRec;this.push();this.draw();this.tools();toast('Data removed — fields show as text');this.dataSheet()},
+ dsRecStep(d){const T=this.T;if(!T)return;const ds=T.dsId?this.dsGet(T.dsId):null;if(!ds)return;const n=(ds.rows||[]).length;if(!n)return;T.dsRec=Math.max(0,Math.min(n-1,(+T.dsRec||0)+d));this.draw();this.dataSheet()},
+ fieldBlock(){const cols=this.dsCols();return `<details class="ldadv" style="margin-bottom:10px"><summary>Insert field</summary>${cols.length?`<div class="ldchips" style="max-height:200px;overflow:auto;padding-right:2px">${cols.map((c,i)=>`<button type="button" onclick="LD.insTokCol(${i})">${esc(c)}</button>`).join('')}</div>`:'<p class="mut" style="font-size:12px;margin:0 0 10px">No data yet. Open More → Data to import or paste rows.</p>'}</details>`},
+ insTokCol(i){const c=this.dsCols()[i];if(c===undefined)return;this.ins('{{'+c+'}}')},
  srcSheet(){const e=this.el(this.sel[0]);if(!e)return toast('Select an item first');if(typeof MexigoAccess!=='undefined'&&!MexigoAccess.can('allowVariableDataSources'))return MexigoAccess.lock('allowVariableDataSources');this.srcType=(e.src&&e.src.type)||'direct';const cur=this.srcType;openSheet(`<h3>Variable data</h3><p class="mut">Resolved at print time. The label canvas shows sample values.</p><label class="lb">Source</label><select id="src_type" onchange="LD.srcType=this.value;LD.srcBody()">${[['direct','Direct value (fixed text)'],['input','Input form (ask on print)'],['datetime','Date & time'],['offset','Date with offset (expiry)'],['counter','Counter'],['field','Field link (join fields)'],['db','Database / Excel'],['list','List (pick at print)'],['check','Check digit'],['read','Read & print (scan)'],['math','Math field']].map(([k,l])=>`<option value="${k}" ${cur===k?'selected':''}>${l}</option>`).join('')}</select><div id="src_body">${this.srcForm(cur,e)}</div><div class="acts"><button class="btn b" onclick="LD.srcApply()">Apply source</button></div>`)},
  srcBody(){const e=this.el(this.sel[0]);if(!e)return;const b=$('#src_body');if(b)b.innerHTML=this.srcForm(this.srcType,e)},
  srcForm(t,e){const s=(e.src&&e.src.type===t)?e.src:{},sel=(v,o)=>Object.entries(o).map(([a,b])=>`<option value="${a}" ${String(v??'')===a?'selected':''}>${b}</option>`).join(''),fmt=t==='datetime'?DTFMT:DTFMT;
@@ -1156,7 +1192,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  readScan(id){openScanner(code=>{closeAll();const e=this.el(id);if(e&&e.src)e.src.def=code;this.printSheet();this.pctx.scanned=code;this.prev();setTimeout(()=>{if(e&&e.src&&e.src.instant)this.doPrint(0)},80)})},
  validateInputs(){for(const e of this.inputEls()){const s=e.src||{},el=$('#pcin_'+e.id),v=el?el.value:'';if(s.min!==null&&s.min!==undefined&&s.min!==''&&v.length<+s.min)return toast(`Enter at least ${s.min} characters for “${s.label||'value'}”`),false;if(s.max!==null&&s.max!==undefined&&s.max!==''&&v.length>+s.max)return toast(`Maximum ${s.max} characters for “${s.label||'value'}”`),false}return true},
  async bitmap(T,v,dpi){await this.prep(T,v);const dm=(dpi||T.dpi||203)/25.4,W=Math.max(1,Math.round(T.w*dm)),H=Math.max(1,Math.round(T.h*dm)),b=document.createElement('canvas');b.width=W;b.height=H;const bc=b.getContext('2d');
-  if(T.mirror){bc.translate(W,0);bc.scale(-1,1)}this.paint(bc,T,dm,v,false);const sw=T.dir===90||T.dir===270,f=document.createElement('canvas');f.width=sw?H:W;f.height=sw?W:H;const c=f.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,f.width,f.height);
+  if(T.mirror){bc.translate(W,0);bc.scale(-1,1)}this._dsT=T;this.paint(bc,T,dm,v,false);this._dsT=null;const sw=T.dir===90||T.dir===270,f=document.createElement('canvas');f.width=sw?H:W;f.height=sw?W:H;const c=f.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,f.width,f.height);
   if(T.dir===90){c.translate(H,0);c.rotate(Math.PI/2)}else if(T.dir===180){c.translate(W,H);c.rotate(Math.PI)}else if(T.dir===270){c.translate(0,W);c.rotate(Math.PI*1.5)}c.drawImage(b,0,0);return f},
  async assertTailWhite(T,dpi){const t=T||this.T;if(!t)return 0;const A=this.getPrintArea(t);if(!A.rat||A.tail<=0)return 0;const d=+(dpi||203)||203,dm=d/25.4,cv=await this.bitmap(t,this.sampleVars(),d),px=cv.getContext('2d').getImageData(0,0,cv.width,cv.height).data;
   const pt=(x,y)=>{if(t.mirror)x=t.w-x;if(t.dir===90)return[t.h-y,x];if(t.dir===180)return[t.w-x,t.h-y];if(t.dir===270)return[y,t.w-x];return[x,y]},a=pt(A.tailStart,0),b=pt(t.w,t.h),x0=Math.max(0,Math.floor(Math.min(a[0],b[0])*dm)),x1=Math.min(cv.width,Math.ceil(Math.max(a[0],b[0])*dm)),y0=Math.max(0,Math.floor(Math.min(a[1],b[1])*dm)),y1=Math.min(cv.height,Math.ceil(Math.max(a[1],b[1])*dm));
