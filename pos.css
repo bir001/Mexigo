@@ -685,6 +685,12 @@ body.calcmode{padding-bottom:0}
 .calacts-save{position:sticky;bottom:0;z-index:2;background:var(--bg);padding-top:8px;margin-top:10px}
 .calacts-save .btn{height:48px;min-height:48px;font-weight:700}
 .lpcal2{display:block;margin-top:3px;color:var(--mut);font-size:12px;font-weight:600}
+.pstat{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--ln);background:var(--bg2);color:var(--mut);font:700 11.5px/1 'Plus Jakarta Sans',Sora,system-ui,sans-serif;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;flex:none}
+.pstat:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--mut);flex:none}
+.pstat.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--ln))}.pstat.ok:before{background:var(--ok)}
+.pstat.bad{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 45%,var(--ln))}.pstat.bad:before{background:var(--bad)}
+.pstat.warn{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 45%,var(--ln))}.pstat.warn:before{background:var(--gold)}
+.pstat:active{background:var(--sf)}
 .calnote{font-size:12px;color:var(--mut);line-height:1.45;margin:0 0 12px}
 .calbtns{display:grid;gap:8px;margin:8px 0 10px}
 .calbtns .btn{width:100%;justify-content:center;display:flex;align-items:center;gap:8px}

@@ -69,11 +69,16 @@ function printerReady(){try{
  return false}catch(e){return false}}
 async function printerOk(){
  if(printerReady())return true;
+ toast('Connecting…');
  if(typeof Native!=='undefined'&&Native.on){
   if(Native.has()&&!Native.pst){try{Native.raw('status')}catch(e){}
    for(let i=0;i<10;i++){await new Promise(r=>setTimeout(r,120));if(Native.pst)break}}
-  return printerReady()}
- if(typeof Thermal!=='undefined'){try{await Thermal.ready()}catch(e){}}
+  if(printerReady())return true;
+  try{Native.raw('reconnect')}catch(e){}
+  for(let i=0;i<64;i++){await new Promise(r=>setTimeout(r,125));if(printerReady())return true}
+  return false}
+ if(typeof Thermal!=='undefined'){try{await Thermal.ready()}catch(e){}
+  for(let i=0;i<64;i++){if(printerReady())return true;await new Promise(r=>setTimeout(r,125))}}
  return printerReady()}
 function printerStop(){if(printerTimer){clearInterval(printerTimer);printerTimer=null}}
 function printerPrompt(resume,msg){
@@ -81,6 +86,27 @@ function printerPrompt(resume,msg){
  openSheet(`<h3>Printer not connected</h3><p class="mut" style="margin:0 0 4px">${msg||'Connect your label printer to print.'}</p><div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',18)} Connect printer</button><button class="btn o" onclick="printerCancel()">Cancel</button></div>`)}
 function printerCancel(){printerStop();printerResume=null;closeAll();toast('Printer not connected')}
 function printerDone(){printerStop();const cb=printerResume;printerResume=null;closeAll();toast('Printer connected');setTimeout(()=>{try{cb&&cb()}catch(e){}},80)}
+function printerState(){try{
+ if(typeof Native!=='undefined'&&Native.on){const st=btState(),nm=(Native.printer()||{}).name||'';if(st.k==='ok')return{k:'ok',t:'Connected'+(nm?': '+nm:''),name:nm};if(st.k==='none')return{k:'bad',t:'Not connected',name:''};return{k:'warn',t:'Connecting…',name:nm}}
+ const s=DB.d.set||{},c=s.conn||'',nm=String(s.pname||'').trim();
+ if(c==='rawbt')return{k:'ok',t:'Connected: RawBT',name:'RawBT'};
+ if(c==='browser')return nm?{k:'ok',t:'Connected: '+nm,name:nm}:{k:'bad',t:'Not connected',name:''};
+ if(c==='bt'||c==='usb')return printerReady()?{k:'ok',t:'Connected'+(nm?': '+nm:''),name:nm}:{k:'warn',t:'Connecting…',name:nm};
+ return{k:'bad',t:'Not connected',name:''}}catch(e){return{k:'bad',t:'Not connected',name:''}}}
+function printerChip(){const s=printerState();return `<button type="button" class="pstat ${s.k}" onclick="printerHub()" title="Printer status">${esc(s.t)}</button>`}
+function printerSaved(){const a=DB.d.set&&DB.d.set.savedPrinters;return Array.isArray(a)?a.slice(0,3):[]}
+function printerSaveSaved(){try{const s=DB.d.set||{},nm=String(s.pname||(typeof printerState==='function'?printerState().name:'')||'').trim();if(!nm)return;const a=printerSaved().filter(x=>String(x.name||'').toLowerCase()!==nm.toLowerCase());a.unshift({name:nm,conn:s.conn||'browser'});s.savedPrinters=a.slice(0,3);DB.save()}catch(e){}}
+function printerFail(msg){openSheet(`<h3>Printer not connected</h3><p class="mut" style="margin:0 0 10px">${msg||'Printer not found. Turn it on and keep it close.'}</p><div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',18)} Retry</button><button class="btn o" onclick="printerCancel()">Cancel</button></div>`)}
+function printerHub(){if(typeof Native!=='undefined'&&Native.on){printerSheet();try{Native.raw('status')}catch(e){}return}
+ const s=DB.d.set||{},st=printerState(),a=printerSaved();
+ openSheet(`<h3>Printer</h3><div class="lpstrip"><div><small>Current printer</small><b>${esc(st.name||(s.conn==='rawbt'?'RawBT':'No printer'))}</b><span class="lpcal2">${esc(st.t)} • ${esc(String(s.conn||'browser').toUpperCase())}</span></div><button class="btn o sm" onclick="printerConnect()">${st.k==='ok'?'Test connection':'Reconnect'}</button></div>
+ <div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',16)} Connect / Reconnect</button>${String(s.pname||'').trim()?`<button class="btn o" onclick="printerForget()">Forget printer</button>`:''}</div>
+ <label class="lb" style="margin-top:12px">Saved printers</label>${a.length?a.map((p,i)=>`<div class="lyr"><div class="lyt" onclick="printerUseSaved(${i})"><b>${esc(p.name)}</b><small>${esc(String(p.conn||'browser').toUpperCase())}</small></div><button onclick="printerUseSaved(${i})" title="Use">${I('check',16)}</button><button onclick="printerRenameSaved(${i})" title="Rename">${I('tag',16)}</button></div>`).join(''):'<p class="mut" style="font-size:12.5px">None yet. Connect a printer to save it here.</p>'}
+ <p class="muted" style="font-size:12px;margin-top:8px">${a.length}/3 saved. Tap a saved printer to switch to it.</p>`)}
+function printerUseSaved(i){const p=printerSaved()[i];if(!p)return;const s=DB.d.set;s.pname=p.name;s.conn=p.conn||'browser';DB.save();printerHub();if(printerReady())toast('Printer ready: '+p.name);else printerConnect()}
+async function printerRenameSaved(i){const p=printerSaved()[i];if(!p)return;const v=await mxPrompt('Printer name',p.name);if(v===null||v===undefined)return;const nm=String(v).trim().slice(0,32);if(!nm)return toast('Enter a name');const s=DB.d.set,a=printerSaved();a[i]={...p,name:nm};s.savedPrinters=a;if(String(s.pname||'')===p.name)s.pname=nm;DB.save();printerHub()}
+function printerForget(){const s=DB.d.set;s.pname='';DB.save();toast('Printer forgotten');printerHub()}
+async function printerTestConnection(){if(!printerReady())return printerFail('Printer not found. Turn it on and keep it close.');try{if(typeof Thermal!=='undefined'&&Thermal.send){const b=Uint8Array.from([27,64,10,84,101,115,116,32,79,75,10,10]);await Thermal.send(b)}toast('Test sent — check the printer');printerSaveSaved()}catch(e){toast('Test failed: '+(e.message||e))}}
 function printerWatch(){
  printerStop();let n=0;
  printerTimer=setInterval(()=>{n++;
@@ -92,7 +118,7 @@ function printerConnect(){
  printerStop();
  if(typeof Native!=='undefined'&&Native.on){printerSheet();try{Native.raw('status')}catch(e){}return printerWatch()}
  const c=DB.d.set.conn==='usb'?'usb':'bt';
- ;(async()=>{try{await pair(c)}catch(e){return toast('Printer not connected')}printerReady()?printerDone():toast('Printer not connected')})()
+ ;(async()=>{try{await pair(c)}catch(e){return printerFail('Printer not found. Turn it on and keep it close.')}if(printerReady()){printerSaveSaved();printerDone()}else printerFail('Printer not found. Turn it on and keep it close.')})()
 }
 const Print={busy:0,
  /* ---- neutral line model: text | LR | hr | cols ---- */
@@ -361,15 +387,33 @@ const LabelPrint={
   <label class="lb">Tap where the print shifted (1 mm per tap)</label><div class="calpad calpad-dir"><button onclick="LabelPrint.nudge('calx',-1)">← Left</button><button onclick="LabelPrint.nudge('calx',1)">Right →</button><button onclick="LabelPrint.nudge('caly',-1)">↑ Up</button><button onclick="LabelPrint.nudge('caly',1)">Down ↓</button></div>
   <label class="lb">Fine nudge X</label><div class="calpad calpad-fine">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('calx',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
   <label class="lb">Fine nudge Y</label><div class="calpad calpad-fine">${[-2,-1,-.5,.5,1,2].map(v=>`<button onclick="LabelPrint.nudge('caly',${v})">${v>0?'+':''}${v}</button>`).join('')}</div>
+  <label class="lb">Offset X · 0.1 mm</label><div class="ldstep" style="max-width:280px"><button type="button" aria-label="Offset X less" onclick="LabelPrint.stepCal('calx',-0.1)">−</button><b id="calx_v">${LP_NUM(c.x,0).toFixed(1)}</b><button type="button" aria-label="Offset X more" onclick="LabelPrint.stepCal('calx',0.1)">+</button></div>
+  <label class="lb">Offset Y · 0.1 mm</label><div class="ldstep" style="max-width:280px"><button type="button" aria-label="Offset Y less" onclick="LabelPrint.stepCal('caly',-0.1)">−</button><b id="caly_v">${LP_NUM(c.y,0).toFixed(1)}</b><button type="button" aria-label="Offset Y more" onclick="LabelPrint.stepCal('caly',0.1)">+</button></div>
+  <label class="lb">Darkness</label><div class="ldstep" style="max-width:280px"><button type="button" aria-label="Less darkness" onclick="LabelPrint.stepDark(-1)">−</button><b id="cald_v">${p.lpDensity}</b><button type="button" aria-label="More darkness" onclick="LabelPrint.stepDark(1)">+</button></div>
+  <div class="calpad" style="grid-template-columns:1fr 1fr"><button onclick="LabelPrint.resetDefaults()">Reset to defaults</button><button onclick="LabelPrint.printTest('grid')">Test print</button></div>
+  <label class="lb" style="margin-top:12px">Test prints</label><div class="calpad" style="grid-template-columns:1fr 1fr"><button onclick="LabelPrint.printTest('grid')">Alignment grid</button><button onclick="LabelPrint.printTest('dark')">Darkness strip</button><button onclick="LabelPrint.printTest('gap')">Gap / offset test</button><button onclick="LabelPrint.printCurrent()">Print current label</button></div>
+  <p class="calnote">Test prints are black and white at 203 dpi.</p>
   <p class="calnote">Tip: positive X moves the print right, positive Y moves it down. Use the crosshair centre as the reference.</p>
   <div class="acts calacts calacts-save"><button class="btn b" onclick="LabelPrint.saveWizard()">${I('check',18)} Save calibration</button><button class="btn o" onclick="LabelPrint.resetWizard()">Reset</button></div>`);
-  this.wizPreview()},
+  this.wizPreview();this.syncCalLabels()},
  nudge(id,d){const el=$('#'+id);if(!el)return;el.value=(Math.round((LP_NUM(el.value,0)+d)*10)/10);},
  async wizPreview(){const t=this.wizT,cv=$('#calcv');if(!t||!cv)return;const s=Math.min(4,300/Math.max(1,t.w),200/Math.max(1,t.h));cv.width=Math.max(1,Math.round(t.w*s));cv.height=Math.max(1,Math.round(t.h*s));
   try{await LD.prep(t,LD.sampleVars());LD.paint(cv.getContext('2d'),t,s,LD.sampleVars(),false)}catch(e){}},
  saveWizard(){const t=this.wizT;if(!t)return;const x=LP_NUM(($('#calx')||{}).value,0),y=LP_NUM(($('#caly')||{}).value,0),g=LP_NUM(($('#calg')||{}).value,0);
   this.setCal(t,x,y,g);closeAll();toast('Calibration saved for '+LP_MM(t.w)+'×'+LP_MM(t.h)+' mm');if(location.hash==='#settings')render()},
- resetWizard(){const t=this.wizT;if(!t)return;this.clearCal(t);const a=$('#calx'),b=$('#caly'),g=$('#calg');if(a)a.value=0;if(b)b.value=0;if(g)g.value=LP_NUM(t.gap,0);toast('Calibration reset')}
+ resetWizard(){const t=this.wizT;if(!t)return;this.clearCal(t);const a=$('#calx'),b=$('#caly'),g=$('#calg');if(a)a.value=0;if(b)b.value=0;if(g)g.value=LP_NUM(t.gap,0);this.syncCalLabels();toast('Calibration reset')},
+ stepCal(id,d){const el=$('#'+id);if(!el)return;el.value=Math.max(-5,Math.min(5,Math.round((LP_NUM(el.value,0)+d)*10)/10));this.syncCalLabels()},
+ stepDark(d){const s=DB.d.set;s.lpDensity=Math.max(0,Math.min(30,Math.round(LP_NUM(s.lpDensity,8)+d)));DB.save();const b=$('#cald_v');if(b)b.textContent=String(s.lpDensity)},
+ syncCalLabels(){const a=$('#calx'),b=$('#caly');const xa=$('#calx_v'),yb=$('#caly_v');if(a&&xa)xa.textContent=LP_NUM(a.value,0).toFixed(1);if(b&&yb)yb.textContent=LP_NUM(b.value,0).toFixed(1)},
+ resetDefaults(){const t=this.wizT,x=$('#calx'),y=$('#caly'),g=$('#calg'),s=DB.d.set;if(x)x.value=0;if(y)y.value=0;if(g)g.value=t?LP_NUM(t.gap,0):0;s.lpDensity=LP_DEF.lpDensity;DB.save();this.syncCalLabels();const d=$('#cald_v');if(d)d.textContent=String(s.lpDensity);toast('Calibration defaults restored')},
+ testCanvas(kind,T){const p=this.profile(T),dm=(p.lpDpi||203)/25.4,W=Math.max(1,Math.round((T.w||50)*dm)),H=Math.max(1,Math.round((T.h||25)*dm)),cv=document.createElement('canvas');cv.width=W;cv.height=H;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,W,H);c.fillStyle='#000';c.strokeStyle='#000';c.imageSmoothingEnabled=false;
+  if(kind==='dark'){const top=Math.max(2,Math.round(H*.08)),bot=Math.max(top+2,Math.round(H*.8));for(let i=0;i<8;i++){const x0=Math.round(i*W/8),x1=Math.round((i+1)*W/8),dens=(i+1)/8,pw=Math.max(1,x1-x0-2);for(let y=top;y<bot;y++)for(let x=x0+1;x<x1-1;x++){const ox=(x-x0-1)%4,oy=y%4;if((ox/4)*(oy/4)<dens)c.fillRect(x,y,1,1)}c.font=`700 ${Math.max(8,Math.round(H*.11))}px sans-serif`;c.textAlign='center';c.textBaseline='top';c.fillStyle='#000';c.fillText(String(i+1),(x0+x1)/2,bot+Math.max(2,Math.round(H*.03)))}c.fillRect(0,0,W,1);c.fillRect(0,H-1,W,1)}
+  else if(kind==='gap'){const m=Math.max(2,Math.round(2*dm)),w2=Math.round(1.5*dm);c.fillRect(0,0,m,w2);c.fillRect(W-m,0,m,w2);c.fillRect(0,H-m,w2,m);c.fillRect(W-w2,H-m,w2,m);const cx=Math.round(W/2),cy=Math.round(H/2),t=Math.max(2,Math.round(dm));c.fillRect(cx-t,cy,2*t+1,1);c.fillRect(cx,cy-t,1,2*t+1);c.font=`600 ${Math.max(8,Math.round(H*.1))}px sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#000';c.fillText(`X ${LP_NUM(this.cal(T).x,0)}  Y ${LP_NUM(this.cal(T).y,0)}  Gap ${LP_NUM(this.cal(T).gap,0)} mm`,W/2,cy+Math.max(6,Math.round(H*.16)))}
+  else{const mm=Math.max(1,Math.round(dm));c.lineWidth=1;c.strokeRect(.5,.5,W-1,H-1);for(let x=0;x<=T.w;x++){const X=Math.min(W-1,Math.round(x*dm)),len=x%10===0?Math.max(4,Math.round(3*dm)):x%5===0?Math.max(3,Math.round(2*dm)):Math.max(2,mm);c.fillRect(X,0,1,len);c.fillRect(X,H-len,1,len)}for(let y=0;y<=T.h;y++){const Y=Math.min(H-1,Math.round(y*dm)),len=y%10===0?Math.max(4,Math.round(3*dm)):y%5===0?Math.max(3,Math.round(2*dm)):Math.max(2,mm);c.fillRect(0,Y,len,1);c.fillRect(W-len,Y,len,1)}const cm=Math.max(3,Math.round(3*dm)),th=Math.max(2,Math.round(dm));[[0,0,1,1],[W-1,0,-1,1],[0,H-1,1,-1],[W-1,H-1,-1,-1]].forEach(([x,y,sx,sy])=>{c.fillRect(x,y,cm*sx||1,th);c.fillRect(x,y,th,cm*sy||1)});c.font=`600 ${Math.max(8,Math.round(H*.1))}px sans-serif`;c.textAlign='center';c.textBaseline='middle';c.fillStyle='#000';c.fillText(`${LP_MM(T.w)} × ${LP_MM(T.h)} mm · ${p.lpDpi} dpi`,W/2,H*.55)}
+  return cv},
+ async sendTest(cv,T){if(!cv||!T)return;if(!(await printerOk()))return printerPrompt(()=>this.sendTest(cv,T),'Connect your printer to print a test page.');try{const bytes=this.bytes(T,LD.bits(cv),1);await Thermal.send(bytes);printerSaveSaved();toast('Test print sent')}catch(e){if(!printerReady())return printerPrompt(()=>this.sendTest(cv,T),'Connect your printer to print a test page.');toast('Test print failed: '+(e.message||e))}},
+ printTest(kind){const T=(typeof LD!=='undefined'&&LD.T)||this.currentT();if(!T)return;return this.sendTest(this.testCanvas(kind,T),T)},
+ async printCurrent(){const T=(typeof LD!=='undefined'&&LD.T)||this.currentT();if(!T)return;const cv=await LD.bitmap(T,LD.sampleVars(),this.profile(T).lpDpi);return this.sendTest(cv,T)}
 };
 
 /* ------------------------------ PRINT QUEUE ------------------------------ */
