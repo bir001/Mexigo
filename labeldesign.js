@@ -1451,16 +1451,16 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   const o=[];for(let k=0;k<n;k++){o.push(27,64);for(let y0=0;y0<b.H;y0+=128){const hh=Math.min(128,b.H-y0);o.push(29,118,48,0,b.rb&255,b.rb>>8,hh&255,hh>>8);for(let i=y0*b.rb;i<(y0+hh)*b.rb;i++)o.push(fl?(~b.d[i])&255:b.d[i])}o.push(27,100,2)}return Uint8Array.from(o)},
  fitCv(cv){const mx=Paper.dots();if(cv.width<=mx)return cv;const f=document.createElement('canvas');f.width=mx;f.height=Math.max(1,Math.round(cv.height*mx/cv.width));const c=f.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,f.width,f.height);c.drawImage(cv,0,0,f.width,f.height);return f},
  sysPrintList(T,cvs){const urls=cvs.map(cv=>cv.toDataURL('image/png')),html=urls.map(url=>`<div class="pg"><img src="${url}" style="width:${T.w}mm;height:${T.h}mm;display:block"></div>`).join('');Print.raw(html,`${T.w}mm ${T.h}mm`,0)},
- async doPrint(sys,opt){const T=this.T;if(!T||!T.els.length)return toast('Add something to the label first');if(!this.validateInputs())return;if(this.askFields().length)this.askSave();const _sd=this._askMode==='fill'?this.seqInfo().drv:null;if(_sd)return this.doSeqPrint(sys,opt,0,[]);
+ async doPrint(sys,opt){const T=this.T;if(!T||!T.els.length)return toast('Add something to the label first');if(!this.validateInputs())return;if(this.askFields().length)this.askSave();this._logB='B'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);const _sd=this._askMode==='fill'?this.seqInfo().drv:null;if(_sd)return this.doSeqPrint(sys,opt,0,[]);
   const batchEl=this.dbBatchEl(),batch=opt?!!opt.batch:!!(batchEl&&$('#pr_batch')&&$('#pr_batch').checked),baseVars=this.srcVars(this.printVars||''),plan=this.printPlan(),serOn=this.hasSerial(),n0=plan?plan.copies:(opt?Math.max(1,+opt.n||1):Math.max(1,+((($('#pr_n')||{}).value))||1)),n=(!plan&&serOn)?Math.min(500,n0):n0,jobs=[],dpi=LabelPrint.profile().lpDpi;
   if(plan){if(plan.total>500)return toast('Max 500 labels per batch');if(plan.mode!=='current')return this.doBatchPrint(sys,plan,0,0,[])}
   if(!sys&&!(await printerOk())){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}
   if(batch){const rows=this.dataRows(batchEl.src);if(!rows.length)return toast('No rows to print');rows.forEach(row=>jobs.push({row,copies:1}))}else jobs.push({row:null,copies:n});
-  const cvs=[];let si=0,lastSi=-1;for(const job of jobs)for(let i=0;i<job.copies;i++){const ctx={...this.pctx,vars:{...baseVars},row:job.row,copy:i,si,now:new Date(),counters:{}};lastSi=si++;this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi))}
-  if(sys||(!Native.on&&DB.d.set.conn==='browser'&&printerReady())){try{this.sysPrintList(T,cvs);this.serAdvance(lastSi);closeAll();toast(cvs.length+' label(s) sent to system print');return}catch(e){return toast('Print failed: '+(e.message||e))}}
+  const cvs=[],lctx=[];let si=0,lastSi=-1;for(const job of jobs)for(let i=0;i<job.copies;i++){const ctx={...this.pctx,vars:{...baseVars},row:job.row,copy:i,si,now:new Date(),counters:{}};lastSi=si++;this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi));lctx.push(ctx)}
+  if(sys||(!Native.on&&DB.d.set.conn==='browser'&&printerReady())){try{this.sysPrintList(T,cvs);this.logPrint(lctx);this.serAdvance(lastSi);closeAll();toast(cvs.length+' label(s) sent to system print');return}catch(e){return toast('Print failed: '+(e.message||e))}}
   try{const parts=cvs.map(cv=>LabelPrint.bytes(T,this.bits(this.fitCv(cv)),1)),len=parts.reduce((s,p)=>s+p.length,0),all=new Uint8Array(len);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});
-   PrintQueue.enqueue({name:T.name||'Label',copies:cvs.length,bytes:all,meta:{label:T.name,w:T.w,h:T.h,lang:LabelPrint.lang(T)}});this.serAdvance(lastSi);closeAll();toast(cvs.length+' label(s) added to print queue')}
-  catch(e){if(!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}toast('Printer problem ('+(e.message||e)+') — opening system print');try{this.sysPrintList(T,cvs);this.serAdvance(lastSi);closeAll()}catch(x){}}}
+   PrintQueue.enqueue({name:T.name||'Label',copies:cvs.length,bytes:all,meta:{label:T.name,w:T.w,h:T.h,lang:LabelPrint.lang(T)}});this.logPrint(lctx);this.serAdvance(lastSi);closeAll();toast(cvs.length+' label(s) added to print queue')}
+  catch(e){if(!printerReady()){const o={batch,n};return printerPrompt(()=>this.doPrint(0,o))}toast('Printer problem ('+(e.message||e)+') — opening system print');try{this.sysPrintList(T,cvs);this.logPrint(lctx);this.serAdvance(lastSi);closeAll()}catch(x){}}}
 ,
  /* ---------- sequence print: range / list, virtual records (22J-quick-2) ---------- */
  async doSeqPrint(sys,opt,start,parts){const T=this.T;if(!T||!T.els.length)return toast('Add something to the label first');
@@ -1471,36 +1471,83 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   const baseVars=this.srcVars(this.printVars||''),dpi=LabelPrint.profile().lpDpi,out=parts||[];
   const dateF=this.askFields().find(x=>x.type==='date'),dInc=dateF?Math.max(0,Math.min(365,+((this._sqDate||{})[dateF.name]||0))):0;
   const dbase=dateF?new Date((this._askDates||{})[dateF.name]||new Date()):null,dFmt=dateF?(this._askFmt[dateF.name]||'DD/MM/YYYY'):'';
-  let done=out.length,lastSi=-1;this._batchCancel=false;
+  let done=out.length,lastSi=-1;this._batchCancel=false;const lctx=[];this._logB='B'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   if(!sys&&!(await printerOk()))return printerPrompt(()=>this.doSeqPrint(sys,opt,start,out),'Connect to continue from label '+(start+1)+'.');
   const sysMode=sys||(!Native.on&&DB.d.set.conn==='browser'&&printerReady());
-  if(sysMode){const cvs=[];for(let i=start;i<labels.length;i++){if(this._batchCancel)break;const ctx=this.seqCtx(T,labels[i],i,baseVars,dateF,dInc,dbase,dFmt);lastSi=i;this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi));done++;this.batchSheet(done,total,false)}
-   this._batchOpen=false;closeAll();if(cvs.length){try{this.sysPrintList(T,cvs);this.serAdvance(lastSi);toast(cvs.length+' label(s) sent to system print')}catch(e){toast('Print failed: '+(e.message||e))}}return}
+  if(sysMode){const cvs=[];for(let i=start;i<labels.length;i++){if(this._batchCancel)break;const ctx=this.seqCtx(T,labels[i],i,baseVars,dateF,dInc,dbase,dFmt);lastSi=i;this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi));lctx.push(ctx);done++;this.batchSheet(done,total,false)}
+   this._batchOpen=false;closeAll();if(cvs.length){try{this.sysPrintList(T,cvs);this.logPrint(lctx);this.serAdvance(lastSi);toast(cvs.length+' label(s) sent to system print')}catch(e){toast('Print failed: '+(e.message||e))}}return}
   for(let i=start;i<labels.length;i++){if(this._batchCancel)break;
    if(!printerReady()){this._batchOpen=false;return printerPrompt(()=>this.doSeqPrint(sys,opt,i,out),'Connect to continue from label '+(i+1)+'.')}
    const ctx=this.seqCtx(T,labels[i],i,baseVars,dateF,dInc,dbase,dFmt);lastSi=i;this.advanceCounters(ctx);await this.prep(T,ctx);const cv=await this.bitmap(T,ctx,dpi),bytes=LabelPrint.bytes(T,this.bits(this.fitCv(cv)),1);
    try{await Thermal.send(bytes)}catch(e){if(!printerReady()){this._batchOpen=false;return printerPrompt(()=>this.doSeqPrint(sys,opt,i,out),'Connect to continue from label '+(i+1)+'.')}this._batchOpen=false;closeAll();toast('Printer problem ('+(e.message||e)+')');return}
-   out.push(bytes);done++;this.batchSheet(done,total,false);const dl=LabelPrint.profile().lpDelay;if(dl>0)await new Promise(res=>setTimeout(res,dl))}
+   out.push(bytes);lctx.push(ctx);done++;this.batchSheet(done,total,false);const dl=LabelPrint.profile().lpDelay;if(dl>0)await new Promise(res=>setTimeout(res,dl))}
   this._batchOpen=false;closeAll();
   if(out.length){try{let len=0;out.forEach(p=>len+=p.length);const all=new Uint8Array(len);let o=0;out.forEach(p=>{all.set(p,o);o+=p.length});PrintQueue.addHistory({name:'Batch: '+done+' labels',copies:done,data:PrintQueue.b64(all),meta:{label:T.name,w:T.w,h:T.h,lang:LabelPrint.lang(T),batch:done}})}catch(e){}}
-  if(out.length)this.serAdvance(lastSi);this.draw();this.tools();toast(this._batchCancel?done+' of '+total+' label(s) printed':done+' label(s) printed')},
+  if(out.length)this.serAdvance(lastSi);this.logPrint(lctx);this.draw();this.tools();toast(this._batchCancel?done+' of '+total+' label(s) printed':done+' label(s) printed')},
 
  async doBatchPrint(sys,plan,start,startCopy,sent){const T=this.T;if(!T)return;if(plan.total>500)return toast('Max 500 labels per batch');const origRec=this._batchOrigRec!==undefined?this._batchOrigRec:T.dsRec;this._batchOrigRec=origRec;
-  const baseVars=this.srcVars(this.printVars||''),dpi=LabelPrint.profile().lpDpi,total=plan.recs.length*plan.copies,parts=sent||[];let done=parts.length,lastSi=-1;this._batchCancel=false;
+  const baseVars=this.srcVars(this.printVars||''),dpi=LabelPrint.profile().lpDpi,total=plan.recs.length*plan.copies,parts=sent||[];let done=parts.length,lastSi=-1;this._batchCancel=false;const lctx=[];this._logB='B'+Date.now().toString(36)+Math.random().toString(36).slice(2,5);
   const startRec=plan.recs[start]!==undefined?plan.recs[start]+1:1;
   if(!sys&&!(await printerOk())){this._batchOpen=false;return printerPrompt(()=>this.doBatchPrint(sys,plan,start,startCopy,parts),'Connect to continue from record '+startRec+'.')}
   const sysMode=sys||(!Native.on&&DB.d.set.conn==='browser'&&printerReady());
-  if(sysMode){const cvs=[];for(let i=start;i<plan.recs.length;i++){if(this._batchCancel)break;const rec=plan.recs[i];T.dsRec=rec;const c0=i===start?startCopy:0;for(let c=c0;c<plan.copies;c++){if(this._batchCancel)break;const si=i*plan.copies+c,ctx={...this.pctx,vars:{...baseVars},row:null,copy:c,si,now:new Date(),counters:{}};lastSi=si;this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi));done++;this.batchSheet(done,total,false)}}
-   this._batchOpen=false;closeAll();if(cvs.length){try{this.sysPrintList(T,cvs);this.serAdvance(lastSi);toast(cvs.length+' label(s) sent to system print')}catch(e){toast('Print failed: '+(e.message||e))}}T.dsRec=origRec;delete this._batchOrigRec;this.draw();this.tools();return}
+  if(sysMode){const cvs=[];for(let i=start;i<plan.recs.length;i++){if(this._batchCancel)break;const rec=plan.recs[i];T.dsRec=rec;const c0=i===start?startCopy:0;for(let c=c0;c<plan.copies;c++){if(this._batchCancel)break;const si=i*plan.copies+c,ctx={...this.pctx,vars:{...baseVars},row:null,copy:c,si,now:new Date(),counters:{}};lastSi=si;this.advanceCounters(ctx);await this.prep(T,ctx);cvs.push(await this.bitmap(T,ctx,dpi));lctx.push(ctx);done++;this.batchSheet(done,total,false)}}
+   this._batchOpen=false;closeAll();if(cvs.length){try{this.sysPrintList(T,cvs);this.logPrint(lctx);this.serAdvance(lastSi);toast(cvs.length+' label(s) sent to system print')}catch(e){toast('Print failed: '+(e.message||e))}}T.dsRec=origRec;delete this._batchOrigRec;this.draw();this.tools();return}
   for(let i=start;i<plan.recs.length;i++){if(this._batchCancel)break;const rec=plan.recs[i];T.dsRec=rec;const c0=i===start?startCopy:0;
    for(let c=c0;c<plan.copies;c++){if(this._batchCancel)break;
     if(!printerReady()){this._batchOpen=false;return printerPrompt(()=>this.doBatchPrint(sys,plan,i,c,parts),'Connect to continue from record '+(rec+1)+'.')}
     const si=i*plan.copies+c,ctx={...this.pctx,vars:{...baseVars},row:null,copy:c,si,now:new Date(),counters:{}};lastSi=si;this.advanceCounters(ctx);await this.prep(T,ctx);const cv=await this.bitmap(T,ctx,dpi),bytes=LabelPrint.bytes(T,this.bits(this.fitCv(cv)),1);
     try{await Thermal.send(bytes)}catch(e){if(!printerReady()){this._batchOpen=false;return printerPrompt(()=>this.doBatchPrint(sys,plan,i,c,parts),'Connect to continue from record '+(rec+1)+'.')}this._batchOpen=false;closeAll();toast('Printer problem ('+(e.message||e)+')');return}
-    parts.push(bytes);done++;this.batchSheet(done,total,false);const dl=LabelPrint.profile().lpDelay;if(dl>0)await new Promise(r=>setTimeout(r,dl))}}
+    parts.push(bytes);lctx.push(ctx);done++;this.batchSheet(done,total,false);const dl=LabelPrint.profile().lpDelay;if(dl>0)await new Promise(r=>setTimeout(r,dl))}}
   this._batchOpen=false;closeAll();
   if(parts.length){try{let len=0;parts.forEach(p=>len+=p.length);const all=new Uint8Array(len);let o=0;parts.forEach(p=>{all.set(p,o);o+=p.length});PrintQueue.addHistory({name:'Batch: '+done+' labels',copies:done,data:PrintQueue.b64(all),meta:{label:T.name,w:T.w,h:T.h,lang:LabelPrint.lang(T),batch:done}})}catch(e){}}
-  if(parts.length)this.serAdvance(lastSi);T.dsRec=origRec;delete this._batchOrigRec;this.draw();this.tools();toast(done+' label(s) printed')},
+  if(parts.length)this.serAdvance(lastSi);this.logPrint(lctx);T.dsRec=origRec;delete this._batchOrigRec;this.draw();this.tools();toast(done+' label(s) printed')},
+ /* ---------- print log + CSV export (22J-quick-3) ---------- */
+ logAll(){try{const o=this.getStore();return Array.isArray(o.printLog)?o.printLog:[]}catch(e){return[]}},
+ logDate(ts){const d=new Date(ts);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')},
+ logTime(ts){const d=new Date(ts),p=n=>String(n).padStart(2,'0');return p(d.getHours())+':'+p(d.getMinutes())},
+ logValues(ctx){const out={},add=(k,v)=>{k=String(k||'').trim();if(!k)return;let n=2,base=k;while(out[k]!==undefined)k=base+' '+n++;v=v==null?'':String(v);if(v!=='')out[k]=v};const T=this.T;if(!T)return out;
+  for(const f of this.askFields()){let v=null;try{v=this.askVal(f.e,ctx)}catch(e){}if(v!==null&&v!==undefined&&String(v)!=='')add(f.name,v)}
+  for(const e of (T.els||[])){if(this.hasAsk(e))continue;const s=e.src||{};let k='';
+   if(e.type==='barcode')k='Barcode';else if(e.type==='qr')k='QR';else if(s.type==='datetime'||s.type==='offset')k='Date';else if(String(e.text||'').indexOf('{{#serial}}')>=0)k='Serial';else continue;
+   let v='';try{v=this.val(e,ctx)}catch(x){v=''}if(v!==''&&v!=null)add(k,v)}
+  return out},
+ logPrint(ctxs){if(!ctxs||!ctxs.length)return;const T=this.T;if(!T)return;const now=new Date().toISOString(),batch=this._logB||'';
+  const list=ctxs.map(ctx=>{let values={};try{values=this.logValues(ctx)}catch(e){}return{id:(typeof uid==='function'?uid():'e'+Date.now()+Math.random().toString(36).slice(2,6)),ts:now,labelId:T.id||'',name:T.name||'Label',size:this.sizeText(T),copies:1,values,batch}});
+  try{const o=this.getStore(),a=Array.isArray(o.printLog)?o.printLog:[];o.printLog=a.concat(list).slice(-5000);this.saveStore(o)}catch(e){}},
+ logFiltered(){let a=this.logAll().slice().reverse();const r=this._logRange||'all';
+  if(r==='today'){const k=this.logDate(new Date().toISOString());a=a.filter(e=>this.logDate(e.ts)===k)}
+  else if(r==='7'){const cut=Date.now()-7*864e5;a=a.filter(e=>+new Date(e.ts)>=cut)}
+  const id=this._logLabel||'';if(id)a=a.filter(e=>e.labelId===id);return a},
+ logMain(e){const v=e.values||{},keys=Object.keys(v);for(const k of ['Serial','Barcode','QR','Code']){const hit=keys.find(x=>x===k||x.indexOf(k)===0);if(hit)return v[hit]}return keys.length?v[keys[0]]:''},
+ logSheet(id){const all=this.logAll(),entry=id?all.find(x=>x.id===id):null;if(id&&!entry)return;
+  if(!this._logRange)this._logRange='all';const list=this.logFiltered(),total=list.length,labelName=(()=>{if(!this._logLabel)return 'All labels';const l=(DB.d.labels||[]).find(x=>x.id===this._logLabel);return l?l.name:this._logLabel})();
+  if(entry){openSheet(`<h3>${esc(entry.name||'Label')}</h3><div class="lddet"><div><span>Date</span><b>${this.logDate(entry.ts)} ${this.logTime(entry.ts)}</b></div><div><span>Size</span><b>${esc(entry.size||'')}</b></div><div><span>Copies</span><b>${entry.copies||1}</b></div><div><span>Batch</span><b>${esc(entry.batch||'—')}</b></div></div>${Object.keys(entry.values||{}).length?`<div class="lddet" style="margin-top:8px">${Object.entries(entry.values).map(([k,v])=>`<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`:'<p class="mut" style="margin-top:10px">No field values for this label.</p>'}<div class="acts"><button class="btn o" onclick="LD.logSheet()">${I('back',15)} Back</button></div>`,'bottom');return}
+  const ranges=[['today','Today'],['7','7 days'],['all','All']];
+  openSheet(`<h3>Print log</h3><div class="ldchips" style="margin:6px 0 8px">${ranges.map(([k,l])=>`<button type="button" class="${(this._logRange||'all')===k?'on':''}" onclick="LD.logSet('${k}')">${l}</button>`).join('')}<button type="button" onclick="LD.logPickLabel(this)">${I('list',14)} ${esc(labelName)}</button></div>${this._logNotice?`<div class="ldmsg warn" style="display:flex;align-items:center;justify-content:space-between;gap:8px"><span>${esc(this._logNotice)}</span><button type="button" class="btn o sm" onclick="LD.logUndoClear()">Undo</button></div>`:''}<div class="ldmsg" id="logtotal"><b>${total}</b> label${total===1?'':'s'} printed${all.length>=5000?' • Showing latest 5000':''}</div><div id="loglist" style="max-height:46vh;overflow:auto;margin:0 0 10px">${list.length?list.map(e=>{const main=this.logMain(e);return `<div class="pqitem" role="button" tabindex="0" style="min-height:44px;cursor:pointer" onclick="LD.logSheet('${e.id}')"><span class="pqdot done"></span><div class="pqmain"><b>${esc(e.name||'Label')}</b><small>${this.logTime(e.ts)} • ${esc(main)} • ${e.copies||1} cop${(e.copies||1)===1?'y':'ies'}</small></div>${I('right',14)}</div>`}).join(''):'<div class="pqempty">No prints for this filter.</div>'}</div><div class="acts"><button class="btn b" onclick="LD.logExport()">${I('down',16)} Export CSV</button><button class="btn o" onclick="LD.logCopy()">Copy for Sheets</button><button class="btn o danger" onclick="LD.logClear()">Clear log</button></div>`,'bottom')},
+ logSet(r){this._logRange=['today','7','all'].includes(r)?r:'all';this.logSheet()},
+ logPickLabel(btn){const seen={},opts=[];for(const e of this.logAll()){const k=e.labelId||'';if(seen[k])continue;seen[k]=1;opts.push({value:k,label:e.name||'Label'})}
+  opts.sort((a,b)=>String(a.label).localeCompare(String(b.label)));opts.unshift({value:'',label:'All labels'});
+  if(typeof mxMenu!=='function'){this._logLabel='';return this.logSheet()}
+  mxMenu(btn,opts,this._logLabel||'',v=>{this._logLabel=v||'';this.logSheet()},'Label')},
+ logFields(list){const seen={},cols=[];for(const e of list.slice().reverse())for(const k of Object.keys(e.values||{}))if(!seen[k]){seen[k]=1;cols.push(k)}return cols},
+ logCsvText(list){const cols=this.logFields(list),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+  const head=['Date','Time','Label','Size','Copies'].concat(cols).map(q).join(',');
+  const rows=list.slice().reverse().map(e=>{const v=e.values||{};return [this.logDate(e.ts),this.logTime(e.ts),e.name||'',e.size||'',e.copies||1].concat(cols.map(c=>v[c]==null?'':String(v[c]))).map(q).join(',')});
+  return '\ufeff'+head+'\r\n'+rows.join('\r\n')+'\r\n'},
+ logTsvText(list){const cols=this.logFields(list),cl=v=>String(v==null?'':v).replace(/[\t\r\n]+/g,' ');
+  const head=['Date','Time','Label','Size','Copies'].concat(cols).join('\t');
+  const rows=list.slice().reverse().map(e=>{const v=e.values||{};return [this.logDate(e.ts),this.logTime(e.ts),e.name||'',e.size||'',e.copies||1].concat(cols.map(c=>cl(v[c]==null?'':v[c]))).join('\t')});
+  return [head].concat(rows).join('\n')},
+ logExport(){const list=this.logFiltered();if(!list.length)return toast('No print log entries');const txt=this.logCsvText(list),name='mexigo-print-log-'+this.logDate(new Date().toISOString())+'.csv',blob=new Blob([txt],{type:'text/csv;charset=utf-8'});
+  try{if(typeof navigator!=='undefined'&&navigator.share&&typeof File!=='undefined'){const f=new File([blob],name,{type:'text/csv'}),can=!navigator.canShare||navigator.canShare({files:[f]});if(can){navigator.share({files:[f],title:'Print log',text:'Mexigo print log'}).then(()=>toast('Shared')).catch(err=>{if(err&&err.name==='AbortError')return;this.logSave(name,blob)});return}}}catch(e){}
+  this.logSave(name,blob)},
+ logSave(name,blob){if(typeof Save!=='undefined'&&Save.blob)Save.blob(name,blob);else{const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click()}toast('CSV downloaded')},
+ logCopy(){const list=this.logFiltered();if(!list.length)return toast('No print log entries');const t=this.logTsvText(list);
+  try{if(typeof navigator!=='undefined'&&navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(()=>toast('Copied for Google Sheets')).catch(()=>this.logCopyFallback(t));return}}catch(e){}
+  this.logCopyFallback(t)},
+ logCopyFallback(t){try{const a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();const ok=document.execCommand&&document.execCommand('copy');document.body.removeChild(a);toast(ok?'Copied for Google Sheets':'Copy not available')}catch(e){toast('Copy not available')}},
+ logClear(){const ask=typeof mxConfirm==='function'?mxConfirm('Clear the print log?',{okText:'Clear',danger:1}):Promise.resolve(false);Promise.resolve(ask).then(ok=>{if(!ok)return;this._logUndo=this.logAll();try{const o=this.getStore();o.printLog=[];this.saveStore(o)}catch(e){}this._logNotice='Print log cleared';this.logSheet();toast('Print log cleared')})},
+ logUndoClear(){if(!this._logUndo)return;try{const o=this.getStore();o.printLog=this._logUndo.slice(-5000);this.saveStore(o)}catch(e){}this._logUndo=null;this._logNotice='';this.logSheet();toast('Print log restored')},
 };
 
 /* line patterns: id, label (SVG preview drawn by LD.patSvg) */
@@ -1531,7 +1578,7 @@ V.labels=()=>{const pro=LD.pro(),L=DB.d.labels||[],cat=LD.filterCat||'all',brows
  const rail=`<div class="lrail" id="lrail"><button type="button" class="${lf==='all'?'on':''}" onclick="LD.lcatSet('all')">All <em>${L.length}</em></button><button type="button" class="${lf==='fav'?'on':''}" onclick="LD.lcatSet('fav')">Favourites <em>${L.filter(t=>t.fav).length}</em></button><button type="button" class="${lf==='recent'?'on':''}" onclick="LD.lcatSet('recent')">Recent</button>${cats.map(c=>`<button type="button" class="${lf===c?'on':''}" data-cat="${esc(c)}" onclick="LD.lcatSet(this.dataset.cat)" onpointerdown="LD.catHold(this,this.dataset.cat)" onpointerup="LD.catHoldEnd()" onpointerleave="LD.catHoldEnd()" onpointercancel="LD.catHoldEnd()">${esc(c)}</button>`).join('')}<button type="button" class="lnewcat" onclick="LD.labelCatNew()">+ New category</button></div>`;
  if(LD.land==='tpl')return LD.tplPage();
  if(!browse)return `<div class="pagehead"><div><h1>Pro Label Studio</h1><p>Precision labels • jewellery rat-tail tags • barcodes</p></div><span class="pill ${pro?'ok':'low'}">${pro?'Pro templates ON':'Free plan'}</span></div>
-  <div class="lhome"><button class="btn o w" style="margin:0 0 10px" onclick="LD.tplOpen()">${I('layout',18)} Templates · 24 original designs</button>${land}
+  <div class="lhome"><button class="btn o w" style="margin:0 0 10px" onclick="LD.tplOpen()">${I('layout',18)} Templates · 24 original designs</button><button class="btn o w" style="margin:0 0 10px" onclick="LD.logSheet()">${I('list',18)} Print log</button>${land}
   ${L.length?`<div class="lhrow"><div class="lsearch">${I('search',18)}<input id="lhq" type="search" placeholder="Search labels" autocomplete="off" oninput="LD.hsearch(this.value)" value="${esc(LD.hq||'')}"></div><button type="button" class="btn o lsortb" onclick="LD.hsortMenu(this)" aria-label="Sort labels">${I('chev',15)}<span>${sortName}</span></button></div>`:''}
   ${rail}
   ${L.length?`<div class="ldchips lhsize" id="lhsize"><button type="button" data-s="all" class="${!LD.hsz||LD.hsz==='all'?'on':''}" onclick="LD.hsizeSet('all')">All</button>${sizes.map(s=>`<button type="button" data-s="${esc(s)}" class="${LD.hsz===s?'on':''}" onclick="LD.hsizeSet(this.dataset.s)">${esc(s)}</button>`).join('')}</div>`:''}
