@@ -285,7 +285,9 @@ const LP_MM=x=>Math.round((+x||0)*10)/10;
 
 const LabelPrint={
  wizT:null,
- profile(){const s=DB.d.set||{},p={};Object.keys(LP_DEF).forEach(k=>p[k]=s[k]===undefined?LP_DEF[k]:s[k]);
+ profiles(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');return Array.isArray(o.printProfiles)?o.printProfiles:[]}catch(e){return[]}},
+ profile(T){const s=DB.d.set||{},p={};Object.keys(LP_DEF).forEach(k=>p[k]=s[k]===undefined?LP_DEF[k]:s[k]);
+  const pr=T&&T.profileId?this.profiles().find(x=>x.id===T.profileId):null;if(pr)['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)p[k]=pr[k]});
   p.lpLang=LP_LANGS.some(x=>x[0]===p.lpLang)?p.lpLang:'auto';
   p.lpDpi=+p.lpDpi===300?300:203;
   p.lpSpeed=Math.max(1,Math.min(12,Math.round(LP_NUM(p.lpSpeed,2))));
@@ -299,18 +301,18 @@ const LabelPrint={
  calKey(w,h){return LP_MM(w)+'x'+LP_MM(h)},
  getCalStore(){try{const o=JSON.parse(localStorage.getItem('mx_label_cal_v1')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return{}}},
  saveCalStore(o){try{localStorage.setItem('mx_label_cal_v1',JSON.stringify(o))}catch(e){toast('Calibration could not be saved locally')}},
- cal(T){const p=this.profile(),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),c=st[this.calKey(w,h)]||{};
+ cal(T){const p=this.profile(T),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),c=st[this.calKey(w,h)]||{};
   return{x:LP_NUM(c.x,p.lpX),y:LP_NUM(c.y,p.lpY),gap:c.gap===undefined?(p.lpGap||LP_NUM(T&&T.gap,0)):LP_NUM(c.gap,p.lpGap)}},
  setCal(T,x,y,gap){const p=this.profile(),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),k=this.calKey(w,h);
   st[k]={x:LP_NUM(x,0),y:LP_NUM(y,0),gap:LP_NUM(gap,0),ts:Date.now()};this.saveCalStore(st);
   DB.d.set.lpX=st[k].x;DB.d.set.lpY=st[k].y;DB.d.set.lpGap=st[k].gap;DB.d.set.lpCalW=LP_MM(w);DB.d.set.lpCalH=LP_MM(h);DB.save();return st[k]},
  clearCal(T){const p=this.profile(),k=this.calKey((T&&T.w)||p.lpCalW,(T&&T.h)||p.lpCalH),st=this.getCalStore();delete st[k];this.saveCalStore(st);DB.d.set.lpX=0;DB.d.set.lpY=0;DB.d.set.lpGap=0;DB.save();toast('Calibration reset for '+k+' mm')},
- lang(T){const p=this.profile(),m=T&&T.mode;if(p.lpLang!=='auto')return p.lpLang;if(m==='tsc')return 'tspl';if(m==='zpl')return 'zpl';return 'escpos'},
+ lang(T){const p=this.profile(T),m=T&&T.mode;if(p.lpLang!=='auto')return p.lpLang;if(m==='tsc')return 'tspl';if(m==='zpl')return 'zpl';return 'escpos'},
  mm2dots(mm,dpi){return Math.round((+mm||0)*(+dpi||203)/25.4)},
  shiftBits(b,dx,dy){if(!dx&&!dy)return b;const W=b.W,H=b.H,rb=b.rb,d=new Uint8Array(rb*H);
   for(let y=0;y<H;y++){const sy=y-dy;if(sy<0||sy>=H)continue;for(let x=0;x<W;x++){const sx=x-dx;if(sx<0||sx>=W)continue;const si=sy*rb+(sx>>3);if(b.d[si]&(128>>(sx&7)))d[y*rb+(x>>3)]|=128>>(x&7)}}
   return{W,H,rb,d}},
- bytes(T,b,n,opt){const p=this.profile(),lang=(opt&&opt.lang)||this.lang(T),cal=(opt&&opt.cal)||this.cal(T),dpi=(opt&&opt.dpi)||p.lpDpi;
+ bytes(T,b,n,opt){const p=this.profile(T),lang=(opt&&opt.lang)||this.lang(T),cal=(opt&&opt.cal)||this.cal(T),dpi=(opt&&opt.dpi)||p.lpDpi;
   const A=s=>Array.from(String(s),ch=>ch.charCodeAt(0)),copies=Math.max(1,Math.round(+n||1)),fl=!!T.flip,sw=T.dir===90||T.dir===270,w=sw?T.h:T.w,h=sw?T.w:T.h;
   let ox=this.mm2dots(cal.x,dpi),oy=this.mm2dots(cal.y,dpi);const gap=Math.max(0,LP_NUM(cal.gap,T.gap||0));
   if(ox<0||oy<0){b=this.shiftBits(b,ox,oy);ox=0;oy=0}
