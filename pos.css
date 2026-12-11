@@ -685,6 +685,9 @@ body.calcmode{padding-bottom:0}
 .calacts-save{position:sticky;bottom:0;z-index:2;background:var(--bg);padding-top:8px;margin-top:10px}
 .calacts-save .btn{height:48px;min-height:48px;font-weight:700}
 .lpcal2{display:block;margin-top:3px;color:var(--mut);font-size:12px;font-weight:600}
+.lptime{color:var(--mut);font-size:12px;line-height:1.4;margin-top:6px;font-weight:600;overflow-wrap:anywhere}
+.ldspin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:ldspin .7s linear infinite;vertical-align:-2px;margin-right:4px}
+@keyframes ldspin{to{transform:rotate(360deg)}}
 .pstat{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 12px;border-radius:999px;border:1px solid var(--ln);background:var(--bg2);color:var(--mut);font:700 11.5px/1 'Plus Jakarta Sans',Sora,system-ui,sans-serif;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;flex:none}
 .pstat:before{content:'';width:7px;height:7px;border-radius:50%;background:var(--mut);flex:none}
 .pstat.ok{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 45%,var(--ln))}.pstat.ok:before{background:var(--ok)}

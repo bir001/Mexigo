@@ -94,6 +94,8 @@ function printerState(){try{
  if(c==='bt'||c==='usb')return printerReady()?{k:'ok',t:'Connected'+(nm?': '+nm:''),name:nm}:{k:'warn',t:'Connecting…',name:nm};
  return{k:'bad',t:'Not connected',name:''}}catch(e){return{k:'bad',t:'Not connected',name:''}}}
 function printerChip(){const s=printerState();return `<button type="button" class="pstat ${s.k}" onclick="printerHub()" title="Printer status">${esc(s.t)}</button>`}
+function fastChipHtml(){try{const on=typeof Thermal!=='undefined'?Thermal.fast:false;return `<div class="ldchips" style="margin:8px 0 0"><button type="button" class="${on?'on':''}" data-fast onclick="printerFast()" title="Fast sends bigger chunks with almost no wait">⚡ Fast mode ${on?'ON':'OFF'}</button></div>`}catch(e){return''}}
+function printerFast(){if(typeof Thermal==='undefined')return;Thermal.setFast(!Thermal.fast);const on=Thermal.fast;document.querySelectorAll('[data-fast]').forEach(b=>{b.classList.toggle('on',on);b.textContent='⚡ Fast mode '+(on?'ON':'OFF')})}
 function printerSaved(){const a=DB.d.set&&DB.d.set.savedPrinters;return Array.isArray(a)?a.slice(0,3):[]}
 function printerSaveSaved(){try{const s=DB.d.set||{},nm=String(s.pname||(typeof printerState==='function'?printerState().name:'')||'').trim();if(!nm)return;const a=printerSaved().filter(x=>String(x.name||'').toLowerCase()!==nm.toLowerCase());a.unshift({name:nm,conn:s.conn||'browser'});s.savedPrinters=a.slice(0,3);DB.save()}catch(e){}}
 function printerFail(msg){openSheet(`<h3>Printer not connected</h3><p class="mut" style="margin:0 0 10px">${msg||'Printer not found. Turn it on and keep it close.'}</p><div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',18)} Retry</button><button class="btn o" onclick="printerCancel()">Cancel</button></div>`)}
@@ -102,7 +104,7 @@ function printerHub(){if(typeof Native!=='undefined'&&Native.on){printerSheet();
  openSheet(`<h3>Printer</h3><div class="lpstrip"><div><small>Current printer</small><b>${esc(st.name||(s.conn==='rawbt'?'RawBT':'No printer'))}</b><span class="lpcal2">${esc(st.t)} • ${esc(String(s.conn||'browser').toUpperCase())}</span></div><button class="btn o sm" onclick="printerConnect()">${st.k==='ok'?'Test connection':'Reconnect'}</button></div>
  <div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',16)} Connect / Reconnect</button>${String(s.pname||'').trim()?`<button class="btn o" onclick="printerForget()">Forget printer</button>`:''}</div>
  <label class="lb" style="margin-top:12px">Saved printers</label>${a.length?a.map((p,i)=>`<div class="lyr"><div class="lyt" onclick="printerUseSaved(${i})"><b>${esc(p.name)}</b><small>${esc(String(p.conn||'browser').toUpperCase())}</small></div><button onclick="printerUseSaved(${i})" title="Use">${I('check',16)}</button><button onclick="printerRenameSaved(${i})" title="Rename">${I('tag',16)}</button></div>`).join(''):'<p class="mut" style="font-size:12.5px">None yet. Connect a printer to save it here.</p>'}
- <p class="muted" style="font-size:12px;margin-top:8px">${a.length}/3 saved. Tap a saved printer to switch to it.</p>`)}
+ <p class="muted" style="font-size:12px;margin-top:8px">${a.length}/3 saved. Tap a saved printer to switch to it.</p>${fastChipHtml()}<div class="lptime" id="lptime">${typeof LabelPrint!=='undefined'?LabelPrint.timingLine():''}</div>`)}
 function printerUseSaved(i){const p=printerSaved()[i];if(!p)return;const s=DB.d.set;s.pname=p.name;s.conn=p.conn||'browser';DB.save();printerHub();if(printerReady())toast('Printer ready: '+p.name);else printerConnect()}
 async function printerRenameSaved(i){const p=printerSaved()[i];if(!p)return;const v=await mxPrompt('Printer name',p.name);if(v===null||v===undefined)return;const nm=String(v).trim().slice(0,32);if(!nm)return toast('Enter a name');const s=DB.d.set,a=printerSaved();a[i]={...p,name:nm};s.savedPrinters=a;if(String(s.pname||'')===p.name)s.pname=nm;DB.save();printerHub()}
 function printerForget(){const s=DB.d.set;s.pname='';DB.save();toast('Printer forgotten');printerHub()}
@@ -310,7 +312,10 @@ const LP_NUM=(v,d)=>{const x=+v;return Number.isFinite(x)?x:d};
 const LP_MM=x=>Math.round((+x||0)*10)/10;
 
 const LabelPrint={
- wizT:null,
+ wizT:null,timing:null,
+ setTiming(t){this.timing={...t,ts:Date.now()};this.paintTiming()},
+ timingLine(){const t=this.timing;if(!t)return 'Last print: no timing yet';const r=n=>Math.max(0,Math.round(+n||0));return `Last print: render ${r(t.render)} ms, encode ${r(t.encode)} ms, connect ${r(t.connect)} ms, send ${r(t.send)} ms${t.handoff?' · App handoff '+r(t.handoff)+' ms':''}`},
+ paintTiming(){try{const el=document.getElementById('lptime');if(el)el.textContent=this.timingLine()}catch(e){}},
  profiles(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');return Array.isArray(o.printProfiles)?o.printProfiles:[]}catch(e){return[]}},
  profile(T){const s=DB.d.set||{},p={};Object.keys(LP_DEF).forEach(k=>p[k]=s[k]===undefined?LP_DEF[k]:s[k]);
   const pr=T&&T.profileId?this.profiles().find(x=>x.id===T.profileId):null;if(pr)['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)p[k]=pr[k]});
@@ -426,15 +431,17 @@ const PrintQueue={
  setQ(a){const n=this.writeArr(this.KEY,a);if(n<a.length)toast('Print queue storage is full — oldest jobs were dropped')},
  hist(){try{const a=JSON.parse(localStorage.getItem(this.HKEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}},
  setHist(a){this.writeArr(this.HKEY,a)},
- enqueue(job){const q=this.q(),id=uid();q.push({id,ts:Date.now(),name:job.name||'Label',copies:Math.max(1,+job.copies||1),status:'pending',tries:0,data:this.b64(job.bytes||new Uint8Array()),meta:job.meta||{}});this.setQ(q.slice(-40));this.paint();this.process();return id},
+ enqueue(job,cb){const q=this.q(),id=uid();q.push({id,ts:Date.now(),name:job.name||'Label',copies:Math.max(1,+job.copies||1),status:'pending',tries:0,data:this.b64(job.bytes||new Uint8Array()),meta:job.meta||{}});this.setQ(q.slice(-40));this.paint();if(typeof cb==='function'){this._cb=this._cb||{};this._cb[id]=cb}this.process();return id},
  b64(bytes){let s='';for(let i=0;i<bytes.length;i+=8192)s+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));return btoa(s)},
  unb64(s){const bin=atob(s||''),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u},
  counts(){const q=this.q(),c={pending:0,active:0,error:0};q.forEach(j=>{if(c[j.status]!==undefined)c[j.status]++});return c},
  async process(){if(this.busy||this.paused)return;const q=this.q(),i=q.findIndex(j=>j.status==='pending');if(i<0){this.busy=false;this.paint();return}
   this.busy=true;const id=q[i].id;q[i].status='active';q[i].tries=(q[i].tries||0)+1;this.setQ(q);this.paint();
   try{await Thermal.send(this.unb64(q[i].data));const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='done';this.addHistory(j)}this.setQ(cur.filter(x=>x.id!==id));this.paint();
-   const d=LabelPrint.profile().lpDelay;if(d>0)await new Promise(r=>setTimeout(r,d))}
-  catch(e){const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='error';j.error=e&&e.message?e.message:String(e)}this.setQ(cur);this.paint();toast('Print queue: '+((e&&e.message)||e))}
+   if(this._cb&&this._cb[id]){const cb=this._cb[id];delete this._cb[id];try{cb({ok:true,job:j,timing:Thermal.last})}catch(e){}}
+   const d=(typeof Thermal!=='undefined'&&Thermal.fast)?0:LabelPrint.profile().lpDelay;if(d>0)await new Promise(r=>setTimeout(r,d))}
+  catch(e){const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='error';j.error=e&&e.message?e.message:String(e)}this.setQ(cur);this.paint();toast('Print queue: '+((e&&e.message)||e));
+   if(this._cb&&this._cb[id]){const cb=this._cb[id];delete this._cb[id];try{cb({ok:false,error:(e&&e.message)||String(e),job:j,timing:Thermal.last})}catch(x){}}}
   this.busy=false;if(!this.paused)this.process()},
  pause(){this.paused=true;this.paint();toast('Print queue paused')},
  resume(){this.paused=false;this.paint();this.process();toast('Print queue resumed')},
