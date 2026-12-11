@@ -13,7 +13,7 @@ body{padding-bottom:0}main{max-width:980px;padding-bottom:26px}
 @media(min-width:560px){.hmenu{grid-template-columns:repeat(3,minmax(0,1fr))}}
 .pill{display:inline-flex;padding:4px 10px;border-radius:99px;background:var(--bg2);font-size:11px;font-weight:700;white-space:nowrap}.pill.ok{background:#dcf7e8;color:#137b43}.pill.low{background:#fff0d4;color:#986000}.pill.bad{background:#ffe1e1;color:#a12b2b}
 .row{display:flex;align-items:center;justify-content:space-between;gap:10px}.muted{color:var(--mut)}.hide{display:none!important}.danger{color:var(--bad)}
-.fg{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}.fg .full{grid-column:1/-1}.lb{font-size:12px;font-weight:700;color:var(--mut);display:block;margin:2px 0 6px}
+.fg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}.fg>div{min-width:0}.fg input,.fg select{min-width:0;max-width:100%}.fg .full{grid-column:1/-1}.lb{font-size:12px;font-weight:700;color:var(--mut);display:block;margin:2px 0 6px}
 .pos .pc .pb h4{font-size:13.5px;margin:2px 0 8px;min-height:2.6em}.pos .pc .pi{aspect-ratio:4/3}
 @media(min-width:640px){.stats{grid-template-columns:repeat(4,1fr)}.quick{grid-template-columns:repeat(4,1fr)}.pos .grid{grid-template-columns:repeat(4,1fr)}}
 .stkb{position:absolute;right:8px;top:8px;background:var(--glass);border-radius:99px;padding:3px 9px;font:700 10.5px Sora}
@@ -356,11 +356,11 @@ main{padding:6px 16px calc(var(--nav-h) + env(safe-area-inset-bottom) + 24px)}.p
 .ldchips{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}.ldchips button{border:1.5px solid var(--ln);background:var(--sf);border-radius:99px;padding:8px 14px;font-weight:600;font-size:13px;color:var(--ink)}
 .icg{display:grid;grid-template-columns:repeat(8,1fr);gap:6px;margin-bottom:12px}.icg button{aspect-ratio:1;border:1.5px solid var(--ln);background:var(--sf);border-radius:10px;font-size:20px}.icg .on{border-color:var(--b);background:color-mix(in srgb,var(--b) 10%,var(--sf))}
 details.ds{border:1.5px solid var(--ln);border-radius:16px;padding:12px 14px;margin-bottom:12px;background:var(--sf)}details.ds summary{font-weight:700;cursor:pointer;display:flex;align-items:center;gap:8px;min-height:44px;list-style:none}details.ds summary::-webkit-details-marker{display:none}details.ds summary span{flex:1}details.ds summary svg{flex:none;color:var(--mut);transition:transform .2s}details.ds[open] summary svg{transform:rotate(180deg)}details.ds[open] summary{margin-bottom:12px}
-#sheet .ldnew .fg{gap:0 8px}
-.ldchips button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;line-height:1}
+#sheet .ldnewform .fg{gap:0 8px}
+.ldchips button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;line-height:1;white-space:nowrap;max-width:100%}
 .ldpaste{width:100%;min-height:110px;margin:0;padding:12px 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font-size:14px;line-height:1.45;resize:vertical}
 .ldchips-s{margin-bottom:12px}
-.ldhint{font-size:11.5px;line-height:1.45;margin:-4px 0 10px}
+.ldhint{font-size:11.5px;line-height:1.45;margin:2px 0 12px}
 .ldnewacts{position:sticky;bottom:0;z-index:3;background:var(--bg);padding:8px 0 calc(4px + env(safe-area-inset-bottom,0px));margin-top:2px}
 .ldnewacts .btn{width:100%;height:48px;min-height:48px;margin:0}
 .lcard{display:flex;gap:14px;align-items:center}.lcard .th2{width:96px;flex:none;background:#fff;border:1px solid var(--ln);border-radius:10px;padding:6px;display:grid;place-items:center;min-height:52px}.lcard .th2 img{max-width:100%;max-height:70px}
@@ -1940,3 +1940,12 @@ body.piccrop-open{overflow:hidden}
 .piccrop-chips button.on{border-color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
 .piccrop-acts{display:flex;gap:8px;flex:none}
 .piccrop-acts .btn{flex:1;min-height:44px}
+
+/* ---- 22S: sheet layout — column flow, internal scroll, sticky title/footer ---- */
+#sheet{display:flex;flex-direction:column;overflow:hidden;overscroll-behavior:contain}
+#sheet-body{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#sheet h3{position:sticky;top:0;z-index:2;background:var(--bg);padding:2px 46px 8px 0;margin:0 0 4px}
+#sheet .sx{z-index:5}
+#sheet .ldnewform{display:block;width:auto;height:auto;min-height:0;padding:0;gap:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink)}
+#sheet-body>.acts{margin-top:12px}
+@media(max-width:340px){.fg{grid-template-columns:1fr}}
