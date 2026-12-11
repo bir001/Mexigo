@@ -97,17 +97,32 @@ function printerChip(){const s=printerState();return `<button type="button" clas
 function fastChipHtml(){try{const on=typeof Thermal!=='undefined'?Thermal.fast:false;return `<div class="ldchips" style="margin:8px 0 0"><button type="button" class="${on?'on':''}" data-fast onclick="printerFast()" title="Fast sends bigger chunks with almost no wait">⚡ Fast mode ${on?'ON':'OFF'}</button></div>`}catch(e){return''}}
 function printerFast(){if(typeof Thermal==='undefined')return;Thermal.setFast(!Thermal.fast);const on=Thermal.fast;document.querySelectorAll('[data-fast]').forEach(b=>{b.classList.toggle('on',on);b.textContent='⚡ Fast mode '+(on?'ON':'OFF')})}
 function printerSaved(){const a=DB.d.set&&DB.d.set.savedPrinters;return Array.isArray(a)?a.slice(0,3):[]}
-function printerSaveSaved(){try{const s=DB.d.set||{},nm=String(s.pname||(typeof printerState==='function'?printerState().name:'')||'').trim();if(!nm)return;const a=printerSaved().filter(x=>String(x.name||'').toLowerCase()!==nm.toLowerCase());a.unshift({name:nm,conn:s.conn||'browser'});s.savedPrinters=a.slice(0,3);DB.save()}catch(e){}}
+function printerCurProfileId(){try{if(typeof LD!=='undefined'&&LD.T&&LD.T.profileId)return LD.T.profileId;const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');return o.printProfileId||''}catch(e){return''}}
+function printerSaveSaved(lang,id){try{const s=DB.d.set||{},nm=String(s.pname||(typeof printerState==='function'?printerState().name:'')||'').trim();if(!nm)return;const a=printerSaved().filter(x=>String(x.name||'').toLowerCase()!==nm.toLowerCase());a.unshift({name:nm,conn:s.conn||'browser',id:String(id||s.pid||''),lang:lang||s.lpLang||'',profileId:printerCurProfileId()});s.savedPrinters=a.slice(0,3);DB.save()}catch(e){}}
+function printerSavedState(p){try{const s=DB.d.set||{};if((p.conn||'bt')==='rawbt')return'ok';const same=(p.id&&s.pid&&p.id===s.pid)||(p.name&&s.pname&&p.name===s.pname);return same?(printerReady()?'ok':'warn'):'warn'}catch(e){return'warn'}}
+function langLabel(k){return({tspl:'TSPL',escpos:'ESC/POS',cpcl:'CPCL',zpl:'ZPL',epl:'EPL'})[k]||String(k||'').toUpperCase()}
+function printerLangRow(){const s=DB.d.set||{},cur=s.lpLang||'auto',txt=cur==='auto'?'Not detected — choose language':'Detected: '+langLabel(cur);return `<div class="lpstrip"><div><small>Printer language</small><b>${esc(txt)}</b><div class="lpcal2">Saved with this printer</div></div><button class="btn o sm" onclick="printerLangSheet()">${I('sliders',15)} Change</button></div>`}
+function printerLangSheet(msg){const s=DB.d.set||{},cur=s.lpLang||'auto';openSheet(`<h3>Printer language</h3><p class="mut">${esc(msg||(cur==='auto'?'Not detected — choose language':'Detected: '+langLabel(cur)))}</p><div class="ldchips" style="margin:8px 0">${['tspl','escpos','cpcl','zpl','epl'].map(k=>`<button type="button" class="${cur===k?'on':''}" onclick="printerSetLang('${k}')">${langLabel(k)}</button>`).join('')}</div><button class="btn b w" onclick="printerTestLang()">${I('printer',16)} Test print</button><button class="btn o w" style="margin-top:8px" onclick="printerHub()">Back</button>`)}
+function printerSetLang(lang){DB.d.set.lpLang=lang;DB.save();printerSaveSaved(lang);toast('Printer language: '+langLabel(lang));printerLangSheet('Saved: '+langLabel(lang))}
+async function printerTestLang(){const lang=(DB.d.set||{}).lpLang;if(!lang||lang==='auto')return toast('Choose a language first');if(!(await printerOk()))return printerFail('Printer not found. Turn it on and keep it close.');try{await Thermal.send(langTestBytes(lang));toast(langLabel(lang)+' test print sent')}catch(e){toast('Test failed: '+(e.message||e))}}
 function printerFail(msg){openSheet(`<h3>Printer not connected</h3><p class="mut" style="margin:0 0 10px">${msg||'Printer not found. Turn it on and keep it close.'}</p><div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',18)} Retry</button><button class="btn o" onclick="printerCancel()">Cancel</button></div>`)}
-function printerHub(){if(typeof Native!=='undefined'&&Native.on){printerSheet();try{Native.raw('status')}catch(e){}return}
+function printerHub(){if(typeof Native!=='undefined'&&Native.on){printerNativeSheet();try{Native.raw('status')}catch(e){}return}
  const s=DB.d.set||{},st=printerState(),a=printerSaved();
  openSheet(`<h3>Printer</h3><div class="lpstrip"><div><small>Current printer</small><b>${esc(st.name||(s.conn==='rawbt'?'RawBT':'No printer'))}</b><span class="lpcal2">${esc(st.t)} • ${esc(String(s.conn||'browser').toUpperCase())}</span></div><button class="btn o sm" onclick="printerConnect()">${st.k==='ok'?'Test connection':'Reconnect'}</button></div>
- <div class="acts"><button class="btn b" onclick="printerConnect()">${I('bt',16)} Connect / Reconnect</button>${String(s.pname||'').trim()?`<button class="btn o" onclick="printerForget()">Forget printer</button>`:''}</div>
- <label class="lb" style="margin-top:12px">Saved printers</label>${a.length?a.map((p,i)=>`<div class="lyr"><div class="lyt" onclick="printerUseSaved(${i})"><b>${esc(p.name)}</b><small>${esc(String(p.conn||'browser').toUpperCase())}</small></div><button onclick="printerUseSaved(${i})" title="Use">${I('check',16)}</button><button onclick="printerRenameSaved(${i})" title="Rename">${I('tag',16)}</button></div>`).join(''):'<p class="mut" style="font-size:12.5px">None yet. Connect a printer to save it here.</p>'}
- <p class="muted" style="font-size:12px;margin-top:8px">${a.length}/3 saved. Tap a saved printer to switch to it.</p>${fastChipHtml()}<div class="lptime" id="lptime">${typeof LabelPrint!=='undefined'?LabelPrint.timingLine():''}</div>`)}
-function printerUseSaved(i){const p=printerSaved()[i];if(!p)return;const s=DB.d.set;s.pname=p.name;s.conn=p.conn||'browser';DB.save();printerHub();if(printerReady())toast('Printer ready: '+p.name);else printerConnect()}
+ <button class="btn b w" onclick="printerAddSheet()">${I('plus',18)} Add printer</button>
+ <label class="lb" style="margin-top:12px">Saved printers</label>${a.length?a.map((p,i)=>`<div class="mxrow" role="button" tabindex="0" onclick="printerUseSaved(${i})"><span class="mxdot ${printerSavedState(p)}"></span><div class="mxmain"><b>${esc(p.name)}</b><small>${esc(String(p.conn||'bt').toUpperCase())}${p.lang?' • '+esc(langLabel(p.lang)):''} · ${printerSavedState(p)==='ok'?'Connected':'Tap to connect'}</small></div><button class="btn o sm" onclick="event.stopPropagation();printerUseSaved(${i})">Connect</button><button class="btn o sm" onclick="event.stopPropagation();printerRenameSaved(${i})" title="Rename">${I('tag',16)}</button></div>`).join(''):'<p class="mut" style="font-size:12.5px">None yet. Connect a printer to save it here.</p>'}
+ ${printerLangRow()}<p class="muted" style="font-size:12px;margin-top:8px">${a.length}/3 saved. Tap a saved printer to connect without the chooser.</p>${String(s.pname||'').trim()?`<button class="btn o w" style="margin-top:8px" onclick="printerForget()">Forget current printer</button>`:''}${fastChipHtml()}<div class="lptime" id="lptime">${typeof LabelPrint!=='undefined'?LabelPrint.timingLine():''}</div>`)}
+function printerAddSheet(msg){openSheet(`<h3>Add printer</h3><p class="mut" style="margin:0 0 4px">${esc(msg||'Next, your phone will show its Bluetooth list. Pick your label printer.')}</p><div class="acts"><button class="btn b" onclick="printerPick(false)">OK</button><button class="btn o" onclick="printerHub()">Cancel</button></div><p class="mut" style="font-size:12px;margin:10px 0 6px">Can't see your printer?</p><button class="btn o w" onclick="printerPick(true)">Show all devices</button><button class="btn o w" style="margin-top:8px" onclick="printerPickUSB()">USB / OTG printer</button>`)}
+function btMsg(e){const m=String((e&&e.message)||e||'');if(/cancel|user cancelled|chooser/i.test(m))return 'Bluetooth list closed. Tap Add printer to try again.';if(/bluetooth|adapter|powered|not available/i.test(m))return 'Bluetooth is off. Turn it on.';if(/permission|denied|notallowed/i.test(m))return 'Bluetooth permission denied. Allow it in Chrome settings.';return 'Printer not found. Turn it on and keep it close.'}
+async function printerPick(all){if(typeof Native!=='undefined'&&Native.on){printerNativeSheet();return}if(typeof Thermal==='undefined'||!navigator.bluetooth)return printerFail('Bluetooth is off. Turn it on.');try{await Thermal.pairBT(!!all)}catch(e){return printerFail(btMsg(e))}if(!printerReady())return printerFail('Printer not found. Turn it on and keep it close.');const s=DB.d.set,old=printerSaved().find(x=>String(x.name||'').toLowerCase()===String(s.pname||'').toLowerCase());if(!old||!old.lang)s.lpLang='auto';printerSaveSaved(old&&old.lang);await printerAfterConnect()}
+async function printerPickUSB(){if(typeof Thermal==='undefined'||!navigator.usb)return printerFail('USB printing needs Chrome and an OTG cable.');try{await Thermal.pairUSB()}catch(e){return printerFail(btMsg(e))}if(!printerReady())return printerFail('Printer not found. Turn it on and keep it close.');const s=DB.d.set,old=printerSaved().find(x=>String(x.name||'').toLowerCase()===String(s.pname||'').toLowerCase());if(!old||!old.lang)s.lpLang='auto';printerSaveSaved(old&&old.lang);await printerAfterConnect()}
+async function printerAfterConnect(){if(typeof LabelPrint==='undefined')return printerHub();const s=DB.d.set||{},cur=printerSaved().find(x=>String(x.name||'').toLowerCase()===String(s.pname||'').toLowerCase());let lang=(cur&&cur.lang&&cur.lang!=='auto')?cur.lang:'';if(!lang)lang=LabelPrint.langFromName(s.pname||'');if(!lang&&typeof Thermal!=='undefined'&&Thermal.probeLang){toast('Detecting printer language…');try{lang=await Thermal.probeLang()}catch(e){}}if(lang){s.lpLang=lang;DB.save();printerSaveSaved(lang);toast('Detected: '+langLabel(lang));printerHub()}else{s.lpLang='auto';DB.save();printerSaveSaved();printerLangSheet('Not detected — choose language')}}
+async function printerUseSaved(i){const p=printerSaved()[i];if(!p)return;const s=DB.d.set;s.pname=p.name;s.conn=p.conn||'bt';s.pid=p.id||'';if(p.lang)s.lpLang=p.lang;
+ if(p.profileId){try{const a=typeof LD!=='undefined'&&LD.profileList?LD.profileList():[],pr=a.find(x=>x.id===p.profileId);if(pr){['lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)s[k]=pr[k]});if(!p.lang&&pr.lpLang&&pr.lpLang!=='auto')s.lpLang=pr.lpLang}}catch(e){}}
+ DB.save();if((p.conn||'bt')==='rawbt'||(p.conn||'bt')==='browser'){toast('Printer ready: '+p.name);return printerHub()}
+ try{await Thermal.connectSaved(p);printerSaveSaved(p.lang,p.id);toast('Connected: '+p.name);printerHub()}catch(e){toast('Saved printer not available. Choose it again.');printerAddSheet('Saved printer not available. '+(p.name?p.name+' is not in this browser\'s Bluetooth list.':''))}}
 async function printerRenameSaved(i){const p=printerSaved()[i];if(!p)return;const v=await mxPrompt('Printer name',p.name);if(v===null||v===undefined)return;const nm=String(v).trim().slice(0,32);if(!nm)return toast('Enter a name');const s=DB.d.set,a=printerSaved();a[i]={...p,name:nm};s.savedPrinters=a;if(String(s.pname||'')===p.name)s.pname=nm;DB.save();printerHub()}
-function printerForget(){const s=DB.d.set;s.pname='';DB.save();toast('Printer forgotten');printerHub()}
+function printerForget(){const s=DB.d.set;s.pname='';s.pid='';DB.save();toast('Printer forgotten');printerHub()}
 async function printerTestConnection(){if(!printerReady())return printerFail('Printer not found. Turn it on and keep it close.');try{if(typeof Thermal!=='undefined'&&Thermal.send){const b=Uint8Array.from([27,64,10,84,101,115,116,32,79,75,10,10]);await Thermal.send(b)}toast('Test sent — check the printer');printerSaveSaved()}catch(e){toast('Test failed: '+(e.message||e))}}
 function printerWatch(){
  printerStop();let n=0;
@@ -118,10 +133,19 @@ function printerWatch(){
  },250)}
 function printerConnect(){
  printerStop();
- if(typeof Native!=='undefined'&&Native.on){printerSheet();try{Native.raw('status')}catch(e){}return printerWatch()}
- const c=DB.d.set.conn==='usb'?'usb':'bt';
- ;(async()=>{try{await pair(c)}catch(e){return printerFail('Printer not found. Turn it on and keep it close.')}if(printerReady()){printerSaveSaved();printerDone()}else printerFail('Printer not found. Turn it on and keep it close.')})()
+ if(typeof Native!=='undefined'&&Native.on){printerNativeSheet();try{Native.raw('status')}catch(e){}return}
+ if(DB.d.set.conn==='usb')return printerPickUSB();
+ printerAddSheet()
 }
+/* ---- Native app: themed BLE scan list from the bridge (native.js stays untouched) ---- */
+let printerNativeTimer=null;
+function printerNativeSheet(){const p=(typeof Native!=='undefined'&&Native.printer())||{};openSheet(`<h3>Printer</h3>${Native.card()}<button class="btn b w" style="margin-top:8px" onclick="printerNativeScan()">${I('bt',18)} ${Native.scanning?'Searching…':'Search nearby printers'}</button><div id="mxnat" style="margin-top:10px">${printerNativeList()}</div>${printerLangRow()}<div class="acts" style="margin-top:8px"><button class="btn o" onclick="Native.tab='usb';printerSheet()">USB</button><button class="btn o" onclick="Native.tab='lan';printerSheet()">LAN / Wi-Fi</button></div>${p&&p.type?`<button class="btn o w danger" style="margin-top:8px" onclick="Native.raw('clearPrinter');printerHub()">Remove printer</button>`:''}${fastChipHtml()}<div class="lptime" id="lptime">${typeof LabelPrint!=='undefined'?LabelPrint.timingLine():''}</div>`);printerNativeWatch()}
+function printerNativeList(){const a=(typeof Native!=='undefined'&&Native.devs&&Native.devs.bt)||[];return a.length?a.map((d,i)=>`<div class="mxrow" role="button" tabindex="0" onclick="printerNativePick(${i})"><span class="mxdot ${d.paired?'ok':'warn'}"></span><div class="mxmain"><b>${esc(d.name||'Printer')}</b><small>${esc(d.addr||'')}${d.paired?' • Paired':''}</small></div>${printerSignal(d.rssi)}<button class="btn o sm" onclick="event.stopPropagation();printerNativePick(${i})">Connect</button></div>`).join(''):`<p class="mut" style="font-size:12.5px">${Native.scanning?'Looking for nearby printers…':'Turn your printer on and tap Search.'}</p>`}
+function printerSignal(r){if(r===undefined||r===null||!Number.isFinite(+r))return'';const n=Math.max(0,Math.min(4,Math.round((+r+100)/15)));return `<span class="mxbars" title="${Math.round(+r)} dBm">${[1,2,3,4].map(k=>`<i class="${k<=n?'on':''}" style="height:${3+k*3}px"></i>`).join('')}</span>`}
+function printerNativeRefresh(){const el=$('#mxnat');if(el)el.innerHTML=printerNativeList()}
+function printerNativeWatch(){if(printerNativeTimer)clearInterval(printerNativeTimer);printerNativeTimer=setInterval(()=>{if(!$('#mxnat')){clearInterval(printerNativeTimer);printerNativeTimer=null;return}printerNativeRefresh()},600)}
+function printerNativeScan(){Native.scan();printerNativeRefresh()}
+function printerNativePick(i){const d=(Native.devs&&Native.devs.bt||[])[i];if(!d)return;const s=DB.d.set;s.pname=d.name||'Bluetooth printer';s.conn='bt';s.pid=d.addr||'';const l=LabelPrint.langFromName(d.name||'');s.lpLang=l||'auto';DB.save();printerSaveSaved(l,d.addr);Native.pick('bt',i)}
 const Print={busy:0,
  /* ---- neutral line model: text | LR | hr | cols ---- */
  model(b,kot,sym,tpl){const s=DB.d.set,tp=tpl||s.tpl,m=[],T=(t,al=0,bd=0,sz=0)=>m.push({t:String(t),al,bd,sz}),LR=(l,r,bd=0,sz=0,fill)=>m.push({l:String(l),r:String(r),bd,sz,fill}),H=()=>m.push({hr:1}),C=(c,bd=0)=>m.push({cols:c.map(x=>({t:String(x[0]),w:x[1],a:x[2]})),bd}),f=x=>(+x).toFixed(2);
@@ -305,7 +329,8 @@ V.quotation=()=>{const D=DB.d,qs=Array.isArray(D.quotes)?D.quotes:[],bs=D.bills.
    Additive only: receipt printing (Print.run / the 8 templates) is not
    touched. Label JSON is rendered by LD.bitmap(), then encoded here.
    ===================================================================== */
-const LP_LANGS=[['auto','Auto — follow label mode'],['tspl','TSPL — TSC / Xprinter / GPrinter / TVS'],['zpl','ZPL — Zebra'],['cpcl','CPCL — mobile Bluetooth labels'],['escpos','ESC/POS — raster fallback']];
+const LP_LANGS=[['auto','Auto — follow label mode'],['tspl','TSPL — TSC / Xprinter / GPrinter / TVS'],['zpl','ZPL — Zebra'],['cpcl','CPCL — mobile Bluetooth labels'],['epl','EPL — older Zebra / Argox'],['escpos','ESC/POS — raster fallback']];
+const MX_PRINTER_LANG=[['zebra','zpl'],['ztc','zpl'],['tsc','tspl'],['xprinter','tspl'],['xp-','tspl'],['gprinter','tspl'],['gp-','tspl'],['tvs','tspl'],['idprt','tspl'],['hprt','tspl'],['mpt','tspl'],['sp-','tspl'],['argox','epl'],['cpcl','cpcl'],['rawbt','escpos'],['phomemo','escpos'],['niimbot','escpos'],['mht','escpos'],['hm-','escpos'],['pt-','escpos'],['mp','escpos'],['bt','escpos'],['printer','escpos'],['label','escpos']];
 const LP_SENSORS=[['auto','Auto-detect'],['gap','Gap'],['black','Black mark'],['cont','Continuous']];
 const LP_DEF={lpLang:'auto',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'auto',lpX:0,lpY:0,lpGap:0,lpDelay:250,lpCalW:50,lpCalH:25};
 const LP_NUM=(v,d)=>{const x=+v;return Number.isFinite(x)?x:d};
@@ -338,6 +363,7 @@ const LabelPrint={
   st[k]={x:LP_NUM(x,0),y:LP_NUM(y,0),gap:LP_NUM(gap,0),ts:Date.now()};this.saveCalStore(st);
   DB.d.set.lpX=st[k].x;DB.d.set.lpY=st[k].y;DB.d.set.lpGap=st[k].gap;DB.d.set.lpCalW=LP_MM(w);DB.d.set.lpCalH=LP_MM(h);DB.save();return st[k]},
  clearCal(T){const p=this.profile(),k=this.calKey((T&&T.w)||p.lpCalW,(T&&T.h)||p.lpCalH),st=this.getCalStore();delete st[k];this.saveCalStore(st);DB.d.set.lpX=0;DB.d.set.lpY=0;DB.d.set.lpGap=0;DB.save();toast('Calibration reset for '+k+' mm')},
+ langFromName(name){const n=String(name||'').toLowerCase();if(!n)return '';for(const [p,l] of MX_PRINTER_LANG){if(n.indexOf(String(p).toLowerCase())>=0)return l}return ''},
  lang(T){const p=this.profile(T),m=T&&T.mode;if(p.lpLang!=='auto')return p.lpLang;if(m==='tsc')return 'tspl';if(m==='zpl')return 'zpl';return 'escpos'},
  mm2dots(mm,dpi){return Math.round((+mm||0)*(+dpi||203)/25.4)},
  shiftBits(b,dx,dy){if(!dx&&!dy)return b;const W=b.W,H=b.H,rb=b.rb,d=new Uint8Array(rb*H);
@@ -356,6 +382,8 @@ const LabelPrint={
    return Uint8Array.from(A(`~SD${Math.min(30,Math.round(p.lpDensity))}\r\n^XA^PW${b.W}^LL${b.H}^LH${ox},${oy}^PR${p.lpSpeed}^MT${p.lpPrintMode==='tt'?'T':'D'}^MN${track}^FO0,0^GFA,${tot},${tot},${b.rb},${hex}^FS^PQ${copies}^XZ`))}
   if(lang==='cpcl'){const hex=Array.from(b.d,x=>((fl?(~x)&255:x)).toString(16).padStart(2,'0')).join('').toUpperCase();
    return Uint8Array.from(A(`\r\n! 0 ${p.lpDpi} ${p.lpDpi} ${b.H} 1\r\nPAGE-WIDTH ${b.W}\r\nCONTRAST ${Math.max(-3,Math.min(3,Math.round((p.lpDensity-8)/3)))}\r\nEG ${b.rb} ${b.H} ${ox} ${oy} ${hex}\r\nFORM\r\nPRINT\r\n`))}
+  if(lang==='epl'){const dat=Uint8Array.from(b.d,x=>fl?x:(~x)&255);
+   return Uint8Array.from([...A(`N\r\nGW ${ox},${oy},${b.rb},${b.H},`),...dat,...A(`\r\nP${copies}\r\n`)])}
   const bb=this.shiftBits(b,ox,oy),o=[];
   for(let k=0;k<copies;k++){o.push(27,64);for(let y0=0;y0<bb.H;y0+=128){const hh=Math.min(128,bb.H-y0);o.push(29,118,48,0,bb.rb&255,bb.rb>>8,hh&255,hh>>8);
     for(let i=y0*bb.rb;i<(y0+hh)*bb.rb;i++)o.push(fl?(~bb.d[i])&255:bb.d[i])}o.push(27,100,3)}
@@ -420,6 +448,12 @@ const LabelPrint={
  printTest(kind){const T=(typeof LD!=='undefined'&&LD.T)||this.currentT();if(!T)return;return this.sendTest(this.testCanvas(kind,T),T)},
  async printCurrent(){const T=(typeof LD!=='undefined'&&LD.T)||this.currentT();if(!T)return;const cv=await LD.bitmap(T,LD.sampleVars(),this.profile(T).lpDpi);return this.sendTest(cv,T)}
 };
+function langTestBytes(lang){const A=s=>[...String(s)].map(c=>c.charCodeAt(0)),t=({tspl:'TSPL',zpl:'ZPL',cpcl:'CPCL',epl:'EPL',escpos:'ESC/POS'})[lang]||String(lang||'').toUpperCase();
+ if(lang==='tspl')return Uint8Array.from([...A(`SIZE 50 mm,25 mm\r\nGAP 2 mm,0 mm\r\nCLS\r\nTEXT 10,10,"3",0,1,1,"${t} TEST OK"\r\nPRINT 1,1\r\n`)]);
+ if(lang==='zpl')return Uint8Array.from([...A(`^XA^PW400^LL200^FO20,20^A0N,40,40^FD${t} TEST OK^FS^XZ`)]);
+ if(lang==='cpcl')return Uint8Array.from([...A(`\r\n! 0 200 200 120 1\r\nTEXT 4 0 20 30 ${t} TEST OK\r\nFORM\r\nPRINT\r\n`)]);
+ if(lang==='epl')return Uint8Array.from([...A(`N\r\nA20,20,0,4,1,1,N,"${t} TEST OK"\r\nP1\r\n`)]);
+ return Uint8Array.from([27,64,...A(t+' TEST OK\n\n'),27,100,2])}
 
 /* ------------------------------ PRINT QUEUE ------------------------------ */
 const PrintQueue={
