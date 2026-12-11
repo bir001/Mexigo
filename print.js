@@ -118,7 +118,7 @@ async function printerPick(all){if(typeof Native!=='undefined'&&Native.on){print
 async function printerPickUSB(){if(typeof Thermal==='undefined'||!navigator.usb)return printerFail('USB printing needs Chrome and an OTG cable.');try{await Thermal.pairUSB()}catch(e){return printerFail(btMsg(e))}if(!printerReady())return printerFail('Printer not found. Turn it on and keep it close.');const s=DB.d.set,old=printerSaved().find(x=>String(x.name||'').toLowerCase()===String(s.pname||'').toLowerCase());if(!old||!old.lang)s.lpLang='auto';printerSaveSaved(old&&old.lang);await printerAfterConnect()}
 async function printerAfterConnect(){if(typeof LabelPrint==='undefined')return printerHub();const s=DB.d.set||{},cur=printerSaved().find(x=>String(x.name||'').toLowerCase()===String(s.pname||'').toLowerCase());let lang=(cur&&cur.lang&&cur.lang!=='auto')?cur.lang:'';if(!lang)lang=LabelPrint.langFromName(s.pname||'');if(!lang&&typeof Thermal!=='undefined'&&Thermal.probeLang){toast('Detecting printer language…');try{lang=await Thermal.probeLang()}catch(e){}}if(lang){s.lpLang=lang;DB.save();printerSaveSaved(lang);toast('Detected: '+langLabel(lang));printerHub()}else{s.lpLang='auto';DB.save();printerSaveSaved();printerLangSheet('Not detected — choose language')}}
 async function printerUseSaved(i){const p=printerSaved()[i];if(!p)return;const s=DB.d.set;s.pname=p.name;s.conn=p.conn||'bt';s.pid=p.id||'';if(p.lang)s.lpLang=p.lang;
- if(p.profileId){try{const a=typeof LD!=='undefined'&&LD.profileList?LD.profileList():[],pr=a.find(x=>x.id===p.profileId);if(pr){['lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)s[k]=pr[k]});if(!p.lang&&pr.lpLang&&pr.lpLang!=='auto')s.lpLang=pr.lpLang}}catch(e){}}
+ if(p.profileId){try{const a=typeof LD!=='undefined'&&LD.profileList?LD.profileList():[],pr=a.find(x=>x.id===p.profileId);if(pr){['lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpPrintDir','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)s[k]=pr[k]});if(!p.lang&&pr.lpLang&&pr.lpLang!=='auto')s.lpLang=pr.lpLang}}catch(e){}}
  DB.save();if((p.conn||'bt')==='rawbt'||(p.conn||'bt')==='browser'){toast('Printer ready: '+p.name);return printerHub()}
  try{await Thermal.connectSaved(p);printerSaveSaved(p.lang,p.id);toast('Connected: '+p.name);printerHub()}catch(e){toast('Saved printer not available. Choose it again.');printerAddSheet('Saved printer not available. '+(p.name?p.name+' is not in this browser\'s Bluetooth list.':''))}}
 async function printerRenameSaved(i){const p=printerSaved()[i];if(!p)return;const v=await mxPrompt('Printer name',p.name);if(v===null||v===undefined)return;const nm=String(v).trim().slice(0,32);if(!nm)return toast('Enter a name');const s=DB.d.set,a=printerSaved();a[i]={...p,name:nm};s.savedPrinters=a;if(String(s.pname||'')===p.name)s.pname=nm;DB.save();printerHub()}
@@ -332,7 +332,7 @@ V.quotation=()=>{const D=DB.d,qs=Array.isArray(D.quotes)?D.quotes:[],bs=D.bills.
 const LP_LANGS=[['auto','Auto — follow label mode'],['tspl','TSPL — TSC / Xprinter / GPrinter / TVS'],['zpl','ZPL — Zebra'],['cpcl','CPCL — mobile Bluetooth labels'],['epl','EPL — older Zebra / Argox'],['escpos','ESC/POS — raster fallback']];
 const MX_PRINTER_LANG=[['zebra','zpl'],['ztc','zpl'],['tsc','tspl'],['xprinter','tspl'],['xp-','tspl'],['gprinter','tspl'],['gp-','tspl'],['tvs','tspl'],['idprt','tspl'],['hprt','tspl'],['mpt','tspl'],['sp-','tspl'],['argox','epl'],['cpcl','cpcl'],['rawbt','escpos'],['phomemo','escpos'],['niimbot','escpos'],['mht','escpos'],['hm-','escpos'],['pt-','escpos'],['mp','escpos'],['bt','escpos'],['printer','escpos'],['label','escpos']];
 const LP_SENSORS=[['auto','Auto-detect'],['gap','Gap'],['black','Black mark'],['cont','Continuous']];
-const LP_DEF={lpLang:'auto',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'auto',lpX:0,lpY:0,lpGap:0,lpDelay:250,lpCalW:50,lpCalH:25};
+const LP_DEF={lpLang:'auto',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'auto',lpPrintDir:0,lpX:0,lpY:0,lpGap:0,lpDelay:250,lpCalW:50,lpCalH:25};
 const LP_NUM=(v,d)=>{const x=+v;return Number.isFinite(x)?x:d};
 const LP_MM=x=>Math.round((+x||0)*10)/10;
 
@@ -343,7 +343,7 @@ const LabelPrint={
  paintTiming(){try{const el=document.getElementById('lptime');if(el)el.textContent=this.timingLine()}catch(e){}},
  profiles(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');return Array.isArray(o.printProfiles)?o.printProfiles:[]}catch(e){return[]}},
  profile(T){const s=DB.d.set||{},p={};Object.keys(LP_DEF).forEach(k=>p[k]=s[k]===undefined?LP_DEF[k]:s[k]);
-  const pr=T&&T.profileId?this.profiles().find(x=>x.id===T.profileId):null;if(pr)['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)p[k]=pr[k]});
+  const pr=T&&T.profileId?this.profiles().find(x=>x.id===T.profileId):null;if(pr)['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpPrintDir','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)p[k]=pr[k]});
   p.lpLang=LP_LANGS.some(x=>x[0]===p.lpLang)?p.lpLang:'auto';
   p.lpDpi=+p.lpDpi===300?300:203;
   p.lpSpeed=Math.max(1,Math.min(12,Math.round(LP_NUM(p.lpSpeed,2))));
