@@ -8,6 +8,7 @@ const IC={
  chart:'<path d="M4 20V11M10 20V4M16 20v-7M21 20H3"/>',
  menu:'<path d="M4 7h16M4 12h16M4 17h10"/>',
  sliders:'<path d="M4 7h9M19 7h1M4 12h3M13 12h7M4 17h11M21 17h-1"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="12" r="2.2"/><circle cx="18" cy="17" r="2.2"/>',
+ sort:'<path d="M5 4v16M2 17l3 3 3-3M12 6h9M12 12h7M12 18h5"/>',
  users:'<circle cx="9" cy="8.5" r="3.5"/><path d="M2.8 20c0-3.5 2.8-5.8 6.2-5.8s6.2 2.3 6.2 5.8M16 5.2a3.4 3.4 0 010 6.6M18.2 14.6c2 .8 3.2 2.6 3.2 5.4"/>',
  truck:'<path d="M2.5 6.5h11v10h-11zM13.5 9.5h4l3.5 3.5v3.5h-7.5"/><circle cx="7" cy="18.5" r="1.8"/><circle cx="17" cy="18.5" r="1.8"/>',
  store:'<path d="M3.5 9.5L5 4h14l1.5 5.5M3.5 9.5a2.8 2.8 0 005.5 0 2.8 2.8 0 006 0 2.8 2.8 0 005.5 0M5 12.5V20h14v-7.5M10 20v-4.5h4V20"/>',
