@@ -1949,3 +1949,36 @@ body.piccrop-open{overflow:hidden}
 #sheet .ldnewform{display:block;width:auto;height:auto;min-height:0;padding:0;gap:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--ink)}
 #sheet-body>.acts{margin-top:12px}
 @media(max-width:340px){.fg{grid-template-columns:1fr}}
+
+/* ---- 22T-1: Templates page — compact header, 2-col grid, details sheet ---- */
+.tplpage{padding-bottom:8px}
+.tplhead{display:flex;flex-direction:column;align-items:flex-start;gap:6px;margin:12px 0 10px}
+.tplhead .btn{min-height:44px;width:auto;padding:0 12px}
+.tplhead h1{font-size:22px;line-height:1.15;margin:0;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.tplcount{font-size:12.5px;color:var(--mut);margin:0;line-height:1.2;white-space:nowrap}
+.tplbar{display:flex;align-items:center;gap:8px;min-width:0;margin:0 0 10px}
+.tplbar .lsearch{flex:0 0 44%;min-width:0;margin:0}
+.tplrail{flex:1 1 auto;min-width:0;margin:0;padding:2px 12px 4px 0;mask-image:linear-gradient(90deg,#000 86%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 86%,transparent)}
+.tplgrid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tplcard{padding:8px;gap:6px;position:relative;min-width:0}
+.tplcard .tplthumb{height:clamp(84px,30vw,110px);padding:5px;border-radius:10px}
+.tplthumb img{display:block;margin:auto;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.tplcard .tplmeta b{font-size:14px;line-height:1.25}
+.tplcard .tplmeta small{font-size:12px;margin-top:1px}
+.tplcat{display:inline-flex;align-items:center;max-width:100%;margin-top:4px;padding:2px 8px;border:1px solid var(--ln);border-radius:99px;background:var(--bg);color:var(--mut);font:700 10.5px 'Plus Jakarta Sans',Sora,system-ui,sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tplpro{position:absolute;top:6px;right:6px;z-index:1;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:var(--gold);color:var(--ink);box-shadow:var(--sh)}
+.tplpro svg{display:block;width:13px;height:13px}
+.tplpro .tpllock{position:absolute;right:-3px;bottom:-3px;width:14px;height:14px;border-radius:50%;display:grid;place-items:center;background:var(--sf);border:1px solid var(--ln);color:var(--mut)}
+.tplpro .tpllock svg{width:9px;height:9px}
+.tpldetprev{display:flex;align-items:center;justify-content:center;min-height:120px;padding:10px;margin:0 0 10px;background:var(--bg);border:1px solid var(--ln);border-radius:14px;overflow:hidden}
+.tpldetprev canvas{display:block;max-width:100%;max-height:220px;width:auto;height:auto;background:#fff;border:1px solid var(--ln);border-radius:6px;box-shadow:var(--sh)}
+.tplfacts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.tplfacts>div{min-width:0;padding:8px 10px;background:var(--sf);border:1px solid var(--ln);border-radius:12px}
+.tplfacts span{display:block;font-size:11px;color:var(--mut)}
+.tplfacts b{display:block;font:700 13px Sora,system-ui,sans-serif;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tplfacts .full{grid-column:1/-1}
+.tplfacts .full b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+.tplplan{display:inline-flex;align-items:center;gap:6px}
+.tplplan svg{width:13px;height:13px;flex:none;color:var(--gold)}
+.ldnewacts{display:grid;gap:8px}
+@media(max-width:340px){.tplbar .lsearch{flex-basis:40%}.tplfacts{grid-template-columns:1fr}}
