@@ -95,7 +95,7 @@ function storagePanel(){const g=!!GOOGLE_CLIENT_ID;return `<div class="panel car
 /* ---- PHASE 5: printer language profile, calibration and queue UI ---- */
 function printerProfileCard(v){const p=LabelPrint.profile(),c=PrintQueue.counts(),h=PrintQueue.hist().length;
  const sel=(k,opts,cast)=>`<select onchange="draft('${k}',${cast?"+this.value":"this.value"})">${opts.map(([a,b])=>`<option value="${a}" ${String(v(k))===String(a)?'selected':''}>${b}</option>`).join('')}</select>`;
- const num=(k,min,max,step)=>`<input type="number" min="${min}" max="${max}" step="${step||1}" value="${esc(v(k))}" oninput="draft('${k}',+this.value)">`;
+ const num=(k,min,max,step)=>`<input type="number" min="${min}" max="${max}" step="${step||1}" value="${esc(v(k)===undefined&&k==='lpGap'?3:v(k))}" oninput="draft('${k}',+this.value)">`;
  return `<div class="panel card"><h3>Label printer profile</h3>
  <p class="muted" style="font-size:12.5px;margin:0 0 12px">Choose the command language your label printer understands. Receipt templates stay on ESC/POS and are not affected by these settings.</p>
  <div class="fg">

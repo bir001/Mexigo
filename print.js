@@ -399,7 +399,7 @@ const LabelPrint={
   els.push({id:'cal_c1',type:'text',x:2,y:H/2+1.2,w:W-4,h:4,text:'X/Y 0,0  •  centre crosshair',fs:2.1,al:'c',fit:1});
   els.push({id:'cal_c2',type:'text',x:2,y:H-4.8,w:W-4,h:3,text:'CAL '+LP_MM(W)+' × '+LP_MM(H)+' mm  •  '+p.lpDpi+' dpi',fs:1.65,al:'c',fit:1});
   els.push({id:'cal_c3',type:'text',x:2,y:.4,w:W-4,h:2,text:'TOP',fs:1.2,al:'c',fit:1});
-  return{id:'cal_'+Date.now().toString(36),name:'Calibration ruler '+LP_MM(W)+'×'+LP_MM(H)+'mm',w:W,h:H,paper:'gap',gap:p.lpGap||2,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,flip:false,dpi:p.lpDpi,unit:'mm',snap:1,cat:'other',els}},
+  return{id:'cal_'+Date.now().toString(36),name:'Calibration ruler '+LP_MM(W)+'×'+LP_MM(H)+'mm',w:W,h:H,paper:'gap',gap:p.lpGap||3,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,flip:false,dpi:p.lpDpi,unit:'mm',snap:1,cat:'other',els}},
  calibrateBytes(T){const p=this.profile(),lang=this.lang(T||this.currentT()),t=T||this.currentT(),w=(t&&t.w)||p.lpCalW,h=(t&&t.h)||p.lpCalH;
   if(lang==='tspl')return Uint8Array.from(`GAPDETECT\r\nSIZE ${LP_MM(w)} mm,${LP_MM(h)} mm\r\nGAP 0,0\r\n`,ch=>ch.charCodeAt(0));
   if(lang==='zpl')return Uint8Array.from('~JC\r\n',ch=>ch.charCodeAt(0));
