@@ -2,7 +2,7 @@
 let PERIOD='y';
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 const dfmt=t=>new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
-const arow=(ic,t,sub,act,end)=>`<div class="ar" onclick="${act}"><span class="ai">${I(ic,20)}</span><span class="at"><b>${t}</b><small>${sub}</small></span>${end===undefined?I('right',18):end}</div>`;
+const arow=(ic,t,sub,act,end)=>`<div class="ar" onclick="${act}"><span class="ai">${I(ic,20)}</span><span class="at"><b>${esc(t)}</b><small>${esc(sub)}</small></span>${end===undefined?I('right',18):end}</div>`;
 const planPill=()=>{const s=Sub.state();return s.k==='trial'?`<span class="pill low">${s.left} day${s.left===1?'':'s'} left</span>`:s.k==='active'?`<span class="pill ok">${s.grace?'Grace period':s.left+' days left'}</span>`:'<span class="pill bad">'+(s.k==='suspended'?'Suspended':'Expired')+'</span>'};
 V.account=()=>{const p=Cloud.prof||{};
  if(!Cloud.enabled)return `<div class="pagehead"><div><h1>Account</h1><p>Cloud login is not set up yet</p></div></div><div class="agrp">${arow('sliders','Shop & billing details','Business name, address, GST number, bill format',"go('settings')")}</div><p class="muted" style="font-size:13px;margin-top:12px">Add your Firebase keys in <b>firebase-config.js</b> to enable login, plans and sync.</p>`;
@@ -18,7 +18,7 @@ V.account=()=>{const p=Cloud.prof||{};
  ${arow('printer','Printer & paper size','Connect a printer, choose 2 inch / 3 inch / A4',"go('settings')")}
  ${arow('down','Backup & export','Download your data, Google Sheets, CSV',"go('settings')")}</div>
  <div class="agt">Branches <span>${br.length} of ${lim.branches} used on your plan</span></div><div class="agrp">
- ${br.map(b=>b.id===Branch.cur?arow('store',esc(b.name),'Currently open','',`<span class="pill ok">Current</span>`):arow('store',esc(b.name),'Tap to switch to this branch',`Branch.go('${b.id}')`)).join('')}
+ ${br.map(b=>b.id===Branch.cur?arow('store',b.name,'Currently open','',`<span class="pill ok">Current</span>`):arow('store',b.name,'Tap to switch to this branch',`Branch.go('${b.id}')`)).join('')}
  ${arow('plus','Add a branch','Separate items, stock and bills for each shop','Branch.add()')}</div>
  <div class="agt">More</div><div class="agrp">
  ${arow('crown','Plans & pricing','Compare plans, upgrade or renew',"go('plans')")}
