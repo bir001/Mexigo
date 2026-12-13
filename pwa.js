@@ -10,4 +10,11 @@ async function doInstall(){if(!DP)return;const d=DP;DP=null;try{d.prompt();await
 function hideInstall(p){const b=$('#inst');if(b)b.remove();if(p){try{localStorage.setItem(MX_INST_HIDE,String(Date.now()))}catch(e){}}}
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();DP=e;if(window.__mxStarted&&(location.hash===''||location.hash==='#home')){try{render()}catch(err){}}});
 window.addEventListener('appinstalled',()=>hideInstall());
-if('serviceWorker' in navigator&&location.protocol.startsWith('http'))navigator.serviceWorker.register('sw.js').catch(()=>{});
+/* SW lifecycle: a new worker waits until the user taps Refresh. version.json (network-only) is the kill switch. */
+const MX_KILL='mx_kill1';let mxApplying=0;
+function updCard(w){if(!w||$('#upd'))return;const d=document.createElement('div');d.id='upd';d.innerHTML='<span class="upd-t">Update available</span><button class="upd-b" type="button">Refresh</button>';d.querySelector('.upd-b').onclick=()=>{mxApplying=1;try{w.postMessage({type:'SKIP_WAITING'})}catch(e){}};document.body.appendChild(d)}
+async function mxKill(){try{const rs=await navigator.serviceWorker.getRegistrations();await Promise.all(rs.map(r=>r.unregister()))}catch(e){}try{const ks=await caches.keys();await Promise.all(ks.filter(k=>/^mexigo-v/.test(k)).map(k=>caches.delete(k)))}catch(e){}try{if(sessionStorage.getItem(MX_KILL)==='1')return;sessionStorage.setItem(MX_KILL,'1')}catch(e){return}location.reload()}
+async function mxSwStart(){let v=null;try{const r=await fetch('version.json',{cache:'no-store'});if(r.ok)v=await r.json()}catch(e){}if(v&&v.kill){mxKill().catch(()=>{});return}
+ try{const reg=await navigator.serviceWorker.register('sw.js');if(reg.waiting&&navigator.serviceWorker.controller)updCard(reg.waiting);reg.addEventListener('updatefound',()=>{const w=reg.installing;if(!w)return;w.addEventListener('statechange',()=>{if(w.state==='installed'&&navigator.serviceWorker.controller)updCard(w)})});setTimeout(()=>{reg.update().catch(()=>{})},4000)}catch(e){}}
+if('serviceWorker' in navigator)navigator.serviceWorker.addEventListener('controllerchange',()=>{if(mxApplying)location.reload()});
+if('serviceWorker' in navigator&&location.protocol.startsWith('http'))mxSwStart();
