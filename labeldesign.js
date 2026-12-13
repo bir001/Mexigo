@@ -1751,11 +1751,11 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   if(typeof mxMenu!=='function'){this._logLabel='';return this.logSheet()}
   mxMenu(btn,opts,this._logLabel||'',v=>{this._logLabel=v||'';this.logSheet()},'Label')},
  logFields(list){const seen={},cols=[];for(const e of list.slice().reverse())for(const k of Object.keys(e.values||{}))if(!seen[k]){seen[k]=1;cols.push(k)}return cols},
- logCsvText(list){const cols=this.logFields(list),q=v=>'"'+String(v==null?'':v).replace(/"/g,'""')+'"';
+ logCsvText(list){const cols=this.logFields(list),q=v=>'"'+csvSafe(v).replace(/"/g,'""')+'"';
   const head=['Date','Time','Label','Size','Copies'].concat(cols).map(q).join(',');
   const rows=list.slice().reverse().map(e=>{const v=e.values||{};return [this.logDate(e.ts),this.logTime(e.ts),e.name||'',e.size||'',e.copies||1].concat(cols.map(c=>v[c]==null?'':String(v[c]))).map(q).join(',')});
   return '\ufeff'+head+'\r\n'+rows.join('\r\n')+'\r\n'},
- logTsvText(list){const cols=this.logFields(list),cl=v=>String(v==null?'':v).replace(/[\t\r\n]+/g,' ');
+ logTsvText(list){const cols=this.logFields(list),cl=v=>csvSafe(v).replace(/[\t\r\n]+/g,' ');
   const head=['Date','Time','Label','Size','Copies'].concat(cols).join('\t');
   const rows=list.slice().reverse().map(e=>{const v=e.values||{};return [this.logDate(e.ts),this.logTime(e.ts),e.name||'',e.size||'',e.copies||1].concat(cols.map(c=>cl(v[c]==null?'':v[c]))).join('\t')});
   return [head].concat(rows).join('\n')},

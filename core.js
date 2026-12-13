@@ -1,6 +1,8 @@
 /* CORE: storage, helpers, router, drawer, themes, sheet */
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* CSV/Excel export: neutralise formula cells, leave real numbers (-250, +40.5) untouched. */
+const csvSafe=s=>{s=String(s??'');if(!s)return s;return /^\s*[=+\-@\t\r]/.test(s)&&!/^[+-]?\d+(\.\d+)?$/.test(s.trim())?"'"+s:s};
 const inr=n=>'₹'+(Math.round((+n||0)*100)/100).toLocaleString('en-IN');
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const fmtD=t=>new Date(t).toLocaleString('en-IN',{day:'2-digit',month:'short',hour:'2-digit',minute:'2-digit'});

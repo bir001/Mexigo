@@ -1,5 +1,6 @@
 /* MEXIGO ADMIN: users, trials, leads, requests, plans */
 const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const csvSafe=s=>{s=String(s??'');if(!s)return s;return /^\s*[=+\-@\t\r]/.test(s)&&!/^[+-]?\d+(\.\d+)?$/.test(s.trim())?"'"+s:s};
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
 function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()">${I('x',18)}</button>`+h;$('#sheet').classList.add('open');$('#ov').classList.add('on')}
@@ -48,7 +49,7 @@ function us(){const q=A.q.toLowerCase(),l=A.users.filter(u=>(A.f==='all'||st(u)=
  <button class="btn o w" onclick="csv()">${I('down',16)} Export CSV</button><div class="list" id="ul" style="margin-top:10px">${ulist()}</div>`}
 function ulist(){const q=A.q.toLowerCase();return A.users.filter(u=>(A.f==='all'||st(u)===A.f)&&(A.lead==='all'||(u.lead&&u.lead.status)===A.lead)&&(!q||[u.name,u.shop,u.email,u.phone,u.id].join(' ').toLowerCase().includes(q))).map(u=>`<div class="card li" onclick="userSheet('${u.id}')"><div class="fl"><h4>${esc(u.shop||u.name)}</h4><small class="muted">${esc(u.name)} • ${esc(u.phone||u.email)}<br>Last seen ${ago(u.lastActive)} • ${(u.stats&&u.stats.bills)||0} bills • access: ${esc(accInfo(u).planName)} • lead: ${(u.lead&&u.lead.status)||'new'}</small></div><div style="text-align:right">${pill(st(u))}<br><small class="muted">${u.plan==='trial'?'trial':esc(u.plan)} ${st(u)==='expired'?'':left(u)+'d'}</small></div></div>`).join('')||'<div class="emptybox">No users</div>'}
 function csv(){const rows=[['Name','Shop','Email','Phone','Plan','Status','Days left','Joined','Last active','Bills','Lead','Note']].concat(A.users.map(u=>[u.name,u.shop,u.email,u.phone,u.plan,st(u),left(u),new Date(u.createdAt).toLocaleDateString(),u.lastActive?new Date(u.lastActive).toLocaleString():'',(u.stats&&u.stats.bills)||0,(u.lead&&u.lead.status)||'',(u.lead&&u.lead.note)||'']));
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(x=>`"${String(x??'').replace(/"/g,'""')}"`).join(',')).join('\n')],{type:'text/csv'}));a.download='mexigo-users.csv';a.click()}
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(x=>`"${csvSafe(x).replace(/"/g,'""')}"`).join(',')).join('\n')],{type:'text/csv'}));a.download='mexigo-users.csv';a.click()}
 /* ---- Phase 6(A): access plan + per-user feature permissions (shared MexigoAccess registry) ---- */
 const accPlan=u=>typeof MexigoAccess!=='undefined'?MexigoAccess.planOf(u):'free';
 const accInfo=u=>typeof MexigoAccess!=='undefined'?MexigoAccess.resolve(u):{plan:'free',planName:'Free',features:{}};

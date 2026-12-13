@@ -258,7 +258,7 @@ const STOCK_HEAD={'name':'name','product':'name','productname':'name','item':'na
 const STOCK_DEFAULT=['name','cat','price','cost','gst','stock','min','bc'];
 const stockNorm=s=>String(s??'').toLowerCase().replace(/[^a-z0-9]/g,'');
 const stockNum=v=>{const n=parseFloat(String(v??'').replace(/[^0-9.\-]/g,''));return isNaN(n)?0:Math.round(n*100)/100};
-const stockCsv=rows=>rows.map(r=>r.map(v=>{const s=String(v??'');return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\r\n');
+const stockCsv=rows=>rows.map(r=>r.map(v=>{const s=csvSafe(v);return /[",\r\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(',')).join('\r\n');
 const stockDate=()=>new Date().toISOString().slice(0,10);
 
 function stockRows(){return [['Product','Category','Barcode','Cost','Price','GST %','Stock','Low stock alert','Stock value']].concat(
