@@ -195,8 +195,28 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  async signup(){const n=$('#an').value.trim(),sh=$('#as').value.trim(),ph=$('#aph').value.trim();if(!n||!sh)return toast('Enter your name and shop name');
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async reset(){const e=$('#ae').value.trim();if(!e)return toast('Type your email first');try{await this.auth.sendPasswordResetEmail(e);toast('Password reset email sent')}catch(x){toast(this.err(x))}},
- logout(){Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1})},
- async logoutNow(){try{await this.auth.signOut()}catch(e){}['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_prefs_v1'].forEach(k=>localStorage.removeItem(k));location.reload()},
+ /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm. */
+ logout(){if(!this.on||!this.user)return toast('You are using Mexigo offline on this device');this.checkSync().then(s=>s==='ok'?this.logoutConfirm():s==='nosync'?Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1}):this.logoutBlock())},
+ async checkSync(){ /* 'ok' | 'pending' | 'busy' | 'offline' | 'unknown' | 'nosync' */
+  if(!this.on||!this.user||!this.db)return 'local';
+  if(!this.sync)return 'nosync';   /* no cloud sync on this plan: nothing to confirm and no restore path */
+  if(this._busy)return 'busy';
+  if(typeof navigator!=='undefined'&&navigator.onLine===false)return 'offline';
+  try{const n=this.pending();if(n<0)return 'unknown';let prefs=0;
+   if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off()){const p=CloudPrefs.build(),m=CloudPrefs.meta();if(m.pending||(p&&p.sig!==m.sig))prefs=1}
+   return n+prefs>0?'pending':'ok'}catch(e){return 'unknown'}},
+ logoutBlock(){closeAll();openSheet(`<h3>Some data is not synced yet</h3><p class="mut" style="margin:6px 0 18px;line-height:1.45">Some data is not synced yet. Connect to the internet and sync before logging out.</p><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="Cloud.syncNow()">Sync now</button></div>`)},
+ async syncNow(){closeAll();this.ui('Syncing…');let ok=1;if(typeof navigator!=='undefined'&&navigator.onLine===false)ok=0;
+  try{if(ok){await this.push();if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await CloudPrefs.flush()}}catch(e){ok=0;console.warn(e)}
+  if(ok&&await this.checkSync()==='ok'){toast('All data synced');this.logoutConfirm()}else toast('Could not sync yet — check your internet')},
+ logoutConfirm(){Dlg.confirm('Log out? Data on this device will be removed and restored when you log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1})},
+ /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
+    Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
+    mx_studio_preview, mx_lastbk and mx_tabs (an open bill draft is unsaved work, never deleted silently). */
+ logoutWipe(){const keys=['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_pending','mx_prefs_v1','mx_docs_v1','mx_ledger_v1','mx_stock_mv_v1','mx_studio_v1','mx_studio_import_v1','mx_ltpl'].concat(Object.keys(localStorage).filter(k=>k==='mx_pos_v2'||k.indexOf('mx_pos_v2_')===0));
+  console.log('Logout: removing cloud-synced business data + account cache:',keys);keys.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
+ async logoutNow(){if(this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
+  try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
  screen(){$('#nav').innerHTML='';const m=this.mode,su=m==='signup';
   $('#app').innerHTML=`<div class="card auth2"><div style="text-align:center"><span class="brand-swap" style="margin:0 0 6px"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span><h2>${su?'Start your free trial':'Welcome back'}</h2><p class="mut">${su?TRIAL_DAYS+' days free • no card needed':'Log in to your Mexigo account'}</p></div>${this.msg?`<p class="danger" style="font-size:13px">${esc(this.msg)}</p>`:''}
@@ -223,12 +243,16 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(!rows.length)return;this._chg=false;rows.sort((a,b)=>(a.k==='mv')-(b.k==='mv')).forEach(r=>this.apply(r));
    rows.forEach(r=>{const t=r.u&&r.u.toMillis?r.u.toMillis():0;if(t>sy.since)sy.since=t});['bills','buys','rets','prets','kots'].forEach(c=>DB.d[c].sort((a,b)=>b.t-a.t));DB.raw();
    if(this._chg&&!$('#sheet.open')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},e=>console.warn(e))},
- async push(){const D=DB.d,sy=D.sy,out=[],commit=[],T=firebase.firestore.FieldValue.serverTimestamp;
+ /* Pure diff of local records vs the last pushed hashes. No network, no mutation: used by push() and by the logout guard. */
+ diff(){const D=DB.d,sy=D.sy,out=[],commit=[];
   const put=(k,i,d,x)=>{const h=x?'x':JSON.stringify(d),key=k+':'+i;if(sy.h[key]===h)return;out.push({k,i,d:x?null:JSON.parse(h),x:!!x});commit.push(()=>{sy.h[key]=h})};
   COLS.forEach(c=>{const live={};D[c].forEach(o=>{live[o.id]=1;put(c,o.id,this.form(c,o))});Object.keys(sy.h).forEach(k=>{if(k.startsWith(c+':')){const id=k.slice(c.length+1);if(!live[id]&&sy.h[k]!=='x')put(c,id,null,true)}})});
   put('cfg','set',D.set);put('cfg','cats',D.cats);
   [['prods','stk','stock'],['custs','due','due']].forEach(([c,f,fld])=>D[c].forEach(o=>{const cur=o[fld]||0,base=sy[f][o.id]||0,d=cur-base;if(d){const id=D.did+'_'+o.id+'_'+base+'_'+cur;out.push({k:'mv',i:id,d:{t:f,ref:o.id,d}});commit.push(()=>{sy.seen[id]=1;sy[f][o.id]=base+d})}}));
-  if(!out.length)return;for(let n=0;n<out.length;n+=400){const b=this.db.batch();out.slice(n,n+400).forEach(o=>b.set(this.base().doc(o.k+'__'+o.i),{k:o.k,i:o.i,d:o.d,x:o.x,u:T()}));await this.tm(b.commit(),25000)}
+  return{out,commit}},
+ pending(){try{return this.diff().out.length}catch(e){return -1}},
+ async push(){const {out,commit}=this.diff();if(!out.length)return;const T=firebase.firestore.FieldValue.serverTimestamp;
+  for(let n=0;n<out.length;n+=400){const b=this.db.batch();out.slice(n,n+400).forEach(o=>b.set(this.base().doc(o.k+'__'+o.i),{k:o.k,i:o.i,d:o.d,x:o.x,u:T()}));await this.tm(b.commit(),25000)}
   commit.forEach(f=>f())},
  touch(ms=1500){if(!this.sync)return;clearTimeout(this._t);this._t=setTimeout(()=>this.run(),ms)},
  async run(){if(this._busy){this._again=true;return}if(!navigator.onLine){this.ui('Offline');return}this._busy=true;this.ui('Syncing…');
