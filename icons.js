@@ -61,4 +61,5 @@ const IC={
  info:'<circle cx="12" cy="12" r="9"/><path d="M12 10.5V17M12 7.2v.1"/>',
  alert:'<path d="M12 4l9 16H3z"/><path d="M12 10v4.5M12 17.4v.1"/>'
 };
+IC.logout='<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="M14 8l4 4-4 4"/><path d="M18 12H8"/>';
 const I=(n,s=22)=>`<svg class="i" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]||''}</svg>`;

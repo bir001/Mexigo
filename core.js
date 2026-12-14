@@ -249,11 +249,12 @@ function mxDlgClose(v,back){if(!mxDlgOpen)return;mxDlgOpen=false;const ov=$('#mx
  const r=mxDlgResolve;mxDlgResolve=null;if(back!==false&&mxDlgGuard){mxDlgGuard=false;try{history.back()}catch(e){}}else mxDlgGuard=false;if(r)r(v)}
 function mxDialog(o){o=o||{};if(mxDlgOpen)mxDlgClose(null,false);
  return new Promise(res=>{mxDlgResolve=res;
-  const ov=document.createElement('div');ov.id='mx-dlg-ov';ov.className='mx-dlg-ov';
-  const card=document.createElement('div');card.className='mx-dlg-card';card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',o.title||'Dialog');
+  const ov=document.createElement('div');ov.id='mx-dlg-ov';ov.className='mx-dlg-ov'+(o.center?' center':'');
+  const card=document.createElement('div');card.className='mx-dlg-card'+(o.center?' center':'');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',o.title||'Dialog');
   const input=o.input?`<input id="mx-dlg-in" class="mx-dlg-in" value="${esc(o.value||'')}" autocomplete="off">`:'';
   const btns=(o.buttons||[]).map((b,i)=>`<button type="button" class="mx-dlg-btn ${b.cls||''}" data-mx-act="${i}">${esc(b.label)}</button>`).join('');
-  card.innerHTML=`${o.title?`<div class="mx-dlg-title">${esc(o.title)}</div>`:''}${o.message?`<div class="mx-dlg-msg">${esc(o.message)}</div>`:''}${input}<div class="mx-dlg-acts">${btns}</div>`;
+  const icon=o.center&&o.icon?`<div class="mx-dlg-ico">${I(o.icon,26)}</div>`:'';
+  card.innerHTML=`${icon}${o.title?`<div class="mx-dlg-title">${esc(o.title)}</div>`:''}${o.message?`<div class="mx-dlg-msg">${esc(o.message)}</div>`:''}${input}<div class="mx-dlg-acts">${btns}</div>`;
   ov.appendChild(card);document.body.appendChild(ov);
   const inp=card.querySelector('#mx-dlg-in');
   ov.addEventListener('click',e=>{if(e.target===ov)mxDlgClose(null)});
@@ -263,5 +264,5 @@ function mxDialog(o){o=o||{};if(mxDlgOpen)mxDlgClose(null,false);
   try{history.pushState({mxDlg:1},'');mxDlgGuard=true}catch(e){mxDlgGuard=false}})}
 
 function mxAlert(message,title){return mxDialog({title:title||'Notice',message:message,buttons:[{label:'OK',cls:'b',value:true}]})}
-function mxConfirm(message,o){o=o||{};return mxDialog({title:o.title||'Please confirm',message:message,buttons:[{label:o.cancelText||'Cancel',cls:'o',value:false},{label:o.okText||'OK',cls:o.danger?'danger':'b',value:true}]}).then(v=>v===true)}
+function mxConfirm(message,o){o=o||{};return mxDialog({title:o.title||'Please confirm',message:message,center:!!o.center,icon:o.icon,buttons:[{label:o.cancelText||'Cancel',cls:'o',value:false},{label:o.okText||'OK',cls:o.danger?'danger':'b',value:true}]}).then(v=>v===true)}
 function mxPrompt(message,def){return mxDialog({title:'Enter value',message:message,input:true,value:def||'',buttons:[{label:'Cancel',cls:'o',value:null},{label:'OK',cls:'b',value:true}]})}

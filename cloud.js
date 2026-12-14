@@ -237,7 +237,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   try{const n=this.pending();if(n<0)return 'unknown';let prefs=0;
    if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off()){const p=CloudPrefs.build(),m=CloudPrefs.meta();if(m.pending||(p&&p.sig!==m.sig))prefs=1}
    return n+prefs>0?'pending':'ok'}catch(e){return 'unknown'}},
- logoutBlock(){closeAll();openSheet(`<h3>Some data is not synced yet</h3><p class="mut" style="margin:6px 0 18px;line-height:1.45">Some data is not synced yet. Connect to the internet and sync before logging out.</p><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="Cloud.syncNow()">Sync now</button></div>`)},
+ logoutBlock(){closeAll();mxDialog({title:'Sync needed',message:'Some data is not saved to the cloud yet. Connect to the internet and sync before logging out.',center:1,icon:'cloud',buttons:[{label:'Cancel',cls:'o',value:false},{label:'Sync now',cls:'b',value:true}]}).then(v=>{if(v===true)this.syncNow()})},
  async _syncAll(){if(!this.on||!this.db||!this.user||(!this.sync&&Sub.limit().cloud&&!this.blocked())){const r=await this.tm(this.reconnect(),15000).catch(()=>false);if(!r&&(!this.on||!this.db||!this.user))return false}
   else if(this.warn)this.tm(this.reconnect(),15000).catch(()=>{});
   await this.push();
@@ -252,7 +252,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(!ok&&n<2&&Date.now()<end)await new Promise(r=>setTimeout(r,800))}
   if(ok){this.ui('Synced ✓');toast('All data synced');this.logoutConfirm()}
   else{this.ui('Sync paused');toast(e?this.errLine('Could not sync: '+this.errText(e)):'Some data is still not synced — check your internet')}},
- logoutConfirm(){Dlg.confirm('Log out? Data on this device will be removed and restored when you log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1})},
+ logoutConfirm(){mxConfirm('Your data is safely saved in the cloud. It will be removed from this device and you will go to the Sign in screen. Log in again to restore everything.',{title:'Log out?',okText:'Log out',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow()})},
  /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
     mx_studio_preview, mx_lastbk and mx_tabs (an open bill draft is unsaved work, never deleted silently). */

@@ -270,6 +270,15 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .mx-dlg-btn.o{color:var(--b);box-shadow:inset 0 0 0 1.5px var(--b)}
 .mx-dlg-btn.b{background:var(--grad);color:#fff}
 .mx-dlg-btn.danger{background:var(--bad);color:#fff}
+/* Opt-in centered confirm (logout flow only): icon on top, centered copy, 44px taps */
+.mx-dlg-ov.center{background:color-mix(in srgb,var(--b2) 46%,transparent);padding:24px 20px}
+.mx-dlg-card.center{max-width:320px;border-radius:16px;padding:22px 20px 18px;text-align:center;animation:mxDlgIn .2s cubic-bezier(.22,.9,.3,1)}
+.mx-dlg-card.center .mx-dlg-ico{width:52px;height:52px;margin:2px auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bad) 12%,var(--sf));color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 22%,var(--ln))}
+.mx-dlg-card.center .mx-dlg-title{font:700 18px Sora;letter-spacing:-.01em;margin:0 0 6px}
+.mx-dlg-card.center .mx-dlg-msg{font-size:14px;line-height:1.5;color:var(--mut);margin:0 0 18px}
+.mx-dlg-card.center .mx-dlg-acts{justify-content:stretch;gap:8px}
+.mx-dlg-card.center .mx-dlg-btn{flex:1 1 0;height:44px;min-height:44px;padding:0 12px;font-size:15px}
+@media (prefers-reduced-motion:reduce){.mx-dlg-card.center{animation:mxFade .18s ease-out}}
 @keyframes mxDlgIn{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 .pbal{border-radius:20px;padding:15px;background:var(--bg2);margin:8px 0 12px;text-align:center;border:1px solid var(--ln)}
 .pbal small{display:block;color:var(--mut);font:700 11px Sora;text-transform:uppercase;letter-spacing:.08em}
