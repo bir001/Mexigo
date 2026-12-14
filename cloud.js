@@ -1,5 +1,14 @@
 /* CLOUD: Firebase login, subscription state, branches, offline-first sync (per-record + stock/due movements) */
 const COLS=['prods','custs','sups','bills','buys','rets','prets','kots','labels'];
+/* Firestore rejects undefined anywhere in a payload ("Unsupported field value: undefined").
+   clean() builds a copy for the cloud only — local data is never touched: undefined object keys
+   and undefined array entries are dropped, while null / 0 / "" / false and special values
+   (Date, Timestamp, FieldValue, Blob) pass through untouched. */
+const isPlain=v=>{if(!v||typeof v!=='object')return false;const p=Object.getPrototypeOf(v);return p===Object.prototype||p===null};
+const clean=v=>{if(v===undefined||typeof v==='function')return undefined;
+ if(Array.isArray(v))return v.filter(x=>x!==undefined&&typeof x!=='function').map(x=>clean(x));
+ if(!isPlain(v))return v;
+ const o={};Object.keys(v).forEach(k=>{const x=clean(v[k]);if(x!==undefined)o[k]=x});return o};
 const Sub={
  cache(){try{return JSON.parse(localStorage.getItem('mx_sub'))}catch(e){return null}},
  plans(){try{const p=JSON.parse(localStorage.getItem('mx_plans'));if(p&&p.length)return p}catch(e){}return DEFAULT_PLANS},
@@ -14,7 +23,7 @@ const Branch={cur:localStorage.getItem('mx_branch')||'main',
  list(){const p=Cloud.prof;return(p&&p.branches&&p.branches.length)?p.branches:[{id:'main',name:'Main branch'}]},
  name(){const b=this.list().find(x=>x.id===this.cur);return b?b.name:'Main branch'},
  go(id){localStorage.setItem('mx_branch',id);localStorage.removeItem('mx_tabs');location.reload()},
-add(){if(this.list().length>=Sub.limit().branches)return toast('Branch limit reached — upgrade your plan');Dlg.prompt('Add a branch','Branch name','',async n=>{n=(n||'').trim();if(!n)return;try{await Cloud.db.doc('users/'+Cloud.user.uid).update({branches:[...Branch.list(),{id:'b'+uid(),name:n}]});toast('Branch added')}catch(e){toast('Could not add branch')}},'Add branch')}
+add(){if(this.list().length>=Sub.limit().branches)return toast('Branch limit reached — upgrade your plan');Dlg.prompt('Add a branch','Branch name','',async n=>{n=(n||'').trim();if(!n)return;try{await Cloud.db.doc('users/'+Cloud.user.uid).update(clean({branches:[...Branch.list(),{id:'b'+uid(),name:n}]}));toast('Branch added')}catch(e){toast('Could not add branch')}},'Add branch')}
 };
 
 /* PHASE 6 (A): feature permissions — plan presets + per-user overrides.
@@ -94,7 +103,7 @@ const CloudPrefs={
  ck(k){return String(k).replace(/\./g,'p')},
  ckBack(k){return String(k).replace(/p/g,'.')},
  bytes(s){try{return new TextEncoder().encode(s).length}catch(e){return s.length}},
- build(){const src=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{},settings={};PREF_SET_KEYS.forEach(k=>{const v=src[k];if(v!==undefined&&!(typeof v==='number'&&!isFinite(v)))settings[k]=v});
+ build(){const src=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{},settings={};PREF_SET_KEYS.forEach(k=>{const v=clean(src[k]);if(v!==undefined&&!(typeof v==='number'&&!isFinite(v)))settings[k]=v});
   const calibration={};try{const c=JSON.parse(localStorage.getItem('mx_label_cal_v1')||'{}');if(c&&typeof c==='object')Object.keys(c).forEach(k=>calibration[this.ck(k)]=c[k])}catch(e){}
   let labelTemplates=((typeof DB!=='undefined'&&DB.d&&Array.isArray(DB.d.labels))?DB.d.labels:[]).map(x=>JSON.parse(JSON.stringify(x)));
   const make=()=>({settings,calibration,labelTemplates,prefsV:this.V});
@@ -140,7 +149,7 @@ const CloudPrefs={
   const wait=this.GAP-(Date.now()-this._last);
   if(wait>0&&!force){this.touch(wait+100);return}
   this._busy=true;
-  try{await Cloud.tm(Cloud.db.doc('users/'+this.uid()).update({settings:p.data.settings,calibration:p.data.calibration,labelTemplates:p.data.labelTemplates,prefsAt:m.at,prefsV:this.V}),12000);
+  try{await Cloud.tm(Cloud.db.doc('users/'+this.uid()).update(clean({settings:p.data.settings,calibration:p.data.calibration,labelTemplates:p.data.labelTemplates,prefsAt:m.at,prefsV:this.V})),12000);
    m.sig=p.sig;m.pending='';this.saveMeta(m);this._last=Date.now()}
   catch(e){this._last=Date.now();console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
   finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
@@ -160,7 +169,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   if(!u){this.gate='login';return}
   this.user=u;await this.profile();
   this.on=true;this.listenProfile();this.isAdmin=await this.tm(this.db.doc('admins/'+u.uid).get(),5000).then(s=>s.exists).catch(()=>false);
-  if(this.warn)setTimeout(()=>toast('Cloud not connected: '+this.warn),1500);this.loadPlans();setInterval(()=>this.beat(),600000);this.beat();
+  if(this.warn)setTimeout(()=>toast(this.errLine('Cloud not connected: '+this.warn)),1500);this.loadPlans();setInterval(()=>this.beat(),600000);this.beat();
   if(Sub.limit().cloud&&!this.blocked())await this.startSync().catch(e=>console.warn(e));
   try{this.prefsInit()}catch(e){console.warn('prefs init',e)}},
  /* Re-bootstrap after a network drop: re-init app/auth if needed, refresh the profile (this clears
@@ -182,12 +191,18 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   if(c==='permission-denied')return 'Database says permission denied — publish firestore.rules in Firebase (Firestore > Rules).';
   if(c==='not-found')return 'Firestore database is not created yet (Firebase > Firestore Database > Create).';
   if(c==='unavailable'||(e&&e.message==='timeout'))return 'Cannot reach the database. Check internet, and that Firestore is created.';
-  return (c||'error')+': '+((e&&e.message)||'').slice(0,90)},
+  /* Keep the "(found in field … in document …)" part intact — it names the exact undefined key,
+     so put it first and never slice it away. Truncation for toasts happens in errLine(). */
+  const msg=String((e&&e.message)||'').replace(/\s+/g,' ').trim();
+  const field=(msg.match(/\(found in field ([^)]+)\)/)||msg.match(/\(found in document ([^)]+)\)/)||[])[1]||'';
+  const base=msg.replace(/\(found in [^)]*\)/g,'').trim();
+  return (field?'Field '+field+' — ':'')+(c||'error')+': '+base},
+ errLine(e){const s=typeof e==='string'?e:this.errText(e);return s.length>120?s.slice(0,119)+'…':s},
  fallback(){const m=JSON.parse(localStorage.getItem('mx_pending')||'{}'),t0=+(this.user.metadata&&this.user.metadata.createdAt)||Date.now(),ends=t0+TRIAL_DAYS*864e5;
   return{email:this.user.email,name:m.name||(this.user.email||'').split('@')[0],phone:m.phone||'',shop:m.shop||'',createdAt:t0,plan:'trial',status:'trial',trialEnds:ends,planEnds:0,accessUntil:ends,branches:[{id:'main',name:'Main branch'}],lead:{status:'new',note:''},lastActive:Date.now(),stats:{bills:0},local:true}},
  async profile(){const ref=this.db.doc('users/'+this.user.uid);let d=null,err=null;
   for(let k=0;k<2&&!d;k++){try{const s=await this.tm(ref.get(),15000);d=s.exists?s.data():null;err=null;
-   if(!s.exists){const x=this.fallback();delete x.local;await this.tm(ref.set(x),15000);d=x;localStorage.removeItem('mx_pending')}}catch(e){err=e;d=null;await new Promise(r=>setTimeout(r,800))}}
+   if(!s.exists){const x=this.fallback();delete x.local;await this.tm(ref.set(clean(x)),15000);d=x;localStorage.removeItem('mx_pending')}}catch(e){err=e;d=null;await new Promise(r=>setTimeout(r,800))}}
   if(!d){const c=localStorage.getItem('mx_prof');d=c?JSON.parse(c):this.fallback();this.warn=this.errText(err);console.warn('profile',err)}else this.warn='';
   this.setProf(d)},
  setProf(d){this.prof=d;ME.name=d.name||'Owner';
@@ -203,7 +218,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   this._psig=sig;const was=JSON.stringify(Sub.state());this.setProf(d);
   if(was!==JSON.stringify(Sub.state()))location.reload();else if(!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},()=>{})},
  async loadPlans(){try{const q=await this.tm(this.db.collection('plans').get(),6000);const l=q.docs.map(d=>({id:d.id,...d.data()}));if(l.length)localStorage.setItem('mx_plans',JSON.stringify(l.sort((a,b)=>(a.m||0)-(b.m||0))))}catch(e){}},
- beat(){if(!navigator.onLine||!this.on)return;this.db.doc('users/'+this.user.uid).update({lastActive:Date.now(),stats:{bills:DB.d.bills.length,items:DB.d.prods.length},ua:(navigator.userAgent||'').slice(0,90)}).catch(()=>{})},
+ beat(){if(!navigator.onLine||!this.on)return;this.db.doc('users/'+this.user.uid).update(clean({lastActive:Date.now(),stats:{bills:DB.d.bills.length,items:DB.d.prods.length},ua:(navigator.userAgent||'').slice(0,90)})).catch(()=>{})},
  /* ---------- auth ---------- */
  err(e){const m={'auth/invalid-credential':'Wrong email or password','auth/wrong-password':'Wrong email or password','auth/user-not-found':'No account with this email','auth/email-already-in-use':'This email already has an account — log in','auth/weak-password':'Password must be at least 6 characters','auth/invalid-email':'Enter a valid email','auth/network-request-failed':'No internet connection','auth/too-many-requests':'Too many tries, wait a few minutes'};return m[e.code]||e.message||'Something went wrong'},
  async login(){const p=this.remember?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION;
@@ -236,7 +251,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    catch(x){e=x;console.warn('syncNow',x);ok=0}
    if(!ok&&n<2&&Date.now()<end)await new Promise(r=>setTimeout(r,800))}
   if(ok){this.ui('Synced ✓');toast('All data synced');this.logoutConfirm()}
-  else{this.ui('Sync paused');toast(e?'Could not sync: '+this.errText(e):'Some data is still not synced — check your internet')}},
+  else{this.ui('Sync paused');toast(e?this.errLine('Could not sync: '+this.errText(e)):'Some data is still not synced — check your internet')}},
  logoutConfirm(){Dlg.confirm('Log out? Data on this device will be removed and restored when you log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1})},
  /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
@@ -292,11 +307,11 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   const put=(k,i,d,x)=>{const h=x?'x':JSON.stringify(d),key=k+':'+i;if(sy.h[key]===h)return;out.push({k,i,d:x?null:JSON.parse(h),x:!!x});commit.push(()=>{sy.h[key]=h})};
   COLS.forEach(c=>{const live={};D[c].forEach(o=>{live[o.id]=1;put(c,o.id,this.form(c,o))});Object.keys(sy.h).forEach(k=>{if(k.startsWith(c+':')){const id=k.slice(c.length+1);if(!live[id]&&sy.h[k]!=='x')put(c,id,null,true)}})});
   put('cfg','set',D.set);put('cfg','cats',D.cats);
-  [['prods','stk','stock'],['custs','due','due']].forEach(([c,f,fld])=>D[c].forEach(o=>{const cur=o[fld]||0,base=sy[f][o.id]||0,d=cur-base;if(d){const id=D.did+'_'+o.id+'_'+base+'_'+cur;out.push({k:'mv',i:id,d:{t:f,ref:o.id,d}});commit.push(()=>{sy.seen[id]=1;sy[f][o.id]=base+d})}}));
+  [['prods','stk','stock'],['custs','due','due']].forEach(([c,f,fld])=>D[c].forEach(o=>{if(!o.id)return;const cur=o[fld]||0,base=sy[f][o.id]||0,d=cur-base;if(d){const id=D.did+'_'+o.id+'_'+base+'_'+cur;out.push({k:'mv',i:id,d:{t:f,ref:o.id,d}});commit.push(()=>{sy.seen[id]=1;sy[f][o.id]=base+d})}}));
   return{out,commit}},
  pending(){try{return this.diff().out.length}catch(e){return -1}},
  async push(){const {out,commit}=this.diff();if(!out.length)return;const T=firebase.firestore.FieldValue.serverTimestamp;
-  for(let n=0;n<out.length;n+=400){const b=this.db.batch();out.slice(n,n+400).forEach(o=>b.set(this.base().doc(o.k+'__'+o.i),{k:o.k,i:o.i,d:o.d,x:o.x,u:T()}));await this.tm(b.commit(),25000)}
+  for(let n=0;n<out.length;n+=400){const b=this.db.batch();out.slice(n,n+400).forEach(o=>b.set(this.base().doc(o.k+'__'+o.i),clean({k:o.k,i:o.i,d:o.d,x:o.x,u:T()})));await this.tm(b.commit(),25000)}
   commit.forEach(f=>f())},
  touch(ms=1500){if(!this.sync)return;clearTimeout(this._t);this._t=setTimeout(()=>this.run(),ms)},
  async run(){if(this._busy){this._again=true;return}if(!navigator.onLine){this.ui('Offline');return}this._busy=true;this.ui('Syncing…');
