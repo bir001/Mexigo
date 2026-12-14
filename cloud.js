@@ -236,10 +236,14 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   <p class="auth-sw">${su?'Already have an account?':'New to Mexigo?'} <b onclick="Cloud.mode='${su?'login':'signup'}';Cloud.screen()">${su?'Log in':'Start free trial'}</b></p>
   <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p></div></div>`;
   if(anim)this.introStart();},
- /* Start the intro only once the card is in the DOM and the splash no longer covers it. */
- introStart(){const el=$('#app').querySelector('.authcard');if(!el)return;let tries=0;
-  const run=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!el.isConnected)return;this._intro=true;el.classList.add('mx-in')}));
-  const wait=()=>{const sp=document.getElementById('splash');if(sp&&tries++<48){setTimeout(wait,40);return}run()};wait()},
+ /* Apply the intro only when the current card is actually visible (splash gone). */
+ introStart(){let tries=0;
+  const go=()=>{const app=$('#app'),el=app&&app.querySelector('.authcard'),sp=document.getElementById('splash');
+   const spOn=!!sp&&sp.getClientRects().length>0&&getComputedStyle(sp).visibility!=='hidden'&&+getComputedStyle(sp).opacity>.01;
+   if(el&&el.getClientRects().length>0&&!spOn){this._intro=true;el.classList.add('mx-in');return true}
+   return false};
+  const tick=()=>{if(go())return;if(tries++<200)setTimeout(tick,50);else this._introQueued=false};
+  requestAnimationFrame(tick)},
  /* ---------- sync ---------- */
  base(){return this.db.collection('users').doc(this.user.uid).collection('br').doc(Branch.cur).collection('rec')},
  async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur;

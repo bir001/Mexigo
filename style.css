@@ -161,5 +161,6 @@ html.mx-auth main{padding:0}
 @keyframes mxAuthLogo{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
 @keyframes mxAuthFade{from{opacity:0}to{opacity:1}}
 @media(prefers-reduced-motion:reduce){
- .authcard.mx-in,.authcard.mx-in .auth-logo .brand-swap,.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:none!important;opacity:1!important;transform:none!important}
+ .authcard.mx-in{animation:mxAuthFade .3s ease-out both!important;transform:none!important}
+ .authcard.mx-in .auth-logo .brand-swap,.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:none!important;opacity:1!important;transform:none!important}
 }
