@@ -271,7 +271,7 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .mx-dlg-btn.b{background:var(--grad);color:#fff}
 .mx-dlg-btn.danger{background:var(--bad);color:#fff}
 /* Opt-in centered confirm (logout flow only): icon on top, centered copy, 44px taps */
-.mx-dlg-ov.center{background:color-mix(in srgb,var(--b2) 46%,transparent);padding:24px 20px}
+.mx-dlg-ov.center{background:rgba(0,0,0,.6);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);padding:24px 20px}
 .mx-dlg-card.center{max-width:320px;border-radius:16px;padding:22px 20px 18px;text-align:center;animation:mxDlgIn .2s cubic-bezier(.22,.9,.3,1)}
 .mx-dlg-card.center .mx-dlg-ico{width:52px;height:52px;margin:2px auto 12px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bad) 12%,var(--sf));color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 22%,var(--ln))}
 .mx-dlg-card.center .mx-dlg-title{font:700 18px Sora;letter-spacing:-.01em;margin:0 0 6px}

@@ -252,7 +252,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(!ok&&n<2&&Date.now()<end)await new Promise(r=>setTimeout(r,800))}
   if(ok){this.ui('Synced ✓');toast('All data synced');this.logoutConfirm()}
   else{this.ui('Sync paused');toast(e?this.errLine('Could not sync: '+this.errText(e)):'Some data is still not synced — check your internet')}},
- logoutConfirm(){mxConfirm('Your data is safely saved in the cloud. It will be removed from this device and you will go to the Sign in screen. Log in again to restore everything.',{title:'Log out?',okText:'Log out',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow()})},
+ logoutConfirm(){mxConfirm('Your data is saved in the cloud. It will be removed from this device and restored when you log in again.',{title:'Log out?',okText:'Log out',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow()})},
  /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
     mx_studio_preview, mx_lastbk and mx_tabs (an open bill draft is unsaved work, never deleted silently). */
