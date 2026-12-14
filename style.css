@@ -114,25 +114,29 @@ nav a.fab{flex:none;width:62px;height:62px;border-radius:50%;margin-top:-36px;ju
 /* ---- Auth screen: login / signup (clean, 360px-first) ---- */
 html.mx-auth header,html.mx-auth #nav{display:none!important}
 html.mx-auth main{padding:0}
-.authwrap{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(6vh + 14px + env(safe-area-inset-bottom,0px));overflow-y:auto;-webkit-overflow-scrolling:touch}
-.authcard{width:100%;max-width:400px;flex:0 0 auto;margin:auto;padding:24px 18px 8px}
+.authwrap{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(14px + env(safe-area-inset-bottom,0px));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.authwrap .authcard{width:100%;max-width:400px;flex:0 0 auto;margin:auto;padding:24px 18px 8px}
 .auth-logo{text-align:center;margin:0 0 18px}
 .auth-logo .brand-swap{margin:0}
 .authcard input{height:46px;min-height:46px;padding:0 14px;margin-bottom:10px;border-radius:14px;text-align:left}
+.auth-fields input:last-child{margin-bottom:8px}
 .auth-msg{margin:0 0 12px;font-size:13px}
 .auth-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}
 .auth-chk{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 2px;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
-.auth-chk input{width:18px;height:18px;min-height:0;padding:0;margin:0;flex:none;accent-color:var(--b)}
+.auth-chk input{-webkit-appearance:none;appearance:none;width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;border:1.5px solid var(--ln);border-radius:6px;background:var(--sf) center/12px 12px no-repeat;box-shadow:none;transition:background-color .15s,border-color .15s}
+.auth-chk input:checked{background-color:var(--b);border-color:var(--b);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.auth-chk input:focus{box-shadow:none}
 .auth-chk b{color:var(--b);font-weight:700}
-.auth-consent{align-items:flex-start;line-height:1.4;margin:2px 0 12px}
-.auth-consent input{margin-top:3px}
+.auth-consent{align-items:center;line-height:1.4;margin:0 0 16px}
+.auth-consent input{margin-top:0}
+.auth-consent+#asub{margin-top:0}
 .auth-link{font-size:13px;font-weight:600;color:var(--mut);padding:0 4px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
 .authcard .btn.w{min-height:48px;border-radius:14px}
 .authcard .btn[disabled]{opacity:.45;cursor:not-allowed}
 .auth-sw{text-align:center;margin:12px 0 0;font-size:13.5px;color:var(--mut)}
 .auth-sw b{color:var(--b);cursor:pointer}
-.auth-legal{text-align:center;margin:12px 0 0;font-size:12px;color:var(--mut)}
-.auth-legal b{color:var(--mut);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:14px 3px;display:inline-block}
+.auth-legal{text-align:center;margin:8px 0 0;font-size:12px;color:var(--mut)}
+.auth-legal b{color:var(--mut);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:13px 3px;display:inline-block}
 /* Terms / Privacy full-screen sheet */
 .mxlegal{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--ink);display:none;flex-direction:column}
 .mxlegal.open{display:flex}
