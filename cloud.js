@@ -222,16 +222,24 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
  _intro:false,
+ _introQueued:false,
  remember:true,
  consent:false,
- screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',anim=!this._intro;this._intro=true;
-  $('#app').innerHTML=`<div class="card auth2 authcard${anim?" mx-in":""}"><div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>
+ screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',anim=!this._intro&&!this._introQueued;
+  if(anim)this._introQueued=true;
+  
+  $('#app').innerHTML=`<div class="authwrap"><div class="card auth2 authcard"><div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>
   ${this.msg?`<p class="danger auth-msg">${esc(this.msg)}</p>`:''}
   <div class="auth-fields">${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}<input id="ae" type="email" placeholder="Email" autocomplete="email"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}"></div>
   ${su?`<label class="auth-chk auth-consent"><input type="checkbox" id="ac" onchange="Cloud.consent=this.checked;$('#asub').disabled=!this.checked"><span>I agree to the <b onclick="event.preventDefault();event.stopPropagation();openLegal('terms')">Terms</b> and <b onclick="event.preventDefault();event.stopPropagation();openLegal('privacy')">Privacy Policy</b></span></label>`:`<div class="auth-row"><label class="auth-chk"><input type="checkbox" id="arm" ${this.remember?'checked':''} onchange="Cloud.remember=this.checked"><span>Remember me</span></label><button type="button" class="auth-link" onclick="Cloud.reset()">Forgot password?</button></div>`}
   <button id="asub" class="btn b w" ${su&&!this.consent?'disabled':''} onclick="Cloud.${su?'signup':'login'}()">${su?'Create account':'Log in'}</button>
   <p class="auth-sw">${su?'Already have an account?':'New to Mexigo?'} <b onclick="Cloud.mode='${su?'login':'signup'}';Cloud.screen()">${su?'Log in':'Start free trial'}</b></p>
-  <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p></div>`},
+  <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p></div></div>`;
+  if(anim)this.introStart();},
+ /* Start the intro only once the card is in the DOM and the splash no longer covers it. */
+ introStart(){const el=$('#app').querySelector('.authcard');if(!el)return;let tries=0;
+  const run=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{if(!el.isConnected)return;this._intro=true;el.classList.add('mx-in')}));
+  const wait=()=>{const sp=document.getElementById('splash');if(sp&&tries++<48){setTimeout(wait,40);return}run()};wait()},
  /* ---------- sync ---------- */
  base(){return this.db.collection('users').doc(this.user.uid).collection('br').doc(Branch.cur).collection('rec')},
  async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur;
