@@ -155,7 +155,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  async init(){if(!FIREBASE_CONFIG.apiKey)return;this.enabled=true;
   if(!window.firebase){const c=localStorage.getItem('mx_prof');if(c){this.prof=JSON.parse(c);this.warn='Offline mode';ME.name=this.prof.name||'Owner';return}this.gate='login';this.msg='Internet is needed for the first login.';return}
   firebase.initializeApp(FIREBASE_CONFIG);this.auth=firebase.auth();this.db=firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}
-  try{await this.auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL)}catch(e){}
+  /* Remember me decides persistence at login time only (LOCAL when checked, SESSION when not). */
   const u=await new Promise(res=>{const un=this.auth.onAuthStateChanged(x=>{un();res(x)})});
   if(!u){this.gate='login';return}
   this.user=u;await this.profile();
@@ -191,8 +191,11 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  beat(){if(!navigator.onLine||!this.on)return;this.db.doc('users/'+this.user.uid).update({lastActive:Date.now(),stats:{bills:DB.d.bills.length,items:DB.d.prods.length},ua:(navigator.userAgent||'').slice(0,90)}).catch(()=>{})},
  /* ---------- auth ---------- */
  err(e){const m={'auth/invalid-credential':'Wrong email or password','auth/wrong-password':'Wrong email or password','auth/user-not-found':'No account with this email','auth/email-already-in-use':'This email already has an account — log in','auth/weak-password':'Password must be at least 6 characters','auth/invalid-email':'Enter a valid email','auth/network-request-failed':'No internet connection','auth/too-many-requests':'Too many tries, wait a few minutes'};return m[e.code]||e.message||'Something went wrong'},
- async login(){try{await this.auth.signInWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
- async signup(){const n=$('#an').value.trim(),sh=$('#as').value.trim(),ph=$('#aph').value.trim();if(!n||!sh)return toast('Enter your name and shop name');
+ async login(){const p=this.remember?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION;
+  try{await this.auth.setPersistence(p)}catch(e){}
+  try{await this.auth.signInWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
+ async signup(){const n=$('#an').value.trim(),sh=$('#as').value.trim(),ph=$('#aph').value.trim();if(!n||!sh)return toast('Enter your name and shop name');if(!this.consent)return toast('Please agree to the Terms and Privacy Policy');
+  try{localStorage.setItem('mx_consent_v1',JSON.stringify({at:Date.now(),v:1}))}catch(e){}
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async reset(){const e=$('#ae').value.trim();if(!e)return toast('Type your email first');try{await this.auth.sendPasswordResetEmail(e);toast('Password reset email sent')}catch(x){toast(this.err(x))}},
  /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm. */
@@ -218,13 +221,16 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  async logoutNow(){if(this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
   try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
- screen(){$('#nav').innerHTML='';const m=this.mode,su=m==='signup';
-  $('#app').innerHTML=`<div class="card auth2"><div style="text-align:center"><span class="brand-swap" style="margin:0 0 6px"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span><h2>${su?'Start your free trial':'Welcome back'}</h2><p class="mut">${su?TRIAL_DAYS+' days free • no card needed':'Log in to your Mexigo account'}</p></div>${this.msg?`<p class="danger" style="font-size:13px">${esc(this.msg)}</p>`:''}
-  ${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}
-  <input id="ae" type="email" placeholder="Email" autocomplete="email"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}">
-  <button class="btn b w" onclick="Cloud.${su?'signup':'login'}()">${su?'Create account':'Log in'}</button>
-  ${su?'':'<button class="btn o w" onclick="Cloud.reset()">Forgot password?</button>'}
-  <p style="text-align:center;margin-top:14px;font-size:14px">${su?'Already have an account?':'New to Mexigo?'} <b style="color:var(--b);cursor:pointer" onclick="Cloud.mode='${su?'login':'signup'}';Cloud.screen()">${su?'Log in':'Start free trial'}</b></p></div>`},
+ remember:true,
+ consent:false,
+ screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup';
+  $('#app').innerHTML=`<div class="card auth2 authcard"><div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>
+  ${this.msg?`<p class="danger auth-msg">${esc(this.msg)}</p>`:''}
+  <div class="auth-fields">${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}<input id="ae" type="email" placeholder="Email" autocomplete="email"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}"></div>
+  ${su?`<label class="auth-chk auth-consent"><input type="checkbox" id="ac" onchange="Cloud.consent=this.checked;$('#asub').disabled=!this.checked"><span>I agree to the <b onclick="event.preventDefault();event.stopPropagation();openLegal('terms')">Terms</b> and <b onclick="event.preventDefault();event.stopPropagation();openLegal('privacy')">Privacy Policy</b></span></label>`:`<div class="auth-row"><label class="auth-chk"><input type="checkbox" id="arm" ${this.remember?'checked':''} onchange="Cloud.remember=this.checked"><span>Remember me</span></label><button type="button" class="auth-link" onclick="Cloud.reset()">Forgot password?</button></div>`}
+  <button id="asub" class="btn b w" ${su&&!this.consent?'disabled':''} onclick="Cloud.${su?'signup':'login'}()">${su?'Create account':'Log in'}</button>
+  <p class="auth-sw">${su?'Already have an account?':'New to Mexigo?'} <b onclick="Cloud.mode='${su?'login':'signup'}';Cloud.screen()">${su?'Log in':'Start free trial'}</b></p>
+  <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p></div>`},
  /* ---------- sync ---------- */
  base(){return this.db.collection('users').doc(this.user.uid).collection('br').doc(Branch.cur).collection('rec')},
  async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur;
