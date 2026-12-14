@@ -138,3 +138,23 @@ html.mx-auth main{padding:0 16px calc(24px + env(safe-area-inset-bottom,0px))}
 .mxlegal-bar{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;border-bottom:1px solid var(--ln)}
 .mxlegal-bar h3{font-size:16px;margin:0}
 .mxlegal-body{flex:1;overflow:auto;padding:18px 20px calc(28px + env(safe-area-inset-bottom,0px));font-size:15px;line-height:1.65;color:var(--ink);max-width:640px;width:100%;margin:0 auto}
+
+/* Auth intro animation: once per page load, logged-out login/signup only (CSS only; final state is the default style) */
+.authcard.mx-in{animation:mxAuthCard .4s cubic-bezier(.22,.8,.3,1) both}
+.authcard.mx-in .auth-logo .brand-swap{animation:mxAuthLogo .45s ease-out both}
+.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:mxAuthFade .3s ease-out both}
+.authcard.mx-in .auth-fields>*:nth-child(1){animation-delay:.12s}
+.authcard.mx-in .auth-fields>*:nth-child(2){animation-delay:.18s}
+.authcard.mx-in .auth-fields>*:nth-child(3){animation-delay:.24s}
+.authcard.mx-in .auth-fields>*:nth-child(4){animation-delay:.3s}
+.authcard.mx-in .auth-fields>*:nth-child(5){animation-delay:.36s}
+.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent{animation-delay:.3s}
+.authcard.mx-in #asub{animation-delay:.36s}
+.authcard.mx-in .auth-sw{animation-delay:.42s}
+.authcard.mx-in .auth-legal{animation-delay:.48s}
+@keyframes mxAuthCard{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes mxAuthLogo{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes mxAuthFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ .authcard.mx-in,.authcard.mx-in .auth-logo .brand-swap,.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:none!important;opacity:1!important;transform:none!important}
+}

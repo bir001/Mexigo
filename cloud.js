@@ -221,10 +221,11 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  async logoutNow(){if(this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
   try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
+ _intro:false,
  remember:true,
  consent:false,
- screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup';
-  $('#app').innerHTML=`<div class="card auth2 authcard"><div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>
+ screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',anim=!this._intro;this._intro=true;
+  $('#app').innerHTML=`<div class="card auth2 authcard${anim?" mx-in":""}"><div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>
   ${this.msg?`<p class="danger auth-msg">${esc(this.msg)}</p>`:''}
   <div class="auth-fields">${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}<input id="ae" type="email" placeholder="Email" autocomplete="email"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}"></div>
   ${su?`<label class="auth-chk auth-consent"><input type="checkbox" id="ac" onchange="Cloud.consent=this.checked;$('#asub').disabled=!this.checked"><span>I agree to the <b onclick="event.preventDefault();event.stopPropagation();openLegal('terms')">Terms</b> and <b onclick="event.preventDefault();event.stopPropagation();openLegal('privacy')">Privacy Policy</b></span></label>`:`<div class="auth-row"><label class="auth-chk"><input type="checkbox" id="arm" ${this.remember?'checked':''} onchange="Cloud.remember=this.checked"><span>Remember me</span></label><button type="button" class="auth-link" onclick="Cloud.reset()">Forgot password?</button></div>`}
