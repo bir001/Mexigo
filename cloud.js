@@ -131,14 +131,14 @@ const CloudPrefs={
   if(this._t)return;   /* keep the first pending flush so busy billing cannot starve it */
   const d=Math.max(300,ms===undefined?this.DELAY:+ms||this.DELAY);
   this._t=setTimeout(()=>{this._t=null;this.flush()},d)},
- async flush(){if(this._busy||this.off())return;
+ async flush(force){if(this._busy||this.off())return;
   const p=this.build();if(!p)return;
   const m=this.meta();
   if(p.sig===m.sig){if(m.pending){m.pending='';this.saveMeta(m)}return}
   if(m.pending!==p.sig){m.pending=p.sig;m.at=Date.now();this.saveMeta(m)}
-  if(typeof navigator!=='undefined'&&navigator.onLine===false)return;
+  if(!force&&typeof navigator!=='undefined'&&navigator.onLine===false)return;
   const wait=this.GAP-(Date.now()-this._last);
-  if(wait>0){this.touch(wait+100);return}
+  if(wait>0&&!force){this.touch(wait+100);return}
   this._busy=true;
   try{await Cloud.tm(Cloud.db.doc('users/'+this.uid()).update({settings:p.data.settings,calibration:p.data.calibration,labelTemplates:p.data.labelTemplates,prefsAt:m.at,prefsV:this.V}),12000);
    m.sig=p.sig;m.pending='';this.saveMeta(m);this._last=Date.now()}
@@ -166,7 +166,6 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  /* Re-bootstrap after a network drop: re-init app/auth if needed, refresh the profile (this clears
     the sticky "not connected" warning), restart sync when it never started, and flush pending data. */
  async reconnect(){if(!this.enabled)return false;if(!window.firebase)return false;
-  if(typeof navigator!=='undefined'&&navigator.onLine===false)return false;
   try{
    if(!this.auth||!this.db){try{if(!(firebase.apps&&firebase.apps.length))firebase.initializeApp(FIREBASE_CONFIG)}catch(e){}
     this.auth=this.auth||firebase.auth();this.db=this.db||firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}}
@@ -215,28 +214,29 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async reset(){const e=$('#ae').value.trim();if(!e)return toast('Type your email first');try{await this.auth.sendPasswordResetEmail(e);toast('Password reset email sent')}catch(x){toast(this.err(x))}},
  /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm. */
- logout(){if(!this.on||!this.user){if(typeof navigator!=='undefined'&&navigator.onLine===false)return toast('You are using Mexigo offline on this device');
-   return this.reconnect().then(ok=>ok?this.logout():toast('Cloud not connected yet — check your internet')).catch(()=>toast('Cloud not connected yet — check your internet'))}
+ logout(){if(!this.on||!this.user)return this.reconnect().then(ok=>ok?this.logout():toast(typeof navigator!=='undefined'&&navigator.onLine===false?'You are using Mexigo offline on this device':'Cloud not connected yet — check your internet')).catch(()=>toast('Cloud not connected yet — check your internet'));
   this.checkSync().then(s=>s==='ok'?this.logoutConfirm():s==='nosync'?Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1}):this.logoutBlock())},
- async checkSync(){ /* 'ok' | 'pending' | 'busy' | 'offline' | 'unknown' | 'nosync' */
+ async checkSync(){ /* 'ok' | 'pending' | 'unknown' | 'nosync' — pending is counted locally, never guessed from the network flag */
   if(!this.on||!this.user||!this.db)return 'local';
   if(!this.sync)return 'nosync';   /* no cloud sync on this plan: nothing to confirm and no restore path */
-  if(this._busy)return 'busy';
-  if(typeof navigator!=='undefined'&&navigator.onLine===false)return 'offline';
   try{const n=this.pending();if(n<0)return 'unknown';let prefs=0;
    if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off()){const p=CloudPrefs.build(),m=CloudPrefs.meta();if(m.pending||(p&&p.sig!==m.sig))prefs=1}
    return n+prefs>0?'pending':'ok'}catch(e){return 'unknown'}},
  logoutBlock(){closeAll();openSheet(`<h3>Some data is not synced yet</h3><p class="mut" style="margin:6px 0 18px;line-height:1.45">Some data is not synced yet. Connect to the internet and sync before logging out.</p><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="Cloud.syncNow()">Sync now</button></div>`)},
- async _syncAll(){if(!this.on||!this.db||this.warn){if(!await this.reconnect())return false}
+ async _syncAll(){if(!this.on||!this.db||!this.user||(!this.sync&&Sub.limit().cloud&&!this.blocked())){const r=await this.tm(this.reconnect(),15000).catch(()=>false);if(!r&&(!this.on||!this.db||!this.user))return false}
+  else if(this.warn)this.tm(this.reconnect(),15000).catch(()=>{});
   await this.push();
-  if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await CloudPrefs.flush();
+  try{DB.raw()}catch(e){}
+  this.warn='';
+  if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await this.tm(CloudPrefs.flush(true),15000);
   return true},
- async syncNow(){closeAll();this.ui('Syncing…');let ok=1;
-  try{if(typeof navigator!=='undefined'&&navigator.onLine===false)ok=0;
-   if(ok)ok=(await this.tm(this._syncAll(),10000))?1:0}
-  catch(e){ok=0;console.warn(e)}
-  if(ok&&await this.checkSync()==='ok'){this.ui('Synced ✓');toast('All data synced');this.logoutConfirm()}
-  else{this.ui('Sync paused');toast('Could not sync yet — check your internet')}},
+ async syncNow(){closeAll();this.ui('Syncing…');let ok=0,e=null;const end=Date.now()+45000;
+  for(let n=0;n<3&&!ok&&Date.now()<end;n++){
+   try{await this._syncAll();ok=(await this.checkSync())==='ok'?1:0}
+   catch(x){e=x;console.warn('syncNow',x);ok=0}
+   if(!ok&&n<2&&Date.now()<end)await new Promise(r=>setTimeout(r,800))}
+  if(ok){this.ui('Synced ✓');toast('All data synced');this.logoutConfirm()}
+  else{this.ui('Sync paused');toast(e?'Could not sync: '+this.errText(e):'Some data is still not synced — check your internet')}},
  logoutConfirm(){Dlg.confirm('Log out? Data on this device will be removed and restored when you log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1})},
  /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
