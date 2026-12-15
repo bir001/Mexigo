@@ -100,26 +100,53 @@ service cloud.firestore {
     }
 
     match /requests/{id} {
-      // Only the fields account.js buyPlan() sends, with capped strings and a pending status.
+      // plan = purchase request, report = problem report, deletion = account deletion request (manual)
+      // 'type' is optional on legacy plan requests; anything else must name its type explicitly.
+      function kind() { return request.resource.data.get('type', 'plan'); }
+
       allow create: if signed()
-        && request.resource.data.keys().hasOnly([
-          'uid', 'email', 'name', 'phone', 'shop', 'planId', 'planName',
-          'period', 'price', 'status', 'createdAt'
-        ])
+        && kind() in ['plan', 'report', 'deletion']
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.status == 'pending'
-        && request.resource.data.planId is string
-        && request.resource.data.planId.matches('^[a-z0-9][a-z0-9_-]{0,59}$')
-        && request.resource.data.planName is string && request.resource.data.planName.size() <= 80
-        && request.resource.data.period in ['monthly', 'yearly']
-        && request.resource.data.price is number
-        && request.resource.data.price >= 0 && request.resource.data.price <= 10000000
-        && request.resource.data.email is string && request.resource.data.email.size() <= 254
-        && request.resource.data.name is string && request.resource.data.name.size() <= 120
-        && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
-        && request.resource.data.shop is string && request.resource.data.shop.size() <= 120
-        && request.resource.data.createdAt is number
-        && priceOk(request.resource.data.planId, request.resource.data.price);
+        && (
+          // plan: only the fields account.js buyPlan() sends, with capped strings and a pending status.
+          (kind() == 'plan'
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'name', 'phone', 'shop', 'planId', 'planName',
+              'period', 'price', 'status', 'createdAt', 'type'
+            ])
+            && (!('type' in request.resource.data) || request.resource.data.type == 'plan')
+            && request.resource.data.planId is string
+            && request.resource.data.planId.matches('^[a-z0-9][a-z0-9_-]{0,59}$')
+            && request.resource.data.planName is string && request.resource.data.planName.size() <= 80
+            && request.resource.data.period in ['monthly', 'yearly']
+            && request.resource.data.price is number
+            && request.resource.data.price >= 0 && request.resource.data.price <= 10000000
+            && request.resource.data.email is string && request.resource.data.email.size() <= 254
+            && request.resource.data.name is string && request.resource.data.name.size() <= 120
+            && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
+            && request.resource.data.shop is string && request.resource.data.shop.size() <= 120
+            && request.resource.data.createdAt is number
+            && priceOk(request.resource.data.planId, request.resource.data.price))
+          // report: a problem report, message 1..500 characters.
+          || (kind() == 'report'
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'name', 'type', 'message', 'status', 'createdAt'
+            ])
+            && request.resource.data.message is string
+            && request.resource.data.message.size() >= 1
+            && request.resource.data.message.size() <= 500
+            && request.resource.data.createdAt is number)
+          // deletion: one request per user, doc id must be 'del_' + uid; message may be empty.
+          || (kind() == 'deletion'
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'name', 'type', 'message', 'status', 'createdAt'
+            ])
+            && request.resource.data.message is string
+            && request.resource.data.message.size() <= 500
+            && request.resource.data.createdAt is number
+            && id == 'del_' + request.auth.uid)
+        );
       allow read: if isAdmin() || (signed() && resource.data.uid == request.auth.uid);
       allow update: if isAdmin();
       allow delete: if false;
