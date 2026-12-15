@@ -27,6 +27,7 @@ V.account=()=>{const p=Cloud.prof||{};
  <div class="agt">Support</div><div class="agrp">
  ${arow('chat','Help center','Answers to common questions',"helpCenter()")}
  ${arow('alert','Report a problem','Tell us what went wrong',"reportProblem()")}
+ ${arow('list','My reports','Check the status of your reports',"myReports()")}
  ${arow('trash','Request account deletion','Ask us to delete your account and data',"requestDeletion()")}</div>
  <button class="logout" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
  <p class="muted" style="text-align:center;font-size:12px;margin:12px 0 0">Signed in as ${esc(p.email||'')}<br>You stay signed in on this device until you log out.</p>
@@ -76,6 +77,15 @@ function reportCount(){const t=$('#rpm'),c=$('#rpc'),b=$('#rps');if(!t||!c||!b)r
 async function sendReport(){const t=$('#rpm');if(!t)return;const msg=t.value.trim();if(!msg)return;const b=$('#rps');if(b)b.disabled=true;const pr=Cloud.prof||{};
  try{await Cloud.tm(Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',type:'report',message:msg.slice(0,500),status:'pending',createdAt:Date.now()}),12000);closeAll();mxAlert('Thanks, we got your report.','Report sent')}
  catch(e){if(b)b.disabled=false;mxAlert('Could not send. Check your internet and try again.','Not sent')}}
+/* ---------- my reports ---------- */
+const RSTAT={pending:['Received','pending'],in_review:['In review','review'],resolved:['Resolved','done']};
+function myReports(){openSheet(`<h3>My reports</h3><p class="mut" style="margin:2px 0 12px;font-size:13px">Check the status of your reports.</p><div id="myr" class="myr"><p class="muted" style="font-size:13px;margin:0">Loading…</p></div>`);loadMyReports()}
+async function loadMyReports(){const el=$('#myr');if(!el)return;
+ try{const s=await Cloud.tm(Cloud.db.collection('requests').where('uid','==',Cloud.user.uid).get(),12000);
+  const list=s.docs.map(d=>d.data()||{}).filter(r=>r.type==='report').sort((a,b)=>(b.createdAt||0)-(a.createdAt||0)).slice(0,20);
+  el.innerHTML=list.length?list.map(r=>{const st=RSTAT[r.status]||RSTAT.pending,line=String(r.message||'').split('\n')[0],short=line.length>90?line.slice(0,88)+'…':line;
+   return `<div class="myr-item"><div class="myr-top"><span class="myr-date">${esc(dfmt(r.createdAt||Date.now()))}</span><span class="myr-b ${st[1]}">${st[0]}</span></div><p class="myr-msg">${esc(short||'No message')}</p></div>`}).join(''):'<p class="muted" style="font-size:13px;margin:0">You have not sent any reports yet.</p>'}
+ catch(e){console.error('reports list failed',e&&e.code,e);el.innerHTML='<p class="muted" style="font-size:13px;margin:0">Could not load your reports. Please check your internet and try again.</p>'}}
 function requestDeletion(){mxConfirm('We will review your request. Your data is not deleted right now.',{center:true,title:'Request account deletion',okText:'Send request',icon:'trash'}).then(ok=>{if(ok)sendDeletion()})}
 async function sendDeletion(){const pr=Cloud.prof||{},uid=Cloud.user.uid,ref=Cloud.db.collection('requests').doc('del_'+uid);
  /* A missing request cannot be read (only your own saved request can), so a failed check is ignored, not treated as "already sent". */

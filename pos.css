@@ -149,6 +149,15 @@ body.kb .savebar{bottom:8px}.savebar span{flex:1;font-size:13px;font-weight:600}
 .agt{display:flex;justify-content:space-between;align-items:baseline;font:700 12px Sora;color:var(--mut);text-transform:uppercase;letter-spacing:.06em;margin:22px 4px 8px}.agt span{text-transform:none;letter-spacing:0;font:600 12px 'Plus Jakarta Sans'}
 .agrp{background:var(--sf);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);overflow:hidden}
 .ar{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;border-bottom:1px solid var(--ln);-webkit-tap-highlight-color:transparent}.ar:last-child{border-bottom:0}.ar:active{background:var(--bg2)}
+.myr{display:flex;flex-direction:column;gap:8px;margin:0 0 8px}
+.myr-item{background:var(--sf);border:1px solid var(--ln);border-radius:14px;padding:10px 12px}
+.myr-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.myr-date{font-size:12px;color:var(--mut)}
+.myr-msg{margin:6px 0 0;font-size:13px;line-height:1.4;color:var(--ink);overflow-wrap:anywhere}
+.myr-b{flex:none;padding:3px 9px;border-radius:99px;font-size:11px;font-weight:600;white-space:nowrap}
+.myr-b.pending{background:color-mix(in srgb,var(--gold) 22%,var(--sf));color:var(--ink)}
+.myr-b.review{background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
+.myr-b.done{background:color-mix(in srgb,var(--ok) 14%,var(--sf));color:var(--ok)}
 .ai{width:42px;height:42px;border-radius:13px;background:var(--bg2);color:var(--b);display:grid;place-items:center;flex:none}.at{flex:1;min-width:0}.at b{display:block;font:600 15px 'Plus Jakarta Sans';color:var(--ink)}.at small{display:block;color:var(--mut);font-size:12.5px;line-height:1.35;margin-top:1px}.ar>svg{color:var(--mut);flex:none}
 .logout{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:24px;padding:16px;border-radius:18px;border:1.5px solid #f1b5b8;background:#fff3f3;color:#c0262d;font:700 15px 'Plus Jakarta Sans'}
 .why{display:flex;gap:10px;align-items:flex-start;background:color-mix(in srgb,var(--b) 8%,var(--sf));border-radius:14px;padding:11px 12px;margin-top:12px;color:var(--b)}.why b{display:block;font-size:13.5px}.why small{display:block;color:var(--mut);font-size:12px;line-height:1.4;margin-top:2px}
