@@ -5,7 +5,7 @@ const dfmt=t=>new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short
 const arow=(ic,t,sub,act,end)=>`<div class="ar" onclick="${act}"><span class="ai">${I(ic,20)}</span><span class="at"><b>${esc(t)}</b><small>${esc(sub)}</small></span>${end===undefined?I('right',18):end}</div>`;
 const planPill=()=>{const s=Sub.state();return s.k==='trial'?`<span class="pill low">${s.left} day${s.left===1?'':'s'} left</span>`:s.k==='active'?`<span class="pill ok">${s.grace?'Grace period':s.left+' days left'}</span>`:'<span class="pill bad">'+(s.k==='suspended'?'Suspended':'Expired')+'</span>'};
 V.account=()=>{const p=Cloud.prof||{};
- if(!Cloud.enabled)return `<div class="pagehead"><div><h1>Account</h1><p>Cloud login is not set up yet</p></div></div><div class="agrp">${arow('sliders','Shop & billing details','Business name, address, GST number, bill format',"go('settings')")}</div><p class="muted" style="font-size:13px;margin-top:12px">Add your Firebase keys in <b>firebase-config.js</b> to enable login, plans and sync.</p>`;
+ if(!Cloud.enabled)return `<div class="pagehead"><div><h1>Account</h1><p>Cloud login is not set up yet</p></div></div><div class="agrp">${arow('sliders','Shop & billing details','Business name, address, GST number, bill format',"openSetting('business')")}</div><p class="muted" style="font-size:13px;margin-top:12px">Add your Firebase keys in <b>firebase-config.js</b> to enable login, plans and sync.</p>`;
  const s=Sub.state(),br=Branch.list(),lim=Sub.limit(),endAt=(p.plan==='trial'||!p.planEnds)?p.trialEnds:p.planEnds,
  st=s.k==='trial'?`Free trial · ends on ${dfmt(endAt)}`:s.k==='active'?(s.grace?'Your plan ended — renew now to avoid interruption':'Active · valid till '+dfmt(endAt)):s.k==='suspended'?'Your account is suspended. Please contact support.':'Your plan has expired. Choose a plan to continue billing.';
  return `<div class="pagehead"><div><h1>Account</h1><p>${!navigator.onLine?'Offline — will sync later':!Cloud.sync?'Saved on this device':Cloud.warn?'Will sync later':'Synced'}</p></div></div>
@@ -14,9 +14,9 @@ V.account=()=>{const p=Cloud.prof||{};
  <div class="plc"><div class="row"><div><small>Your plan</small><b class="plt">${esc(Sub.label())}</b></div>${planPill()}</div><p>${st}</p><button class="btn b w" onclick="go('plans')">${I('crown',18)} ${s.k==='active'?'Change or renew plan':'See plans & upgrade'}</button></div>
  ${typeof MexigoAccess!=='undefined'?MexigoAccess.accountCard():''}
  <div class="agt">Business</div><div class="agrp">
- ${arow('sliders','Shop & billing details','Business name, address, GST number, logo',"go('settings')")}
- ${arow('printer','Printer & paper size','Connect a printer, choose 2 inch / 3 inch / A4',"go('settings')")}
- ${arow('down','Backup & export','Download your data, Google Sheets, CSV',"go('settings')")}</div>
+ ${arow('sliders','Shop & billing details','Business name, address, GST number, logo',"openSetting('business')")}
+ ${arow('printer','Printer & paper size','Connect a printer, choose 2 inch / 3 inch / A4',"openSetting('connect')")}
+ ${arow('down','Backup & export','Download your data, Google Sheets, CSV',"openSetting('backup')")}</div>
  <div class="agt">Branches <span>${br.length} of ${lim.branches} used on your plan</span></div><div class="agrp">
  ${br.map(b=>b.id===Branch.cur?arow('store',b.name,'Currently open','',`<span class="pill ok">Current</span>`):arow('store',b.name,'Tap to switch to this branch',`Branch.go('${b.id}')`)).join('')}
  ${arow('plus','Add a branch','Separate items, stock and bills for each shop','Branch.add()')}</div>

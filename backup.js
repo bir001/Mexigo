@@ -22,7 +22,7 @@ const Backup={
    if(typeof Ledger!=='undefined')Ledger._s=null;if(typeof StockLog!=='undefined')StockLog._c=null;if(typeof DocStore!=='undefined')DocStore._s=null;
    if(typeof DS!=='undefined'){DS.inv=null;DS.quo=null;DS.chl=null;DS.cn=null;DS.q=''}
    DB.save();toast('Backup restored');render()}catch(e){toast('Invalid backup file')}},
- panel(){const l=+(localStorage.getItem('mx_lastbk')||0);return `<div class="panel card"><h3>Backup</h3><p class="muted" style="font-size:13px;margin:0 0 4px">Your data is saved as one small JSON file (compressed copy available).</p>
+ panel(id){const l=+(localStorage.getItem('mx_lastbk')||0);return `<div class="panel card"${id?` id="${id}"`:''}><h3>Backup</h3><p class="muted" style="font-size:13px;margin:0 0 4px">Your data is saved as one small JSON file (compressed copy available).</p>
   <p class="muted" style="font-size:12.5px;margin:0 0 12px">${Cloud.on?(l?'Last cloud backup: '+new Date(l).toLocaleString('en-IN'):'No cloud backup yet'):'Log in to enable automatic cloud backup'}</p>
   <div class="acts"><button class="btn b" onclick="Backup.cloud(1)">${I('cloud',18)} Back up to Mexigo cloud</button></div>
   <div class="acts"><button class="btn o" onclick="Backup.download(0)">${I('down',18)} JSON</button><button class="btn o" onclick="Backup.download(1)">Small .gz</button><button class="btn o" onclick="$('#imp').click()">Restore</button></div>
