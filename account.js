@@ -78,7 +78,10 @@ async function sendReport(){const t=$('#rpm');if(!t)return;const msg=t.value.tri
  catch(e){if(b)b.disabled=false;mxAlert('Could not send. Check your internet and try again.','Not sent')}}
 function requestDeletion(){mxConfirm('We will review your request. Your data is not deleted right now.',{center:true,title:'Request account deletion',okText:'Send request',icon:'trash'}).then(ok=>{if(ok)sendDeletion()})}
 async function sendDeletion(){const pr=Cloud.prof||{},uid=Cloud.user.uid,ref=Cloud.db.collection('requests').doc('del_'+uid);
- try{const s=await Cloud.tm(ref.get(),12000);if(s.exists)return mxAlert('Request already sent','Already sent');
-  await Cloud.tm(ref.set({uid,email:pr.email||'',name:pr.name||'',type:'deletion',message:'Please delete my account and all my saved data.',status:'pending',createdAt:Date.now()}),12000);
+ /* A missing request cannot be read (only your own saved request can), so a failed check is ignored, not treated as "already sent". */
+ try{if((await Cloud.tm(ref.get(),12000)).exists)return mxAlert('Your request is already with us. We will review it and contact you.','Request already sent')}catch(_){}
+ try{await Cloud.tm(ref.create({uid,email:pr.email||'',name:pr.name||'',type:'deletion',message:'Please delete my account and all my saved data.',status:'pending',createdAt:Date.now()}),12000);
   mxAlert('Your request has been sent. We will review it and contact you.','Request sent')}
- catch(e){const c=(e&&e.code)||'';if(c==='permission-denied'||c==='already-exists')mxAlert('Request already sent','Already sent');else mxAlert('Could not send. Check your internet and try again.','Not sent')}}
+ catch(e){const c=(e&&e.code)||'';
+  if(c==='already-exists')mxAlert('Your request is already with us. We will review it and contact you.','Request already sent');
+  else mxAlert('Could not send your request. Please check your internet and try again.','Not sent')}}
