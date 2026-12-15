@@ -24,6 +24,10 @@ V.account=()=>{const p=Cloud.prof||{};
  ${arow('crown','Plans & pricing','Compare plans, upgrade or renew',"go('plans')")}
  ${Native.on||!APK_URL?'':arow('down','Download Android app','In-app printer pairing and a faster experience',`location.href='${APK_URL}'`)}
  ${Cloud.isAdmin?arow('chart','Admin dashboard','Users, plans, trials and leads',"location.href='admin.html'"):''}</div>
+ <div class="agt">Support</div><div class="agrp">
+ ${arow('chat','Help center','Answers to common questions',"helpCenter()")}
+ ${arow('alert','Report a problem','Tell us what went wrong',"reportProblem()")}
+ ${arow('trash','Request account deletion','Ask us to delete your account and data',"requestDeletion()")}</div>
  <button class="logout" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
  <p class="muted" style="text-align:center;font-size:12px;margin:12px 0 0">Signed in as ${esc(p.email||'')}<br>You stay signed in on this device until you log out.</p>
  <p class="muted" style="text-align:center;font-size:11.5px">Running in ${Native.on?'Mexigo Android app':'browser'}</p>`};
@@ -55,3 +59,26 @@ V.upgrade=()=>typeof MexigoAccess!=='undefined'?MexigoAccess.page():V.paywall();
 V.paywall=()=>{const s=Sub.state(),sus=s.k==='suspended';
  return `<div class="card auth2" style="text-align:center"><div class="qi" style="margin:0 auto 12px;width:64px;height:64px;border-radius:20px">${I('lock',30)}</div><h2>${sus?'Account suspended':'Your plan has expired'}</h2><p class="mut">${sus?'Please contact support to restore access.':'Your data is safe. Choose a plan to continue billing.'}</p>
  <button class="btn b w" onclick="go('plans')">${I('crown',18)} View plans</button><button class="btn o w" onclick="backup()">${I('down',18)} Download my data backup</button><button class="btn o w" onclick="Cloud.logout()">Log out</button></div>`};
+/* ---------- help & support ---------- */
+const FAQS=[
+ ['How do I make a bill?','Open New Bill from the bottom bar, add your items and tap Save. You can print or share the bill right away.'],
+ ['How do I print a label?','Open Labels, choose a design, pick the item and tap Print. Set up your printer first in Settings.'],
+ ['Can I use it without internet?','Yes. Billing, stock and labels keep working. Your work is saved on this phone and updates when you are back online.'],
+ ['How do I back up my data?','Open Settings, then Backup & export. You can download a copy or send it to Google Sheets.'],
+ ['How do I change my plan?','Open Plans & pricing, pick a plan and send the request. Your plan starts once the payment is confirmed.'],
+ ['Why does it say my plan has expired?','Your paid period has ended. Choose a plan to start billing again. Your data stays safe.'],
+ ['How do I reach support?','Use Report a problem below, or message us on WhatsApp from the Plans page.']
+];
+function helpCenter(){openSheet(`<h3>Help center</h3><p class="mut" style="margin:2px 0 10px;font-size:13px">Tap a question to see the answer.</p><div class="faqs">${FAQS.map((f,i)=>`<div class="faq" id="faq${i}"><button type="button" onclick="faqToggle(${i})" aria-expanded="false"><span>${esc(f[0])}</span>${I('down',16)}</button><p>${esc(f[1])}</p></div>`).join('')}</div>`)}
+function faqToggle(i){const el=$('#faq'+i);if(!el)return;const on=el.classList.toggle('on');const b=el.querySelector('button');if(b)b.setAttribute('aria-expanded',on?'true':'false')}
+function reportProblem(){openSheet(`<h3>Report a problem</h3><p class="mut" style="margin:2px 0 12px;font-size:13px">Tell us what went wrong. We will look into it.</p><textarea id="rpm" rows="5" maxlength="500" placeholder="What happened?" oninput="reportCount()"></textarea><div class="rcnt"><span id="rpc">0</span> / 500</div><button class="btn b w" id="rps" onclick="sendReport()" disabled>Send</button>`)}
+function reportCount(){const t=$('#rpm'),c=$('#rpc'),b=$('#rps');if(!t||!c||!b)return;c.textContent=String(t.value.length);b.disabled=!t.value.trim()}
+async function sendReport(){const t=$('#rpm');if(!t)return;const msg=t.value.trim();if(!msg)return;const b=$('#rps');if(b)b.disabled=true;const pr=Cloud.prof||{};
+ try{await Cloud.tm(Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',type:'report',message:msg.slice(0,500),status:'pending',createdAt:Date.now()}),12000);closeAll();mxAlert('Thanks, we got your report.','Report sent')}
+ catch(e){if(b)b.disabled=false;mxAlert('Could not send. Check your internet and try again.','Not sent')}}
+function requestDeletion(){mxConfirm('We will review your request. Your data is not deleted right now.',{center:true,title:'Request account deletion',okText:'Send request',icon:'trash'}).then(ok=>{if(ok)sendDeletion()})}
+async function sendDeletion(){const pr=Cloud.prof||{},uid=Cloud.user.uid,ref=Cloud.db.collection('requests').doc('del_'+uid);
+ try{const s=await Cloud.tm(ref.get(),12000);if(s.exists)return mxAlert('Request already sent','Already sent');
+  await Cloud.tm(ref.set({uid,email:pr.email||'',name:pr.name||'',type:'deletion',message:'Please delete my account and all my saved data.',status:'pending',createdAt:Date.now()}),12000);
+  mxAlert('Your request has been sent. We will review it and contact you.','Request sent')}
+ catch(e){const c=(e&&e.code)||'';if(c==='permission-denied'||c==='already-exists')mxAlert('Request already sent','Already sent');else mxAlert('Could not send. Check your internet and try again.','Not sent')}}
