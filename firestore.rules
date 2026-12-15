@@ -6,6 +6,12 @@ service cloud.firestore {
     function isAdmin() { return signed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function live(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.accessUntil > request.time.toMillis(); }
 
+    // Freeze: a deletion request (requests/del_<uid>) blocks all owner writes until the owner sets its status to 'cancelled' in the console.
+    function notFrozen(uid) {
+      return !exists(/databases/$(database)/documents/requests/$('del_' + uid))
+          || get(/databases/$(database)/documents/requests/$('del_' + uid)).data.get('status', '') == 'cancelled';
+    }
+
     // Branch ids are client-generated: 'main', or 'b' + base36 uid() (core.js/cloud.js).
     function branchIdOk(b) { return b is string && b.matches('^[a-z0-9_-]{1,40}$'); }
     function itemId(x) { return x is map && 'id' in x && x.id is string ? x.id : ''; }
@@ -60,7 +66,7 @@ service cloud.firestore {
 
       // Owners may edit their profile and their own synced settings / calibration / templates.
       // Privileged fields (plan, accessPlan, features/permissions, status, dates) stay admin-only.
-      allow update: if isAdmin() || (me(uid)
+      allow update: if isAdmin() || (me(uid) && notFrozen(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'phone', 'shop', 'lastActive', 'stats', 'branches', 'ua',
           'settings', 'calibration', 'labelTemplates', 'prefsAt', 'prefsV'
@@ -75,21 +81,21 @@ service cloud.firestore {
       // (client writes exactly {k,i,d,x,u}); get() here is deduped with live()'s get().
       match /br/{branch}/rec/{rec} {
         allow read: if me(uid);
-        allow create, update: if me(uid) && live(uid)
+        allow create, update: if me(uid) && notFrozen(uid) && live(uid)
           && branchIdOk(branch)
           && ownsBranch(get(/databases/$(database)/documents/users/$(uid)).data.branches, branch)
           && request.resource.data.keys().size() <= 6;
-        allow delete: if me(uid) && live(uid);
+        allow delete: if me(uid) && notFrozen(uid) && live(uid);
       }
 
       // Compact backup snapshots, one per branch id; reads stay open after expiry for export.
       // Client writes 7 fields (at,gz,size,csize,bills,items,data); cap at 8.
       match /backups/{b} {
         allow read: if me(uid) || isAdmin();
-        allow create, update: if me(uid) && live(uid)
+        allow create, update: if me(uid) && notFrozen(uid) && live(uid)
           && branchIdOk(b)
           && request.resource.data.keys().size() <= 8;
-        allow delete: if me(uid) && live(uid);
+        allow delete: if me(uid) && notFrozen(uid) && live(uid);
       }
     }
 
