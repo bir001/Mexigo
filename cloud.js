@@ -154,7 +154,7 @@ const CloudPrefs={
   catch(e){this._last=Date.now();console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
   finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
 };
-const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_t:null,_busy:false,_again:false,_chg:false,_un:null,
+const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_cancelBusy:false,_cancelSent:false,_cancelReq:0,_t:null,_busy:false,_again:false,_chg:false,_un:null,
  ui(t){const e=$('#cs');if(e)e.textContent=t},
  prefsTouch(ms){return CloudPrefs.touch(ms)},
  prefsInit(){return CloudPrefs.init()},
@@ -231,17 +231,37 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  _delUI(){const b=document.getElementById('mx-lock-check');if(!b)return;b.disabled=!!this._delBusy;b.textContent=this._delBusy?'Checking...':'Check again'},
  setFrozen(f){const was=this.frozen;this.frozen=!!f;
   if(this.frozen){if(!this._lockHash)this._lockHash=location.hash||'#home';this.showLock();return}
+  this._cancelBusy=false;this._cancelSent=false;this._cancelReq=(this._cancelReq||0)+1;
   this._lockHash='';this.hideLock();if(was){try{render()}catch(e){}}},
  showLock(){if(!this._lockHash)this._lockHash=location.hash||'#home';
   try{closeAll()}catch(e){}
   ['#mx-dlg-ov','#mx-menu-ov','.mx-cal-ov'].forEach(s=>{const e=document.querySelector(s);if(e)e.remove()});
   let ov=document.getElementById('mx-lock');
   if(!ov){ov=document.createElement('div');ov.id='mx-lock';ov.className='lock-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','mx-lock-t');
-   ov.innerHTML=`<div class="lock-card"><div class="lock-ico">${I('lock',30)}</div><h2 id="mx-lock-t">Account on hold</h2><p>We received your request to delete your account. Your data is safe, but you cannot make changes right now. To cancel the request, contact support.</p><button class="btn b w" id="mx-lock-check" onclick="Cloud.recheckDeletion()">Check again</button><button class="btn o w" onclick="Cloud.logout()">Log out</button></div>`;
-   document.body.appendChild(ov)}
+   ov.innerHTML=`<div class="lock-card"><div class="lock-ico">${I('lock',30)}</div><h2 id="mx-lock-t">Account on hold</h2><p>We received your request to delete your account. Your data is safe, but you cannot make changes right now. To cancel the request, contact support.</p><button class="btn b w" id="mx-lock-check" onclick="Cloud.recheckDeletion()">Check again</button><input id="mx-cancel-note" class="lock-note" maxlength="200" placeholder="Add a note (optional)" autocomplete="off"><button class="btn o w" id="mx-lock-cancel" onclick="Cloud.askCancelDeletion()">Ask to cancel deletion</button><p class="lock-sent" id="mx-lock-sent">We will contact you soon.</p><button class="btn o w" onclick="Cloud.logout()">Log out</button></div>`;
+   document.body.appendChild(ov);this.checkCancelState()}
   document.documentElement.classList.add('mx-lock');
   if(location.hash!==this._lockHash){try{history.replaceState(null,'',this._lockHash)}catch(e){}}
-  this._delUI()},
+  this._delUI();this._cancelUI()},
+ _cancelUI(){const b=document.getElementById('mx-lock-cancel');if(!b)return;
+  const sent=this._cancelSent,busy=this._cancelBusy;
+  b.disabled=sent||busy;b.textContent=sent?'Request sent':busy?'Sending...':'Ask to cancel deletion';
+  const inp=document.getElementById('mx-cancel-note');if(inp)inp.disabled=sent||busy;
+  const line=document.getElementById('mx-lock-sent');if(line)line.classList.toggle('on',!!sent)},
+ async checkCancelState(){const uid=this.user&&this.user.uid;if(!uid||!this.db)return;
+  const token=this._cancelReq=(this._cancelReq||0)+1;
+  try{const s=await this.tm(this.db.collection('requests').where('uid','==',uid).get(),12000);
+   if(token!==this._cancelReq)return;
+   const sent=s.docs.some(d=>{const r=d.data()||{};return r.type==='report'&&String(r.message||'').indexOf('Cancel deletion:')===0&&r.status!=='resolved'});
+   if(sent&&!this._cancelSent){this._cancelSent=true;this._cancelUI()}}
+  catch(e){console.warn('Cancel request check',(e&&(e.code||e.message))||e)}},
+ async askCancelDeletion(){if(this._cancelBusy||this._cancelSent)return;
+  const inp=document.getElementById('mx-cancel-note'),note=((inp&&inp.value)||'').trim();
+  const msg=('Cancel deletion: '+note).slice(0,500);
+  this._cancelBusy=true;this._cancelUI();
+  try{await sendUserReport(msg);this._cancelBusy=false;this._cancelSent=true;this._cancelUI()}
+  catch(e){this._cancelBusy=false;this._cancelUI();console.error('cancel deletion request failed',(e&&e.code)||'',e);
+   mxAlert('Could not send your request. Please check your internet and try again.','Not sent')}},
  hideLock(){const ov=document.getElementById('mx-lock');if(ov&&ov.parentNode)ov.parentNode.removeChild(ov);document.documentElement.classList.remove('mx-lock')},
  listenProfile(){if(this._pl)return;this._pl=true;let first=true;this.db.doc('users/'+this.user.uid).onSnapshot(s=>{if(!s.exists)return;const d=s.data(),sig=this.profSig(d);
   if(first){first=false;this._psig=sig;this.setProf(d);return}
@@ -259,8 +279,10 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   try{localStorage.setItem('mx_consent_v1',JSON.stringify({at:Date.now(),v:1}))}catch(e){}
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async reset(){const e=$('#ae').value.trim();if(!e)return toast('Type your email first');try{await this.auth.sendPasswordResetEmail(e);toast('Password reset email sent')}catch(x){toast(this.err(x))}},
- /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm. */
+ /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm.
+    While the account is on hold, cloud writes are blocked, so skip the sync check and confirm plainly. */
  logout(){if(!this.on||!this.user)return this.reconnect().then(ok=>ok?this.logout():toast(this.errPlain())).catch(()=>toast(this.errPlain()));
+  if(this.frozen){mxConfirm('Changes made while your account is on hold are not saved to the cloud and will be lost if you log out.',{title:'Log out?',okText:'Log out anyway',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow(1)});return}
   this.checkSync().then(s=>s==='ok'?this.logoutConfirm():s==='nosync'?Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1}):this.logoutBlock())},
  async checkSync(){ /* 'ok' | 'pending' | 'unknown' | 'nosync' — pending is counted locally, never guessed from the network flag */
   if(!this.on||!this.user||!this.db)return 'local';
@@ -276,7 +298,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   this.warn='';
   if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await this.tm(CloudPrefs.flush(true),15000);
   return true},
- async syncNow(){closeAll();this.ui('Syncing...');let ok=0,e=null;const end=Date.now()+45000;
+ async syncNow(){if(this.frozen){toast('Sync is paused while your account is on hold.');return}closeAll();this.ui('Syncing...');let ok=0,e=null;const end=Date.now()+45000;
   for(let n=0;n<3&&!ok&&Date.now()<end;n++){
    try{await this._syncAll();ok=(await this.checkSync())==='ok'?1:0}
    catch(x){e=x;console.warn('syncNow',x);ok=0}
@@ -289,7 +311,8 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
     mx_studio_preview, mx_lastbk and mx_tabs (an open bill draft is unsaved work, never deleted silently). */
  logoutWipe(){const keys=['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_pending','mx_prefs_v1','mx_docs_v1','mx_ledger_v1','mx_stock_mv_v1','mx_studio_v1','mx_studio_import_v1','mx_ltpl'].concat(Object.keys(localStorage).filter(k=>k==='mx_pos_v2'||k.indexOf('mx_pos_v2_')===0));
   console.log('Logout: removing cloud-synced business data + account cache:',keys);keys.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
- async logoutNow(){if(this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
+ async logoutNow(skip){if(!skip&&this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
+  else if(skip&&this.on&&this.user&&this.sync)this.logoutWipe();
   this.stopDeletion();try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
  _intro:false,

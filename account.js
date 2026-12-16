@@ -74,8 +74,11 @@ function helpCenter(){openSheet(`<h3>Help center</h3><p class="mut" style="margi
 function faqToggle(i){const el=$('#faq'+i);if(!el)return;const on=el.classList.toggle('on');const b=el.querySelector('button');if(b)b.setAttribute('aria-expanded',on?'true':'false')}
 function reportProblem(){openSheet(`<h3>Report a problem</h3><p class="mut" style="margin:2px 0 12px;font-size:13px">Tell us what went wrong. We will look into it.</p><textarea id="rpm" rows="5" maxlength="500" placeholder="What happened?" oninput="reportCount()"></textarea><div class="rcnt"><span id="rpc">0</span> / 500</div><button class="btn b w" id="rps" onclick="sendReport()" disabled>Send</button>`)}
 function reportCount(){const t=$('#rpm'),c=$('#rpc'),b=$('#rps');if(!t||!c||!b)return;c.textContent=String(t.value.length);b.disabled=!t.value.trim()}
-async function sendReport(){const t=$('#rpm');if(!t)return;const msg=t.value.trim();if(!msg)return;const b=$('#rps');if(b)b.disabled=true;const pr=Cloud.prof||{};
- try{await Cloud.tm(Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',type:'report',message:msg.slice(0,500),status:'pending',createdAt:Date.now()}),12000);closeAll();mxAlert('Thanks, we got your report.','Report sent')}
+/* Shared report send: only the fields Firestore rules allow for a report request. */
+async function sendUserReport(msg){const pr=Cloud.prof||{};
+ await Cloud.tm(Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',type:'report',message:String(msg||'').slice(0,500),status:'pending',createdAt:Date.now()}),12000)}
+async function sendReport(){const t=$('#rpm');if(!t)return;const msg=t.value.trim();if(!msg)return;const b=$('#rps');if(b)b.disabled=true;
+ try{await sendUserReport(msg);closeAll();mxAlert('Thanks, we got your report.','Report sent')}
  catch(e){if(b)b.disabled=false;mxAlert('Could not send. Check your internet and try again.','Not sent')}}
 /* ---------- my reports ---------- */
 const RSTAT={pending:['Received','pending'],in_review:['In review','review'],resolved:['Resolved','done']};

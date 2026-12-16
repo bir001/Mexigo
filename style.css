@@ -175,4 +175,10 @@ html.mx-lock,html.mx-lock body{overflow:hidden}
 .lock-card .btn.w{margin-top:10px}
 .lock-card .btn.w:first-of-type{margin-top:0}
 .lock-card .btn[disabled]{opacity:.55;cursor:not-allowed}
+.lock-note{width:100%;margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--ln);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;outline:none}
+.lock-note:focus{border-color:var(--b)}
+.lock-note::placeholder{color:var(--mut)}
+.lock-note[disabled]{opacity:.6}
+.lock-card .lock-sent{display:none;margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--ok)}
+.lock-card .lock-sent.on{display:block}
 html.mx-lock .mx-dlg-ov{z-index:9500}
