@@ -154,7 +154,7 @@ const CloudPrefs={
   catch(e){this._last=Date.now();console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
   finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
 };
-const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',_t:null,_busy:false,_again:false,_chg:false,_un:null,
+const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_t:null,_busy:false,_again:false,_chg:false,_un:null,
  ui(t){const e=$('#cs');if(e)e.textContent=t},
  prefsTouch(ms){return CloudPrefs.touch(ms)},
  prefsInit(){return CloudPrefs.init()},
@@ -168,7 +168,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   const u=await new Promise(res=>{const un=this.auth.onAuthStateChanged(x=>{un();res(x)})});
   if(!u){this.gate='login';return}
   this.user=u;await this.profile();
-  this.on=true;this.listenProfile();this.isAdmin=await this.tm(this.db.doc('admins/'+u.uid).get(),5000).then(s=>s.exists).catch(()=>false);
+  this.on=true;this.listenProfile();this.listenDeletion();this.isAdmin=await this.tm(this.db.doc('admins/'+u.uid).get(),5000).then(s=>s.exists).catch(()=>false);
   if(this.warn)setTimeout(()=>toast(this.errPlain()),1500);this.loadPlans();setInterval(()=>this.beat(),600000);this.beat();
   if(Sub.limit().cloud&&!this.blocked())await this.startSync().catch(e=>console.warn(e));
   try{this.prefsInit()}catch(e){console.warn('prefs init',e)}},
@@ -180,7 +180,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
     this.auth=this.auth||firebase.auth();this.db=this.db||firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}}
    if(!this.user){const u=await new Promise(res=>{const un=this.auth.onAuthStateChanged(x=>{un();res(x)})});if(!u){this.gate='login';return false}this.user=u}
    await this.profile();
-   this.on=true;this.listenProfile();
+   this.on=true;this.listenProfile();if(!this._delUn)this.listenDeletion();
    if(!this.isAdmin)this.isAdmin=await this.tm(this.db.doc('admins/'+this.user.uid).get(),5000).then(s=>s.exists).catch(()=>false);
    if(this.warn)return false;
    if(Sub.limit().cloud&&!this.blocked()){if(!this.sync)await this.startSync().catch(e=>console.warn(e));else this.touch(300)}
@@ -216,6 +216,33 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   if(typeof MexigoAccess!=='undefined')MexigoAccess.apply(d);
   if(!d.branches.some(b=>b.id===Branch.cur)){Branch.cur='main';localStorage.setItem('mx_branch','main')}},
  profSig(d){const ks=['name','shop','email','phone','plan','status','trialEnds','planEnds','accessUntil','accessPlan','features','branches'],o={};ks.forEach(k=>o[k]=d&&d[k]!==undefined?d[k]:null);return JSON.stringify(o)},
+ /* Account hold: requests/del_<uid> exists and its status is not 'cancelled' (same rule as Firestore). */
+ listenDeletion(){if(!this.enabled||!this.db||!this.user)return;
+  this.stopDeletion();
+  try{this._delUn=this.db.collection('requests').doc('del_'+this.user.uid).onSnapshot(s=>{
+   clearTimeout(this._delT);this._delBusy=false;
+   const d=s.exists?(s.data()||{}):{};
+   this.setFrozen(s.exists&&d.status!=='cancelled')},
+  e=>{clearTimeout(this._delT);this._delBusy=false;this._delUn=null;console.warn('Deletion request check',(e&&(e.code||e.message))||e);this.setFrozen(false)})}
+  catch(e){this._delBusy=false;this._delUn=null;console.warn('Deletion request check',e);this.setFrozen(false)}},
+ stopDeletion(){try{if(this._delUn){this._delUn();this._delUn=null}}catch(e){}clearTimeout(this._delT);this._delBusy=false},
+ recheckDeletion(){if(!this.db||!this.user)return;this.listenDeletion();this._delBusy=true;this._delUI();
+  clearTimeout(this._delT);this._delT=setTimeout(()=>{this._delBusy=false;this._delUI()},12000)},
+ _delUI(){const b=document.getElementById('mx-lock-check');if(!b)return;b.disabled=!!this._delBusy;b.textContent=this._delBusy?'Checking...':'Check again'},
+ setFrozen(f){const was=this.frozen;this.frozen=!!f;
+  if(this.frozen){if(!this._lockHash)this._lockHash=location.hash||'#home';this.showLock();return}
+  this._lockHash='';this.hideLock();if(was){try{render()}catch(e){}}},
+ showLock(){if(!this._lockHash)this._lockHash=location.hash||'#home';
+  try{closeAll()}catch(e){}
+  ['#mx-dlg-ov','#mx-menu-ov','.mx-cal-ov'].forEach(s=>{const e=document.querySelector(s);if(e)e.remove()});
+  let ov=document.getElementById('mx-lock');
+  if(!ov){ov=document.createElement('div');ov.id='mx-lock';ov.className='lock-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','mx-lock-t');
+   ov.innerHTML=`<div class="lock-card"><div class="lock-ico">${I('lock',30)}</div><h2 id="mx-lock-t">Account on hold</h2><p>We received your request to delete your account. Your data is safe, but you cannot make changes right now. To cancel the request, contact support.</p><button class="btn b w" id="mx-lock-check" onclick="Cloud.recheckDeletion()">Check again</button><button class="btn o w" onclick="Cloud.logout()">Log out</button></div>`;
+   document.body.appendChild(ov)}
+  document.documentElement.classList.add('mx-lock');
+  if(location.hash!==this._lockHash){try{history.replaceState(null,'',this._lockHash)}catch(e){}}
+  this._delUI()},
+ hideLock(){const ov=document.getElementById('mx-lock');if(ov&&ov.parentNode)ov.parentNode.removeChild(ov);document.documentElement.classList.remove('mx-lock')},
  listenProfile(){if(this._pl)return;this._pl=true;let first=true;this.db.doc('users/'+this.user.uid).onSnapshot(s=>{if(!s.exists)return;const d=s.data(),sig=this.profSig(d);
   if(first){first=false;this._psig=sig;this.setProf(d);return}
   if(sig===this._psig)return;   /* prefs-only writes (settings/calibration/templates) do not re-render */
@@ -263,7 +290,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  logoutWipe(){const keys=['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_pending','mx_prefs_v1','mx_docs_v1','mx_ledger_v1','mx_stock_mv_v1','mx_studio_v1','mx_studio_import_v1','mx_ltpl'].concat(Object.keys(localStorage).filter(k=>k==='mx_pos_v2'||k.indexOf('mx_pos_v2_')===0));
   console.log('Logout: removing cloud-synced business data + account cache:',keys);keys.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
  async logoutNow(){if(this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
-  try{await this.auth.signOut()}catch(e){}location.reload()},
+  this.stopDeletion();try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
  _intro:false,
  _introQueued:false,

@@ -164,3 +164,15 @@ html.mx-auth main{padding:0}
  .authcard.mx-in{animation:mxAuthFade .3s ease-out both!important;transform:none!important}
  .authcard.mx-in .auth-logo .brand-swap,.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:none!important;opacity:1!important;transform:none!important}
 }
+/* Account on hold: full-screen lock above the whole app, stays fixed on scroll */
+html.mx-lock,html.mx-lock body{overflow:hidden}
+.lock-ov{position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;-webkit-overflow-scrolling:touch}
+.lock-card{width:100%;max-width:420px;background:var(--sf);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:26px 22px;text-align:center}
+.lock-ico{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;margin:0 auto 14px;background:var(--bg);color:var(--b)}
+.lock-card h2{font-size:22px;margin:0 0 10px;color:var(--ink)}
+.lock-card p{font-size:14px;line-height:1.55;color:var(--mut);margin:0 0 20px}
+.lock-card .btn{min-height:48px;border-radius:14px}
+.lock-card .btn.w{margin-top:10px}
+.lock-card .btn.w:first-of-type{margin-top:0}
+.lock-card .btn[disabled]{opacity:.55;cursor:not-allowed}
+html.mx-lock .mx-dlg-ov{z-index:9500}
