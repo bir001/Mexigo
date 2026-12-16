@@ -166,19 +166,28 @@ html.mx-auth main{padding:0}
 }
 /* Account on hold: full-screen lock above the whole app, stays fixed on scroll */
 html.mx-lock,html.mx-lock body{overflow:hidden}
-.lock-ov{position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:24px;overflow:auto;-webkit-overflow-scrolling:touch}
-.lock-card{width:100%;max-width:420px;background:var(--sf);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:26px 22px;text-align:center}
-.lock-ico{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;margin:0 auto 14px;background:var(--bg);color:var(--b)}
-.lock-card h2{font-size:22px;margin:0 0 10px;color:var(--ink)}
-.lock-card p{font-size:14px;line-height:1.55;color:var(--mut);margin:0 0 20px}
-.lock-card .btn{min-height:48px;border-radius:14px}
-.lock-card .btn.w{margin-top:10px}
-.lock-card .btn.w:first-of-type{margin-top:0}
-.lock-card .btn[disabled]{opacity:.55;cursor:not-allowed}
-.lock-note{width:100%;margin-top:12px;padding:12px 14px;border-radius:14px;border:1px solid var(--ln);background:var(--bg);color:var(--ink);font:inherit;font-size:14px;outline:none}
-.lock-note:focus{border-color:var(--b)}
+.lock-ov{position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;-webkit-overflow-scrolling:touch}
+.lock-card{width:100%;max-width:380px;background:var(--sf);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:22px 20px;text-align:center}
+.lock-ico{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;margin:0 auto 12px;background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
+.lock-card h2{font-size:20px;line-height:1.25;margin:0 0 8px;color:var(--ink)}
+.lock-card .lock-text{font-size:13.5px;line-height:1.5;color:var(--mut);margin:0 0 16px}
+.lock-actions{display:flex;flex-direction:column;gap:9px}
+.lock-note{width:100%;padding:14px 16px;margin:0;border:1.5px solid var(--ln);border-radius:16px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;outline:none;transition:border .2s,box-shadow .2s}
+.lock-note:focus{border-color:var(--b);box-shadow:0 0 0 4px color-mix(in srgb,var(--b) 15%,transparent)}
 .lock-note::placeholder{color:var(--mut)}
 .lock-note[disabled]{opacity:.6}
-.lock-card .lock-sent{display:none;margin:10px 0 0;font-size:13px;line-height:1.45;color:var(--ok)}
-.lock-card .lock-sent.on{display:block}
+.lock-card .btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border-radius:14px;white-space:nowrap}
+.lock-card .btn.w{width:100%;margin:0}
+.lock-card .btn[disabled]{opacity:.55;cursor:not-allowed}
+.lock-card .btn.lock-busy::before{content:"";width:14px;height:14px;margin-right:8px;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;border-radius:50%;animation:lockSpin .7s linear infinite}
+@keyframes lockSpin{to{transform:rotate(360deg)}}
+.lock-logout{align-self:center;background:none;border:0;padding:6px 12px;font:inherit;font-size:13.5px;font-weight:600;letter-spacing:0;color:var(--mut)}
+.lock-logout:active{opacity:.7}
+.lock-card .lock-sent{display:none;align-items:center;gap:10px;text-align:left;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--ok) 12%,var(--sf));border:1px solid color-mix(in srgb,var(--ok) 25%,var(--ln))}
+.lock-card.sent .lock-sent{display:flex}
+.lock-card.sent .lock-note,.lock-card.sent #mx-lock-cancel{display:none}
+.lock-sent-ico{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 18%,var(--sf));color:var(--ok)}
+.lock-sent-txt{min-width:0}
+.lock-sent b{display:block;font-size:14px;line-height:1.3;color:var(--ink)}
+.lock-sent small{display:block;font-size:12.5px;line-height:1.4;color:var(--mut)}
 html.mx-lock .mx-dlg-ov{z-index:9500}

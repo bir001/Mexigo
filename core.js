@@ -250,7 +250,7 @@ function mxDlgClose(v,back){if(!mxDlgOpen)return;mxDlgOpen=false;const ov=$('#mx
 function mxDialog(o){o=o||{};if(mxDlgOpen)mxDlgClose(null,false);
  return new Promise(res=>{mxDlgResolve=res;
   const ov=document.createElement('div');ov.id='mx-dlg-ov';ov.className='mx-dlg-ov'+(o.center?' center':'');
-  const card=document.createElement('div');card.className='mx-dlg-card'+(o.center?' center':'');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',o.title||'Dialog');
+  const card=document.createElement('div');card.className='mx-dlg-card'+(o.center?' center':'')+(o.stack?' stack':'');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',o.title||'Dialog');
   const input=o.input?`<input id="mx-dlg-in" class="mx-dlg-in" value="${esc(o.value||'')}" autocomplete="off">`:'';
   const btns=(o.buttons||[]).map((b,i)=>`<button type="button" class="mx-dlg-btn ${b.cls||''}" data-mx-act="${i}">${esc(b.label)}</button>`).join('');
   const icon=o.center&&o.icon?`<div class="mx-dlg-ico">${I(o.icon,26)}</div>`:'';

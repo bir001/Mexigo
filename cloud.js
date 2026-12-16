@@ -238,16 +238,16 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   ['#mx-dlg-ov','#mx-menu-ov','.mx-cal-ov'].forEach(s=>{const e=document.querySelector(s);if(e)e.remove()});
   let ov=document.getElementById('mx-lock');
   if(!ov){ov=document.createElement('div');ov.id='mx-lock';ov.className='lock-ov';ov.setAttribute('role','dialog');ov.setAttribute('aria-modal','true');ov.setAttribute('aria-labelledby','mx-lock-t');
-   ov.innerHTML=`<div class="lock-card"><div class="lock-ico">${I('lock',30)}</div><h2 id="mx-lock-t">Account on hold</h2><p>We received your request to delete your account. Your data is safe, but you cannot make changes right now. To cancel the request, contact support.</p><button class="btn b w" id="mx-lock-check" onclick="Cloud.recheckDeletion()">Check again</button><input id="mx-cancel-note" class="lock-note" maxlength="200" placeholder="Add a note (optional)" autocomplete="off"><button class="btn o w" id="mx-lock-cancel" onclick="Cloud.askCancelDeletion()">Ask to cancel deletion</button><p class="lock-sent" id="mx-lock-sent">We will contact you soon.</p><button class="btn o w" onclick="Cloud.logout()">Log out</button></div>`;
+   ov.innerHTML=`<div class="lock-card"><div class="lock-ico">${I('lock',26)}</div><h2 id="mx-lock-t">Account on hold</h2><p class="lock-text">We received your request to delete your account. Your data is safe, but you cannot make changes right now. If this was a mistake, ask us to cancel it.</p><div class="lock-actions"><input id="mx-cancel-note" class="lock-note" maxlength="200" placeholder="Add a note (optional)" autocomplete="off"><button class="btn b w" id="mx-lock-cancel" onclick="Cloud.askCancelDeletion()">Ask to cancel deletion</button><div class="lock-sent" id="mx-lock-sent"><span class="lock-sent-ico">${I('check',18)}</span><div class="lock-sent-txt"><b>Request sent</b><small>We will contact you soon.</small></div></div><button class="btn o w" id="mx-lock-check" onclick="Cloud.recheckDeletion()">Check again</button><button type="button" class="lock-logout" onclick="Cloud.logout()">Log out</button></div></div>`;
    document.body.appendChild(ov);this.checkCancelState()}
   document.documentElement.classList.add('mx-lock');
   if(location.hash!==this._lockHash){try{history.replaceState(null,'',this._lockHash)}catch(e){}}
   this._delUI();this._cancelUI()},
  _cancelUI(){const b=document.getElementById('mx-lock-cancel');if(!b)return;
   const sent=this._cancelSent,busy=this._cancelBusy;
-  b.disabled=sent||busy;b.textContent=sent?'Request sent':busy?'Sending...':'Ask to cancel deletion';
+  b.disabled=sent||busy;b.classList.toggle('lock-busy',busy&&!sent);b.textContent=busy&&!sent?'Sending...':'Ask to cancel deletion';
   const inp=document.getElementById('mx-cancel-note');if(inp)inp.disabled=sent||busy;
-  const line=document.getElementById('mx-lock-sent');if(line)line.classList.toggle('on',!!sent)},
+  const card=document.querySelector('#mx-lock .lock-card');if(card)card.classList.toggle('sent',!!sent)},
  async checkCancelState(){const uid=this.user&&this.user.uid;if(!uid||!this.db)return;
   const token=this._cancelReq=(this._cancelReq||0)+1;
   try{const s=await this.tm(this.db.collection('requests').where('uid','==',uid).get(),12000);
@@ -282,7 +282,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm.
     While the account is on hold, cloud writes are blocked, so skip the sync check and confirm plainly. */
  logout(){if(!this.on||!this.user)return this.reconnect().then(ok=>ok?this.logout():toast(this.errPlain())).catch(()=>toast(this.errPlain()));
-  if(this.frozen){mxConfirm('Changes made while your account is on hold are not saved to the cloud and will be lost if you log out.',{title:'Log out?',okText:'Log out anyway',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow(1)});return}
+  if(this.frozen){mxDialog({title:'Log out?',message:'Changes made while your account is on hold are not saved to the cloud and will be lost if you log out.',center:1,icon:'logout',stack:1,buttons:[{label:'Log out anyway',cls:'danger',value:true},{label:'Cancel',cls:'o',value:false}]}).then(v=>{if(v===true)this.logoutNow(1)});return}
   this.checkSync().then(s=>s==='ok'?this.logoutConfirm():s==='nosync'?Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1}):this.logoutBlock())},
  async checkSync(){ /* 'ok' | 'pending' | 'unknown' | 'nosync' — pending is counted locally, never guessed from the network flag */
   if(!this.on||!this.user||!this.db)return 'local';
