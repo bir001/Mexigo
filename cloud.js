@@ -154,7 +154,7 @@ const CloudPrefs={
   catch(e){this._last=Date.now();console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
   finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
 };
-const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_cancelBusy:false,_cancelSent:false,_cancelReq:0,_t:null,_busy:false,_again:false,_chg:false,_un:null,
+const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_cancelBusy:false,_cancelSent:false,_cancelReq:0,_hbOn:false,_hbInt:null,_hbVis:null,_hbLast:0,_hbStatsSig:'',_hbWarned:false,_t:null,_busy:false,_again:false,_chg:false,_un:null,
  ui(t){const e=$('#cs');if(e)e.textContent=t},
  prefsTouch(ms){return CloudPrefs.touch(ms)},
  prefsInit(){return CloudPrefs.init()},
@@ -169,7 +169,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   if(!u){this.gate='login';return}
   this.user=u;await this.profile();
   this.on=true;this.listenProfile();this.listenDeletion();this.isAdmin=await this.tm(this.db.doc('admins/'+u.uid).get(),5000).then(s=>s.exists).catch(()=>false);
-  if(this.warn)setTimeout(()=>toast(this.errPlain()),1500);this.loadPlans();setInterval(()=>this.beat(),600000);this.beat();
+  if(this.warn)setTimeout(()=>toast(this.errPlain()),1500);this.loadPlans();this.startHeartbeat();
   if(Sub.limit().cloud&&!this.blocked())await this.startSync().catch(e=>console.warn(e));
   try{this.prefsInit()}catch(e){console.warn('prefs init',e)}},
  /* Re-bootstrap after a network drop: re-init app/auth if needed, refresh the profile (this clears
@@ -269,7 +269,28 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   this._psig=sig;const was=JSON.stringify(Sub.state());this.setProf(d);
   if(was!==JSON.stringify(Sub.state()))location.reload();else if(!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},()=>{})},
  async loadPlans(){try{const q=await this.tm(this.db.collection('plans').get(),6000);const l=q.docs.map(d=>({id:d.id,...d.data()}));if(l.length)localStorage.setItem('mx_plans',JSON.stringify(l.sort((a,b)=>(a.m||0)-(b.m||0))))}catch(e){}},
- beat(){if(!navigator.onLine||!this.on)return;this.db.doc('users/'+this.user.uid).update(clean({lastActive:Date.now(),stats:{bills:DB.d.bills.length,items:DB.d.prods.length},ua:(navigator.userAgent||'').slice(0,90)})).catch(()=>{})},
+ /* Heartbeat: lastActive at login, then only while visible and at least 60 min after the last slot
+    (or 30+ min after returning to the tab). stats/ua are sent only when their JSON value changes. */
+ startHeartbeat(){this.stopHeartbeat();this._hbOn=true;this._hbLast=0;this._hbStatsSig='';this._hbWarned=false;
+  this._hbVis=()=>{if(!this._hbOn)return;if(document.visibilityState!=='visible')return;
+   if(Date.now()-this._hbLast>=30*60000)this.heartbeat()};
+  document.addEventListener('visibilitychange',this._hbVis);
+  this._hbInt=setInterval(()=>{if(!this._hbOn)return;if(document.visibilityState!=='visible')return;
+   if(Date.now()-this._hbLast>=60*60000)this.heartbeat()},60000);
+  this.heartbeat()},
+ stopHeartbeat(){this._hbOn=false;
+  if(this._hbInt){clearInterval(this._hbInt);this._hbInt=null}
+  if(this._hbVis){document.removeEventListener('visibilitychange',this._hbVis);this._hbVis=null}
+  this._hbLast=0;this._hbStatsSig='';this._hbWarned=false},
+ heartbeat(){if(!this.on||!this.user||!this.db||this.frozen)return;
+  const now=Date.now();this._hbLast=now;
+  if(!navigator.onLine){this.hbWarn('offline');return}
+  const D=typeof DB!=='undefined'&&DB.d?DB.d:null;if(!D)return;
+  const stats={bills:D.bills.length,items:D.prods.length},ua=(navigator.userAgent||'').slice(0,90);
+  const sig=JSON.stringify({stats,ua}),changed=sig!==this._hbStatsSig,data={lastActive:now};
+  if(changed){data.stats=stats;data.ua=ua}
+  this.db.doc('users/'+this.user.uid).update(clean(data)).then(()=>{if(changed)this._hbStatsSig=sig},e=>this.hbWarn(e))},
+ hbWarn(e){if(this._hbWarned)return;this._hbWarned=true;console.warn('Heartbeat',(e&&(e.code||e.message))||e)},
  /* ---------- auth ---------- */
  err(e){const m={'auth/invalid-credential':'Wrong email or password','auth/wrong-password':'Wrong email or password','auth/user-not-found':'No account with this email','auth/email-already-in-use':'This email already has an account — log in','auth/weak-password':'Password must be at least 6 characters','auth/invalid-email':'Enter a valid email','auth/network-request-failed':'No internet connection','auth/too-many-requests':'Too many tries, wait a few minutes'};return m[e.code]||e.message||'Something went wrong'},
  async login(){const p=this.remember?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION;
@@ -313,7 +334,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   console.log('Logout: removing cloud-synced business data + account cache:',keys);keys.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
  async logoutNow(skip){if(!skip&&this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
   else if(skip&&this.on&&this.user&&this.sync)this.logoutWipe();
-  this.stopDeletion();try{await this.auth.signOut()}catch(e){}location.reload()},
+  this.stopHeartbeat();this.stopDeletion();try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
  _intro:false,
  _introQueued:false,
