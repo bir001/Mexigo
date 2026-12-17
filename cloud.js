@@ -83,6 +83,44 @@ const MexigoAccess={
   return `<div class="agt">Feature access <span>${esc(admin?'Admin':(c.planName||'Free'))}</span></div><div class="agrp">${ACCESS_FEATURES.map(f=>{const on=admin||!!(c.features&&c.features[f.key]);return `<div class="ar" onclick="${on?'':`MexigoAccess.lock('${f.key}')`}"><span class="ai">${I(f.icon,20)}</span><span class="at"><b>${esc(f.name)}</b><small>${on?(admin?'Enabled for admin':'Included in your plan'):'Locked — tap to upgrade'}</small></span><span class="pill ${on?'ok':''}">${on?'ON':'OFF'}</span></div>`}).join('')}</div>`}
 };
 
+/* Shared cloud failure gate (memory only): closed = normal, open = cooldown, probe = one test request. */
+const SyncGate={
+ state:'closed',mode:'',until:0,step:0,probeTok:0,openTok:0,_seq:0,_wakeT:null,
+ classify(e){const c=String((e&&e.code)||'').replace('firestore/','').toLowerCase();
+  if(c==='resource-exhausted')return 'quota';
+  if(c==='permission-denied')return 'perm';
+  if(c==='unauthenticated')return 'unauth';
+  return 'transient'},
+ log(t){try{console.warn('Cloud sync: '+t)}catch(e){}},
+ begin(manual){const now=Date.now();
+  if(this.state==='closed'){this._seq++;return this._seq}
+  if(this.state==='probe')return 0;
+  if(manual||now>=this.until){this._seq++;this.probeTok=this._seq;this.state='probe';return this.probeTok}
+  return 0},
+ ok(tok){if(this.state==='open')return;if(this.state==='probe'&&tok!==this.probeTok)return;
+  this.step=0;this.until=0;this.mode='';this.probeTok=0;this.clearWake();
+  if(this.state!=='closed'){this.state='closed';this.log('resumed')}},
+ fail(tok,e){const now=Date.now();
+  if(this.state==='open'){if(tok===this.openTok)this.arm();return}
+  if(this.state==='probe'&&tok!==this.probeTok)return;
+  const k=this.classify(e);let ms;
+  if(k==='quota'){ms=15*60e3;this.step=0}
+  else if(k==='perm'){ms=10*60e3;this.step=0}
+  else if(k==='unauth'){ms=Infinity;this.step=0}
+  else{const base=Math.min(300000,2000*Math.pow(2,Math.min(this.step,8)));this.step++;ms=Math.round(base*(0.8+Math.random()*0.4))}
+  this.mode=k;this.state='open';this.probeTok=0;this.openTok=tok;this.until=ms===Infinity?Infinity:now+ms;
+  this.log('paused ('+k+(ms===Infinity?'':', '+Math.round(ms/1000)+'s')+')');this.arm()},
+ arm(){this.clearWake();if(this.until===Infinity||typeof setTimeout!=='function')return;
+  const d=Math.max(0,this.until-Date.now())+50;
+  this._wakeT=setTimeout(()=>{this._wakeT=null;if(this.state!=='open')return;
+   if(Date.now()<this.until){this.arm();return}
+   if(typeof Cloud!=='undefined'&&!Cloud.frozen){if(Cloud.sync&&Cloud.touch)Cloud.touch(100);
+    if(typeof CloudPrefs!=='undefined'&&CloudPrefs.off&&!CloudPrefs.off()&&CloudPrefs.touch)setTimeout(()=>{try{CloudPrefs.touch(100)}catch(e){}},700)}
+  },Math.min(d,2147483000))},
+ clearWake(){if(this._wakeT){clearTimeout(this._wakeT);this._wakeT=null}},
+ reset(){this.clearWake();const was=this.state!=='closed';this.state='closed';this.mode='';this.until=0;this.step=0;this.probeTok=0;this.openTok=0;if(was)this.log('resumed')}
+};
+
 /* PHASE 6 (B): offline-first user preference batch sync.
    Settings (UPI + printer calibration) and custom label templates live in users/{uid}.
    One debounced write per change burst, skipped entirely when the payload hash matches
@@ -140,18 +178,20 @@ const CloudPrefs={
   if(this._t)return;   /* keep the first pending flush so busy billing cannot starve it */
   const d=Math.max(300,ms===undefined?this.DELAY:+ms||this.DELAY);
   this._t=setTimeout(()=>{this._t=null;this.flush()},d)},
- async flush(force){if(this._busy||this.off())return;
+ async flush(force,manual){if(this._busy||this.off())return;
   const p=this.build();if(!p)return;
   const m=this.meta();
   if(p.sig===m.sig){if(m.pending){m.pending='';this.saveMeta(m)}return}
   if(m.pending!==p.sig){m.pending=p.sig;m.at=Date.now();this.saveMeta(m)}
   if(!force&&typeof navigator!=='undefined'&&navigator.onLine===false)return;
+  if(typeof Cloud!=='undefined'&&Cloud.frozen)return;
   const wait=this.GAP-(Date.now()-this._last);
   if(wait>0&&!force){this.touch(wait+100);return}
+  const tok=SyncGate.begin(!!manual);if(!tok)return;
   this._busy=true;
   try{await Cloud.tm(Cloud.db.doc('users/'+this.uid()).update(clean({settings:p.data.settings,calibration:p.data.calibration,labelTemplates:p.data.labelTemplates,prefsAt:m.at,prefsV:this.V})),12000);
-   m.sig=p.sig;m.pending='';this.saveMeta(m);this._last=Date.now()}
-  catch(e){this._last=Date.now();console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
+   m.sig=p.sig;m.pending='';this.saveMeta(m);this._last=Date.now();SyncGate.ok(tok)}
+  catch(e){this._last=Date.now();SyncGate.fail(tok,e);console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
   finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
 };
 const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_cancelBusy:false,_cancelSent:false,_cancelReq:0,_hbOn:false,_hbInt:null,_hbVis:null,_hbLast:0,_hbStatsSig:'',_hbWarned:false,_t:null,_busy:false,_again:false,_chg:false,_un:null,
@@ -167,26 +207,29 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   /* Remember me decides persistence at login time only (LOCAL when checked, SESSION when not). */
   const u=await new Promise(res=>{const un=this.auth.onAuthStateChanged(x=>{un();res(x)})});
   if(!u){this.gate='login';return}
-  this.user=u;await this.profile();
+  this.user=u;await this.profile();if(!this.warn)SyncGate.reset();
   this.on=true;this.listenProfile();this.listenDeletion();this.isAdmin=await this.tm(this.db.doc('admins/'+u.uid).get(),5000).then(s=>s.exists).catch(()=>false);
   if(this.warn)setTimeout(()=>toast(this.errPlain()),1500);this.loadPlans();this.startHeartbeat();
   if(Sub.limit().cloud&&!this.blocked())await this.startSync().catch(e=>console.warn(e));
   try{this.prefsInit()}catch(e){console.warn('prefs init',e)}},
  /* Re-bootstrap after a network drop: re-init app/auth if needed, refresh the profile (this clears
     the sticky "not connected" warning), restart sync when it never started, and flush pending data. */
- async reconnect(){if(!this.enabled)return false;if(!window.firebase)return false;
+ async reconnect(manual){if(!this.enabled)return false;if(!window.firebase)return false;
+  const tok=SyncGate.begin(!!manual);if(!tok)return false;
   try{
    if(!this.auth||!this.db){try{if(!(firebase.apps&&firebase.apps.length))firebase.initializeApp(FIREBASE_CONFIG)}catch(e){}
     this.auth=this.auth||firebase.auth();this.db=this.db||firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}}
-   if(!this.user){const u=await new Promise(res=>{const un=this.auth.onAuthStateChanged(x=>{un();res(x)})});if(!u){this.gate='login';return false}this.user=u}
-   await this.profile();
+   if(!this.user){const u=await new Promise(res=>{const un=this.auth.onAuthStateChanged(x=>{un();res(x)})});if(!u){SyncGate.ok(tok);this.gate='login';return false}this.user=u}
+   const pok=await this.profile(tok);
+   if(!pok)return false;
    this.on=true;this.listenProfile();if(!this._delUn)this.listenDeletion();
    if(!this.isAdmin)this.isAdmin=await this.tm(this.db.doc('admins/'+this.user.uid).get(),5000).then(s=>s.exists).catch(()=>false);
    if(this.warn)return false;
    if(Sub.limit().cloud&&!this.blocked()){if(!this.sync)await this.startSync().catch(e=>console.warn(e));else this.touch(300)}
    try{this.prefsInit()}catch(e){}
+   SyncGate.ok(tok);
    return true
-  }catch(e){console.warn('Cloud reconnect',e);return false}},
+  }catch(e){SyncGate.fail(tok,e);console.warn('Cloud reconnect',e);return false}},
  errText(e){const c=(e&&e.code||'').replace('firestore/','');
   if(c==='permission-denied')return 'Database says permission denied — publish firestore.rules in Firebase (Firestore > Rules).';
   if(c==='not-found')return 'Firestore database is not created yet (Firebase > Firestore Database > Create).';
@@ -204,11 +247,12 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   return 'Could not sync right now. We will try again shortly.'},
  fallback(){const m=JSON.parse(localStorage.getItem('mx_pending')||'{}'),t0=+(this.user.metadata&&this.user.metadata.createdAt)||Date.now(),ends=t0+TRIAL_DAYS*864e5;
   return{email:this.user.email,name:m.name||(this.user.email||'').split('@')[0],phone:m.phone||'',shop:m.shop||'',createdAt:t0,plan:'trial',status:'trial',trialEnds:ends,planEnds:0,accessUntil:ends,branches:[{id:'main',name:'Main branch'}],lead:{status:'new',note:''},lastActive:Date.now(),stats:{bills:0},local:true}},
- async profile(){const ref=this.db.doc('users/'+this.user.uid);let d=null,err=null;
+ async profile(tok){if(!tok){tok=SyncGate.begin(false);if(!tok)return false}
+  const ref=this.db.doc('users/'+this.user.uid);let d=null,err=null;
   for(let k=0;k<2&&!d;k++){try{const s=await this.tm(ref.get(),15000);d=s.exists?s.data():null;err=null;
    if(!s.exists){const x=this.fallback();delete x.local;await this.tm(ref.set(clean(x)),15000);d=x;localStorage.removeItem('mx_pending')}}catch(e){err=e;d=null;await new Promise(r=>setTimeout(r,800))}}
-  if(!d){const c=localStorage.getItem('mx_prof');d=c?JSON.parse(c):this.fallback();this.warn=this.errText(err);console.warn('profile',err)}else this.warn='';
-  this.setProf(d)},
+  if(!d){const c=localStorage.getItem('mx_prof');d=c?JSON.parse(c):this.fallback();this.warn=this.errText(err);console.warn('profile',err);SyncGate.fail(tok,err)}else{this.warn='';SyncGate.ok(tok)}
+  this.setProf(d);return !err},
  setProf(d){this.prof=d;ME.name=d.name||'Owner';
   const cache={...d};delete cache.settings;delete cache.calibration;delete cache.labelTemplates;delete cache.prefsAt;delete cache.prefsV;
   localStorage.setItem('mx_prof',JSON.stringify(cache));
@@ -232,7 +276,8 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  setFrozen(f){const was=this.frozen;this.frozen=!!f;
   if(this.frozen){if(!this._lockHash)this._lockHash=location.hash||'#home';this.showLock();return}
   this._cancelBusy=false;this._cancelSent=false;this._cancelReq=(this._cancelReq||0)+1;
-  this._lockHash='';this.hideLock();if(was){try{render()}catch(e){}}},
+  this._lockHash='';this.hideLock();
+  if(was){SyncGate.reset();if(this.sync)this.touch(300);if(typeof CloudPrefs!=='undefined'&&CloudPrefs.touch)CloudPrefs.touch(300);try{render()}catch(e){}}},
  showLock(){if(!this._lockHash)this._lockHash=location.hash||'#home';
   try{closeAll()}catch(e){}
   ['#mx-dlg-ov','#mx-menu-ov','.mx-cal-ov'].forEach(s=>{const e=document.querySelector(s);if(e)e.remove()});
@@ -283,13 +328,15 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   if(this._hbVis){document.removeEventListener('visibilitychange',this._hbVis);this._hbVis=null}
   this._hbLast=0;this._hbStatsSig='';this._hbWarned=false},
  heartbeat(){if(!this.on||!this.user||!this.db||this.frozen)return;
+  if(SyncGate.state!=='closed')return;
+  const tok=SyncGate.begin(false);if(!tok)return;
   const now=Date.now();this._hbLast=now;
-  if(!navigator.onLine){this.hbWarn('offline');return}
-  const D=typeof DB!=='undefined'&&DB.d?DB.d:null;if(!D)return;
+  if(!navigator.onLine){SyncGate.ok(tok);this.hbWarn('offline');return}
+  const D=typeof DB!=='undefined'&&DB.d?DB.d:null;if(!D){SyncGate.ok(tok);return}
   const stats={bills:D.bills.length,items:D.prods.length},ua=(navigator.userAgent||'').slice(0,90);
   const sig=JSON.stringify({stats,ua}),changed=sig!==this._hbStatsSig,data={lastActive:now};
   if(changed){data.stats=stats;data.ua=ua}
-  this.db.doc('users/'+this.user.uid).update(clean(data)).then(()=>{if(changed)this._hbStatsSig=sig},e=>this.hbWarn(e))},
+  this.db.doc('users/'+this.user.uid).update(clean(data)).then(()=>{SyncGate.ok(tok);if(changed)this._hbStatsSig=sig},e=>{SyncGate.fail(tok,e);this.hbWarn(e)})},
  hbWarn(e){if(this._hbWarned)return;this._hbWarned=true;console.warn('Heartbeat',(e&&(e.code||e.message))||e)},
  /* ---------- auth ---------- */
  err(e){const m={'auth/invalid-credential':'Wrong email or password','auth/wrong-password':'Wrong email or password','auth/user-not-found':'No account with this email','auth/email-already-in-use':'This email already has an account — log in','auth/weak-password':'Password must be at least 6 characters','auth/invalid-email':'Enter a valid email','auth/network-request-failed':'No internet connection','auth/too-many-requests':'Too many tries, wait a few minutes'};return m[e.code]||e.message||'Something went wrong'},
@@ -312,20 +359,24 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off()){const p=CloudPrefs.build(),m=CloudPrefs.meta();if(m.pending||(p&&p.sig!==m.sig))prefs=1}
    return n+prefs>0?'pending':'ok'}catch(e){return 'unknown'}},
  logoutBlock(){closeAll();mxDialog({title:'Sync needed',message:'Some data is not saved to the cloud yet. Connect to the internet and sync before logging out.',center:1,icon:'cloud',buttons:[{label:'Cancel',cls:'o',value:false},{label:'Sync now',cls:'b',value:true}]}).then(v=>{if(v===true)this.syncNow()})},
- async _syncAll(){if(!this.on||!this.db||!this.user||(!this.sync&&Sub.limit().cloud&&!this.blocked())){const r=await this.tm(this.reconnect(),15000).catch(()=>false);if(!r&&(!this.on||!this.db||!this.user))return false}
-  else if(this.warn)this.tm(this.reconnect(),15000).catch(()=>{});
-  await this.push();
+ async _syncAll(manual){const ot=SyncGate.openTok;let used=false;
+  if(!this.on||!this.db||!this.user||(!this.sync&&Sub.limit().cloud&&!this.blocked())){const r=await this.tm(this.reconnect(!!manual),15000).catch(()=>false);used=true;if(!r&&(!this.on||!this.db||!this.user))return false}
+  else if(this.warn){await this.tm(this.reconnect(!!manual),15000).catch(()=>{});used=true}
+  const stillOpen=SyncGate.state==='open'&&SyncGate.openTok===ot;
+  await this.push(!!manual&&(!used||stillOpen));
   try{DB.raw()}catch(e){}
   this.warn='';
-  if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await this.tm(CloudPrefs.flush(true),15000);
+  const pm=!!manual&&SyncGate.state==='open'&&SyncGate.openTok===ot;
+  if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await this.tm(CloudPrefs.flush(true,pm),15000);
   return true},
  async syncNow(){if(this.frozen){toast('Sync is paused while your account is on hold.');return}closeAll();this.ui('Syncing...');let ok=0,e=null;const end=Date.now()+45000;
   for(let n=0;n<3&&!ok&&Date.now()<end;n++){
-   try{await this._syncAll();ok=(await this.checkSync())==='ok'?1:0}
+   try{await this._syncAll(n===0);ok=(await this.checkSync())==='ok'?1:0}
    catch(x){e=x;console.warn('syncNow',x);ok=0}
+   if(!ok&&SyncGate.state!=='closed')break;
    if(!ok&&n<2&&Date.now()<end)await new Promise(r=>setTimeout(r,800))}
   if(ok){this.ui('Synced');toast('All data synced');this.logoutConfirm()}
-  else{if(e)console.warn('Cloud sync:',this.errText(e));this.ui('Will sync later');toast(e?this.errPlain(e):'Some data is not saved yet. Check your internet and try again.')}},
+  else{if(e)console.warn('Cloud sync:',this.errText(e));this.ui('Will sync later');toast('Cloud is busy right now. Your data is safe on this phone and will sync later.')}},
  logoutConfirm(){mxConfirm('Your data is saved in the cloud. It will be removed from this device and restored when you log in again.',{title:'Log out?',okText:'Log out',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow()})},
  /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
@@ -334,7 +385,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   console.log('Logout: removing cloud-synced business data + account cache:',keys);keys.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
  async logoutNow(skip){if(!skip&&this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
   else if(skip&&this.on&&this.user&&this.sync)this.logoutWipe();
-  this.stopHeartbeat();this.stopDeletion();try{await this.auth.signOut()}catch(e){}location.reload()},
+  SyncGate.reset();this.stopHeartbeat();this.stopDeletion();try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
  _intro:false,
  _introQueued:false,
@@ -385,12 +436,15 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   [['prods','stk','stock'],['custs','due','due']].forEach(([c,f,fld])=>D[c].forEach(o=>{if(!o.id)return;const cur=o[fld]||0,base=sy[f][o.id]||0,d=cur-base;if(d){const id=D.did+'_'+o.id+'_'+base+'_'+cur;out.push({k:'mv',i:id,d:{t:f,ref:o.id,d}});commit.push(()=>{sy.seen[id]=1;sy[f][o.id]=base+d})}}));
   return{out,commit}},
  pending(){try{return this.diff().out.length}catch(e){return -1}},
- async push(){const {out,commit}=this.diff();if(!out.length)return;const T=firebase.firestore.FieldValue.serverTimestamp;
-  for(let n=0;n<out.length;n+=400){const b=this.db.batch();out.slice(n,n+400).forEach(o=>b.set(this.base().doc(o.k+'__'+o.i),clean({k:o.k,i:o.i,d:o.d,x:o.x,u:T()})));await this.tm(b.commit(),25000)}
-  commit.forEach(f=>f())},
+ async push(manual){if(this.frozen)return false;const {out,commit}=this.diff();if(!out.length)return true;const T=firebase.firestore.FieldValue.serverTimestamp;
+  const tok=SyncGate.begin(!!manual);if(!tok)return false;
+  try{
+   for(let n=0;n<out.length;n+=400){const b=this.db.batch();out.slice(n,n+400).forEach(o=>b.set(this.base().doc(o.k+'__'+o.i),clean({k:o.k,i:o.i,d:o.d,x:o.x,u:T()})));await this.tm(b.commit(),25000);if(n===0)SyncGate.ok(tok)}
+   commit.forEach(f=>f());SyncGate.ok(tok);return true
+  }catch(e){SyncGate.fail(tok,e);throw e}},
  touch(ms=1500){if(!this.sync)return;clearTimeout(this._t);this._t=setTimeout(()=>this.run(),ms)},
- async run(){if(this._busy){this._again=true;return}if(!navigator.onLine){this.ui('Offline — will sync later');return}this._busy=true;this.ui('Syncing...');
-  try{await this.push();DB.raw();this.warn='';this.ui('Synced');if(typeof Backup!=='undefined')Backup.auto()}catch(e){console.warn(e);this.ui('Will sync later')}this._busy=false;if(this._again){this._again=false;this.touch(500)}}
+ async run(){if(this._busy){this._again=true;return}if(!navigator.onLine){this.ui('Offline — will sync later');return}if(this.frozen){this.ui('Will sync later');return}this._busy=true;this.ui('Syncing...');
+  try{const ok=await this.push();if(ok){DB.raw();this.warn='';this.ui('Synced');if(typeof Backup!=='undefined')Backup.auto()}else this.ui('Will sync later')}catch(e){console.warn(e);this.ui('Will sync later')}this._busy=false;if(this._again){this._again=false;this.touch(500)}}
 };
 window.addEventListener('offline',()=>Cloud.ui&&Cloud.ui('Offline — will sync later'));
 /* Coming back online must recover on its own: re-init/retry the cloud, then flush records + prefs. */
