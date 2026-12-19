@@ -94,6 +94,7 @@ service cloud.firestore {
         allow read: if me(uid) || isAdmin();
         allow create, update: if me(uid) && notFrozen(uid) && live(uid)
           && branchIdOk(b)
+          && ownsBranch(get(/databases/$(database)/documents/users/$(uid)).data.branches, b)
           && request.resource.data.keys().size() <= 8;
         allow delete: if me(uid) && notFrozen(uid) && live(uid);
       }
