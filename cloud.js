@@ -355,14 +355,28 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   this.db.doc('users/'+this.user.uid).update(clean(data)).then(()=>{SyncGate.ok(tok);if(changed)this._hbStatsSig=sig},e=>{SyncGate.fail(tok,e);this.hbWarn(e)})},
  hbWarn(e){if(this._hbWarned)return;this._hbWarned=true;console.warn('Heartbeat',(e&&(e.code||e.message))||e)},
  /* ---------- auth ---------- */
- err(e){const m={'auth/invalid-credential':'Wrong email or password','auth/wrong-password':'Wrong email or password','auth/user-not-found':'No account with this email','auth/email-already-in-use':'This email already has an account — log in','auth/weak-password':'Password must be at least 6 characters','auth/invalid-email':'Enter a valid email','auth/network-request-failed':'No internet connection','auth/too-many-requests':'Too many tries, wait a few minutes'};return m[e.code]||e.message||'Something went wrong'},
+ err(e){const m={'auth/invalid-credential':'Wrong email or password','auth/wrong-password':'Wrong email or password','auth/user-not-found':'No account with this email','auth/email-already-in-use':'This email already has an account — log in','auth/weak-password':'Password must be at least 6 characters','auth/invalid-email':'Enter a valid email','auth/network-request-failed':'No internet connection','auth/too-many-requests':'Too many tries. Please wait a few minutes and try again.'};return m[e&&e.code]||'Something went wrong. Please try again.'},
  async login(){const p=this.remember?firebase.auth.Auth.Persistence.LOCAL:firebase.auth.Auth.Persistence.SESSION;
   try{await this.auth.setPersistence(p)}catch(e){}
   try{await this.auth.signInWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async signup(){const n=$('#an').value.trim(),sh=$('#as').value.trim(),ph=$('#aph').value.trim();if(!n||!sh)return toast('Enter your name and shop name');if(!this.consent)return toast('Please agree to the Terms and Privacy Policy');
   try{localStorage.setItem('mx_consent_v1',JSON.stringify({at:Date.now(),v:1}))}catch(e){}
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
- async reset(){const e=$('#ae').value.trim();if(!e)return toast('Type your email first');try{await this.auth.sendPasswordResetEmail(e);toast('Password reset email sent')}catch(x){toast(this.err(x))}},
+ openReset(){const e=$('#ae');this._resetEmail=e?e.value.trim():'';this._resetMsg='';this._resetOk=false;this._resetBusy=false;this.resetView=true;this.screen()},
+ backLogin(){this.resetView=false;this._resetMsg='';this._resetOk=false;this._resetBusy=false;this.screen()},
+ resetErr(e){const m={'auth/invalid-email':'Enter a valid email address.','auth/missing-email':'Enter your email address.','auth/network-request-failed':'No internet connection. Check your connection and try again.','auth/too-many-requests':'Too many requests. Please wait a few minutes and try again.'};return m[e&&e.code]||'Could not send the reset link. Please try again.'},
+ async sendReset(){if(this._resetBusy)return;
+  const inp=$('#re'),e=inp?inp.value.trim():'',msg=$('#rmsg');
+  const say=(ok,t)=>{if(!msg)return;msg.textContent=t;msg.className=(ok?'auth-ok':'danger')+' auth-msg'};
+  if(!e){say(false,'Enter your email address.');return}
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){say(false,'Enter a valid email address.');return}
+  if(navigator.onLine===false){say(false,'No internet connection. Check your connection and try again.');return}
+  const b=$('#rsend');this._resetBusy=true;if(b){b.disabled=true;b.textContent='Sending...'}say(false,'');
+  try{await this.auth.sendPasswordResetEmail(e);say(true,'If an account exists for this email, a reset link has been sent. Check your inbox and spam folder.')}
+  catch(x){say(false,this.resetErr(x))}
+  finally{this._resetBusy=false;if(b){b.disabled=false;b.textContent='Send reset link'}}},
+ togglePw(btn){const f=btn&&btn.closest('.pw-field'),i=f&&f.querySelector('input');if(!i)return;
+  const show=i.type==='password';i.type=show?'text':'password';btn.classList.toggle('on',show);btn.setAttribute('aria-label',show?'Hide password':'Show password');btn.setAttribute('aria-pressed',show?'true':'false')},
  /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm.
     While the account is on hold, cloud writes are blocked, so skip the sync check and confirm plainly. */
  logout(){if(!this.on||!this.user)return this.reconnect().then(ok=>ok?this.logout():toast(this.errPlain())).catch(()=>toast(this.errPlain()));
@@ -408,19 +422,30 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   if(this._un){try{this._un()}catch(e){};this._un=null}
   try{await this.auth.signOut()}catch(e){}location.reload()},
  mode:'login',
+ resetView:false,
+ _resetBusy:false,
+ _resetMsg:'',
+ _resetOk:false,
+ _resetEmail:'',
  _intro:false,
  _introQueued:false,
  remember:true,
  consent:false,
- screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',anim=!this._intro&&!this._introQueued;
+ screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',rv=this.resetView,anim=!this._intro&&!this._introQueued;
   if(anim)this._introQueued=true;
-  
-  $('#app').innerHTML=`<div class="authwrap"><div class="card auth2 authcard"><div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>
-  ${this.msg?`<p class="danger auth-msg">${esc(this.msg)}</p>`:''}
-  <div class="auth-fields">${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}<input id="ae" type="email" placeholder="Email" autocomplete="email"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}"></div>
-  ${su?`<label class="auth-chk auth-consent"><input type="checkbox" id="ac" onchange="Cloud.consent=this.checked;$('#asub').disabled=!this.checked"><span>I agree to the <b onclick="event.preventDefault();event.stopPropagation();openLegal('terms')">Terms</b> and <b onclick="event.preventDefault();event.stopPropagation();openLegal('privacy')">Privacy Policy</b></span></label>`:`<div class="auth-row"><label class="auth-chk"><input type="checkbox" id="arm" ${this.remember?'checked':''} onchange="Cloud.remember=this.checked"><span>Remember me</span></label><button type="button" class="auth-link" onclick="Cloud.reset()">Forgot password?</button></div>`}
+  const eye=`<button type="button" class="pw-eye" onclick="Cloud.togglePw(this)" aria-label="Show password" aria-pressed="false"><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2"/><path d="M6.2 6.2A17.3 17.3 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>`;
+  const logo=`<div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>`;
+  $('#app').innerHTML=`<div class="authwrap"><div class="card auth2 authcard">${logo}
+  ${rv?`<h2 class="auth-title">Reset password</h2><p class="auth-reset-sub">Enter your email to get a reset link.</p>
+  <div class="auth-fields"><input id="re" type="email" placeholder="Email" autocomplete="email" value="${esc(this._resetEmail||'')}"></div>
+  <p id="rmsg" class="${this._resetOk?'auth-ok':'danger'} auth-msg" role="status" aria-live="polite">${esc(this._resetMsg||'')}</p>
+  <button id="rsend" type="button" class="btn b w" onclick="Cloud.sendReset()" ${this._resetBusy?'disabled':''}>${this._resetBusy?'Sending...':'Send reset link'}</button>
+  <p class="auth-sw"><b onclick="Cloud.backLogin()">Back to log in</b></p>`:
+  `${this.msg?`<p class="danger auth-msg">${esc(this.msg)}</p>`:''}
+  <div class="auth-fields">${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}<input id="ae" type="email" placeholder="Email" autocomplete="email"><div class="pw-field"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}">${eye}</div></div>
+  ${su?`<label class="auth-chk auth-consent"><input type="checkbox" id="ac" onchange="Cloud.consent=this.checked;$('#asub').disabled=!this.checked"><span>I agree to the <b onclick="event.preventDefault();event.stopPropagation();openLegal('terms')">Terms</b> and <b onclick="event.preventDefault();event.stopPropagation();openLegal('privacy')">Privacy Policy</b></span></label>`:`<div class="auth-row"><label class="auth-chk"><input type="checkbox" id="arm" ${this.remember?'checked':''} onchange="Cloud.remember=this.checked"><span>Remember me</span></label><button type="button" class="auth-link" onclick="Cloud.openReset()">Forgot password?</button></div>`}
   <button id="asub" class="btn b w" ${su&&!this.consent?'disabled':''} onclick="Cloud.${su?'signup':'login'}()">${su?'Create account':'Log in'}</button>
-  <p class="auth-sw">${su?'Already have an account?':'New to Mexigo?'} <b onclick="Cloud.mode='${su?'login':'signup'}';Cloud.screen()">${su?'Log in':'Start free trial'}</b></p>
+  <p class="auth-sw">${su?'Already have an account?':'New to Mexigo?'} <b onclick="Cloud.mode='${su?'login':'signup'}';Cloud.resetView=false;Cloud.screen()">${su?'Log in':'Start free trial'}</b></p>`}
   <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p></div></div>`;
   if(anim)this.introStart();},
  /* Apply the intro only when the current card is actually visible (splash gone). */

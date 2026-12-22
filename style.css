@@ -137,6 +137,19 @@ html.mx-auth main{padding:0}
 .auth-sw b{color:var(--b);cursor:pointer}
 .auth-legal{text-align:center;margin:8px 0 0;font-size:12px;color:var(--mut)}
 .auth-legal b{color:var(--mut);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:13px 3px;display:inline-block}
+/* Password show/hide and reset view */
+.auth-title{font-size:22px;line-height:1.25;text-align:center;margin:0 0 6px}
+.auth-reset-sub{font-size:13.5px;line-height:1.5;color:var(--mut);text-align:center;margin:0 0 16px}
+.auth-ok{color:var(--ok)}
+.auth-msg:empty{display:none}
+.auth-fields .pw-field:last-child input{margin-bottom:8px}
+.pw-field{position:relative}
+.pw-field input{width:100%;padding:0 50px 0 14px;margin-bottom:10px}
+.pw-eye{position:absolute;top:0;right:0;width:46px;height:46px;display:grid;place-items:center;padding:0;border-radius:14px;color:var(--mut)}
+.pw-eye svg{width:21px;height:21px;display:block}
+.pw-eye .i-off{display:none}
+.pw-eye.on .i-on{display:none}
+.pw-eye.on .i-off{display:block}
 /* Terms / Privacy full-screen sheet */
 .mxlegal{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--ink);display:none;flex-direction:column}
 .mxlegal.open{display:flex}
