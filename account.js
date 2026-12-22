@@ -78,12 +78,23 @@ function helpCenter(){openSheet(`<h3>Help center</h3><p class="mut" style="margi
 function faqToggle(i){const el=$('#faq'+i);if(!el)return;const on=el.classList.toggle('on');const b=el.querySelector('button');if(b)b.setAttribute('aria-expanded',on?'true':'false')}
 function reportProblem(){openSheet(`<h3>Report a problem</h3><p class="mut" style="margin:2px 0 12px;font-size:13px">Tell us what went wrong. We will look into it.</p><textarea id="rpm" rows="5" maxlength="500" placeholder="What happened?" oninput="reportCount()"></textarea><div class="rcnt"><span id="rpc">0</span> / 500</div><button class="btn b w" id="rps" onclick="sendReport()" disabled>Send</button>`)}
 function reportCount(){const t=$('#rpm'),c=$('#rpc'),b=$('#rps');if(!t||!c||!b)return;c.textContent=String(t.value.length);b.disabled=!t.value.trim()}
-/* Shared report send: only the fields Firestore rules allow for a report request. */
-async function sendUserReport(msg){const pr=Cloud.prof||{};
- await Cloud.tm(Cloud.db.collection('requests').add({uid:Cloud.user.uid,email:pr.email||'',name:pr.name||'',type:'report',message:String(msg||'').slice(0,500),status:'pending',createdAt:Date.now()}),12000)}
+/* Shared report send: one of 5 fixed IDs per UTC day. The My reports query finds used n values. */
+async function sendUserReport(msg){
+ const err=c=>{const e=new Error(c);e.code=c;return e};
+ if(navigator.onLine===false)throw err('report-offline');
+ const pr=Cloud.prof||{},uid=Cloud.user.uid,d=new Date(),y=d.getUTCFullYear(),mo=d.getUTCMonth()+1,day=d.getUTCDate(),prefix=`rep_${uid}_${y}_${mo}_${day}_`;
+ const s=await Cloud.tm(Cloud.db.collection('requests').where('uid','==',uid).get(),12000);
+ const used=new Set();
+ s.docs.forEach(x=>{if(x.id.indexOf(prefix)===0){const n=Number(x.id.slice(prefix.length));if(n>=1&&n<=5)used.add(n)}});
+ let n=1;while(n<=5&&used.has(n))n++;
+ if(n>5)throw err('report-limit');
+ await Cloud.tm(Cloud.db.collection('requests').doc(prefix+n).set({uid,email:pr.email||'',name:pr.name||'',type:'report',message:String(msg||'').slice(0,500),status:'pending',createdAt:Date.now()}),12000)}
 async function sendReport(){const t=$('#rpm');if(!t)return;const msg=t.value.trim();if(!msg)return;const b=$('#rps');if(b)b.disabled=true;
  try{await sendUserReport(msg);closeAll();mxAlert('Thanks, we got your report.','Report sent')}
- catch(e){if(b)b.disabled=false;mxAlert('Could not send. Check your internet and try again.','Not sent')}}
+ catch(e){if(b)b.disabled=false;const c=e&&e.code;
+  if(c==='report-limit')mxAlert('You have sent the maximum 5 reports today. Please try again tomorrow or email help@mexigoindia.com.','Daily limit reached');
+  else if(c==='report-offline'||!navigator.onLine)mxAlert('You are offline. Connect to the internet and try again.','Not sent');
+  else mxAlert('Could not send. Check your internet and try again.','Not sent')}}
 /* ---------- my reports ---------- */
 const RSTAT={pending:['Received','pending'],in_review:['In review','review'],resolved:['Resolved','done']};
 function myReports(){openSheet(`<h3>My reports</h3><p class="mut" style="margin:2px 0 12px;font-size:13px">Check the status of your reports.</p><div id="myr" class="myr"><p class="muted" style="font-size:13px;margin:0">Loading…</p></div>`);loadMyReports()}
