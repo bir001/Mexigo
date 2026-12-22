@@ -178,7 +178,7 @@ const CloudPrefs={
   if(this._t)return;   /* keep the first pending flush so busy billing cannot starve it */
   const d=Math.max(300,ms===undefined?this.DELAY:+ms||this.DELAY);
   this._t=setTimeout(()=>{this._t=null;this.flush()},d)},
- async flush(force,manual){if(this._busy||this.off())return;
+ async flush(force,manual){if(this._busy||this.off())return;if(typeof Cloud!=='undefined'&&Cloud.bootPending&&Cloud.bootPending())return;
   const p=this.build();if(!p)return;
   const m=this.meta();
   if(p.sig===m.sig){if(m.pending){m.pending='';this.saveMeta(m)}return}
@@ -201,8 +201,16 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  tm(p,ms=12000){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))])},
  blocked(){if(!this.enabled)return false;const k=Sub.state().k;return k==='expired'||k==='suspended'},
  form(k,o){const x={...o};if(k==='prods')delete x.stock;if(k==='custs')delete x.due;return x},
- bootPending(){return !!this._bootPending},
- async init(){if(!FIREBASE_CONFIG.apiKey)return;this.enabled=true;
+ bootPending(){const D=typeof DB!=='undefined'&&DB.d?DB.d:null,sy=D&&D.sy;return !!this._bootPending||!!(sy&&(sy.boot||(!sy.since&&!sy.bid)))},
+ keepLocal(D){const billIds={};(D.bills||[]).forEach(b=>(b.items||[]).forEach(it=>{if(it&&it.id)billIds[it.id]=1}));
+  const seed=p=>SEED_PRODS.some(s=>p.name===s[0]&&p.cat===s[1]&&+p.price===s[2]&&+p.cost===s[3]&&+p.gst===s[4]&&+p.stock===s[5]&&+p.min===10&&(p.bc||'')===''&&(p.img||'')==='');
+  const prods=(D.prods||[]).filter(p=>billIds[p.id]||!seed(p));
+  const cats=(D.cats||[]).filter(c=>!SEED_CATS.includes(c));
+  const add=c=>{const t=String(c||'').trim();if(t&&!cats.some(x=>String(x).trim().toLowerCase()===t.toLowerCase()))cats.push(t)};
+  prods.forEach(p=>add(p.cat));(D.bills||[]).forEach(b=>(b.items||[]).forEach(it=>add(it&&it.cat)));
+  return{bills:D.bills||[],buys:D.buys||[],rets:D.rets||[],prets:D.prets||[],kots:D.kots||[],quotes:D.quotes||[],custs:D.custs||[],sups:D.sups||[],labels:D.labels||[],seq:D.seq,kseq:D.kseq,rseq:D.rseq,qseq:D.qseq,prods,cats}},
+ bootDone(){this._bootPending=false;DB.fresh=false;if(DB.d&&DB.d.sy)DB.d.sy.boot=false;DB.raw();if(typeof CloudPrefs!=='undefined'&&CloudPrefs.touch)CloudPrefs.touch(300);this.touch(300)},
+ async init(){if(!FIREBASE_CONFIG.apiKey)return;this.enabled=true;this._bootPending=!!(DB.d&&DB.d.sy&&DB.d.sy.boot);
   if(!window.firebase){const c=localStorage.getItem('mx_prof');if(c){this.prof=JSON.parse(c);this.warn='Offline mode';ME.name=this.prof.name||'Owner';return}this.gate='login';this.msg='Internet is needed for the first login.';return}
   firebase.initializeApp(FIREBASE_CONFIG);this.auth=firebase.auth();this.db=firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}
   /* Remember me decides persistence at login time only (LOCAL when checked, SESSION when not). */
@@ -492,11 +500,11 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   requestAnimationFrame(tick)},
  /* ---------- sync ---------- */
  base(){return this.db.collection('users').doc(this.user.uid).collection('br').doc(Branch.cur).collection('rec')},
- async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur,fresh=!!DB.fresh&&!D.sy.since&&!D.sy.bid;
-  if(fresh)this._bootPending=true;
+ async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur,never=!D.sy.since&&!D.sy.bid,pending=!!D.sy.boot||never;
+  if(pending){this._bootPending=true;D.sy.boot=true;DB.raw()}
   if(D.sy.bid!==key){const q=await this.tm(this.base().limit(1).get(),10000);
-   if(q.size>0){const keep=fresh?{bills:D.bills,buys:D.buys,rets:D.rets,prets:D.prets,kots:D.kots,quotes:D.quotes||[],custs:D.custs,sups:D.sups,labels:D.labels,seq:D.seq,kseq:D.kseq,rseq:D.rseq,qseq:D.qseq}:{};DB.d=Object.assign(structuredClone(DEF),{did:D.did},keep)}
-   DB.d.sy=structuredClone(DEF.sy);DB.d.sy.bid=key;DB.raw()}
+   if(q.size>0){const keep=never?this.keepLocal(D):{};DB.d=Object.assign(structuredClone(DEF),{did:D.did},keep)}
+   DB.d.sy=structuredClone(DEF.sy);DB.d.sy.bid=key;DB.d.sy.boot=pending;DB.raw()}
   this.sync=true;this.listen();if(!this._onl){this._onl=true;window.addEventListener('online',()=>this.touch(300))}this.touch(500)},
  apply(r){const D=DB.d,sy=D.sy,k=r.k+':'+r.i;this._chg=true;
   if(r.k==='mv'){if(sy.seen[r.i]||r.i.startsWith(D.did))return;sy.seen[r.i]=1;const x=r.d,stk=x.t==='stk',o=(stk?D.prods:D.custs).find(z=>z.id===x.ref),f=stk?'stock':'due';if(o){o[f]=(o[f]||0)+x.d;sy[x.t][o.id]=(sy[x.t][o.id]||0)+x.d}return}
@@ -512,15 +520,19 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   const sy=DB.d.sy,from=firebase.firestore.Timestamp.fromMillis(Math.max(0,(sy.since||0)-5000));
   try{this._un=this.base().where('u','>=',from).orderBy('u').onSnapshot(snap=>{this._unStep=0;this._unWarned=false;
    const cached=!!(snap.metadata&&snap.metadata.fromCache);
-   if(this._bootPending&&cached)return;
-   const boot=this._bootPending;
-   if(boot){this._bootPending=false;DB.fresh=false}
+   if((this._bootPending||this.bootPending())&&cached)return;
+   const boot=this._bootPending||this.bootPending();
    const rows=[];snap.docChanges().forEach(c=>{if(c.type!=='removed'&&!c.doc.metadata.hasPendingWrites)rows.push(c.doc.data())});
-   if(!rows.length){if(boot)this.touch(300);return}
+   if(!rows.length){if(boot)this.bootDone();return}
+   const localCats=boot?(DB.d.cats||[]).slice():null;
+   if(boot){const ids={};rows.forEach(r=>{if(r.k==='prods')ids[r.i]=1});if(Object.keys(ids).length)DB.d.prods=(DB.d.prods||[]).filter(p=>!ids[p.id])}
    this._chg=false;rows.sort((a,b)=>(a.k==='mv')-(b.k==='mv')).forEach(r=>this.apply(r));
-   rows.forEach(r=>{const t=r.u&&r.u.toMillis?r.u.toMillis():0;if(t>sy.since)sy.since=t});['bills','buys','rets','prets','kots'].forEach(c=>DB.d[c].sort((a,b)=>b.t-a.t));DB.raw();
-   if(this._chg&&!$('#sheet.open')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render();
-   if(boot)this.touch(300)},e=>this._unErr(e))}
+   if(boot){const cats=DB.d.cats||[],seen={};cats.forEach(c=>{seen[String(c).trim().toLowerCase()]=1});
+    (localCats||[]).forEach(c=>{const t=String(c||'').trim(),n=t.toLowerCase();if(!t||seen[n])return;seen[n]=1;cats.push(t)});
+    (DB.d.prods||[]).forEach(p=>{const t=String(p.cat||'').trim(),n=t.toLowerCase();if(t&&!seen[n]){seen[n]=1;cats.push(t)}});DB.d.cats=cats}
+   rows.forEach(r=>{const t=r.u&&r.u.toMillis?r.u.toMillis():0;if(t>sy.since)sy.since=t});['bills','buys','rets','prets','kots'].forEach(c=>DB.d[c].sort((a,b)=>b.t-a.t));
+   if(boot)this.bootDone();else DB.raw();
+   if(this._chg&&!$('#sheet.open')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},e=>this._unErr(e))}
   catch(e){this._un=null;this._unErr(e)}},
  _unErr(e){if(this._un){try{this._un()}catch(x){};this._un=null}
   if(!this._unWarned){this._unWarned=true;console.warn('Records listener',(e&&(e.code||e.message))||e)}
