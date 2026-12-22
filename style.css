@@ -150,6 +150,10 @@ html.mx-auth main{padding:0}
 .pw-eye .i-off{display:none}
 .pw-eye.on .i-on{display:none}
 .pw-eye.on .i-off{display:block}
+/* Change password sheet */
+.cp-form .lb{margin-top:10px}
+.cp-form .lb:first-child{margin-top:0}
+.cp-form .pw-field input{height:46px;min-height:46px;border-radius:14px}
 /* Terms / Privacy full-screen sheet */
 .mxlegal{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--ink);display:none;flex-direction:column}
 .mxlegal.open{display:flex}

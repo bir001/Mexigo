@@ -375,8 +375,29 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   try{await this.auth.sendPasswordResetEmail(e);say(true,'If an account exists for this email, a reset link has been sent. Check your inbox and spam folder.')}
   catch(x){say(false,this.resetErr(x))}
   finally{this._resetBusy=false;if(b){b.disabled=false;b.textContent='Send reset link'}}},
+ eyeBtn(){return `<button type="button" class="pw-eye" onclick="Cloud.togglePw(this)" aria-label="Show password" aria-pressed="false"><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2"/><path d="M6.2 6.2A17.3 17.3 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>`},
  togglePw(btn){const f=btn&&btn.closest('.pw-field'),i=f&&f.querySelector('input');if(!i)return;
   const show=i.type==='password';i.type=show?'text':'password';btn.classList.toggle('on',show);btn.setAttribute('aria-label',show?'Hide password':'Show password');btn.setAttribute('aria-pressed',show?'true':'false')},
+ pwErr(e){const m={'auth/wrong-password':'Current password is wrong. Please try again.','auth/invalid-credential':'Current password is wrong. Please try again.','auth/user-mismatch':'Current password is wrong. Please try again.','auth/weak-password':'New password must be at least 6 characters.','auth/network-request-failed':'No internet connection. Check your connection and try again.','auth/too-many-requests':'Too many requests. Please wait a few minutes and try again.','auth/requires-recent-login':'Please log in again, then try changing your password.','auth/user-not-found':'Account not found. Please log in again.'};return m[e&&e.code]||'Could not change password. Please try again.'},
+ async changePassword(){if(this._cpBusy)return;
+  const oldEl=$('#cpOld'),nwEl=$('#cpNew'),cfEl=$('#cpNew2'),msg=$('#cpmsg'),b=$('#cpbtn');
+  const say=t=>{if(!msg)return;msg.textContent=t||'';msg.className='danger auth-msg'};
+  const oldP=oldEl?oldEl.value:'',newP=nwEl?nwEl.value:'',cfP=cfEl?cfEl.value:'';
+  if(!oldP||!newP||!cfP){say('Please fill in all password fields.');return}
+  if(newP.length<6){say('New password must be at least 6 characters.');return}
+  if(newP!==cfP){say('New password and confirm password do not match.');return}
+  if(newP===oldP){say('New password must be different from current password.');return}
+  if(!this.user||!this.auth||!this.user.email){say('You need to be logged in to change your password.');return}
+  if(navigator.onLine===false){say('No internet connection. Check your connection and try again.');return}
+  this._cpBusy=true;if(b){b.disabled=true;b.textContent='Updating...'}say('');
+  try{
+   const cred=firebase.auth.EmailAuthProvider.credential(this.user.email,oldP);
+   await this.user.reauthenticateWithCredential(cred);
+   await this.user.updatePassword(newP);
+   ['cpOld','cpNew','cpNew2'].forEach(id=>{const el=$('#'+id);if(el)el.value=''});
+   closeAll();toast('Password changed');
+  }catch(e){say(this.pwErr(e))}
+  finally{this._cpBusy=false;if(b){b.disabled=false;b.textContent='Update password'}}},
  /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm.
     While the account is on hold, cloud writes are blocked, so skip the sync check and confirm plainly. */
  logout(){if(!this.on||!this.user)return this.reconnect().then(ok=>ok?this.logout():toast(this.errPlain())).catch(()=>toast(this.errPlain()));
@@ -433,7 +454,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  consent:false,
  screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',rv=this.resetView,anim=!this._intro&&!this._introQueued;
   if(anim)this._introQueued=true;
-  const eye=`<button type="button" class="pw-eye" onclick="Cloud.togglePw(this)" aria-label="Show password" aria-pressed="false"><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2"/><path d="M6.2 6.2A17.3 17.3 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>`;
+  const eye=this.eyeBtn();
   const logo=`<div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>`;
   $('#app').innerHTML=`<div class="authwrap"><div class="card auth2 authcard">${logo}
   ${rv?`<h2 class="auth-title">Reset password</h2><p class="auth-reset-sub">Enter your email to get a reset link.</p>

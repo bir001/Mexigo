@@ -21,6 +21,7 @@ V.account=()=>{const p=Cloud.prof||{};
  ${br.map(b=>b.id===Branch.cur?arow('store',b.name,'Currently open','',`<span class="pill ok">Current</span>`):arow('store',b.name,'Tap to switch to this branch',`Branch.go('${b.id}')`)).join('')}
  ${arow('plus','Add a branch','Separate items, stock and bills for each shop','Branch.add()')}</div>
  <div class="agt">More</div><div class="agrp">
+ ${Cloud.user?arow('lock','Change password','Update your login password',"changePassword()"):''}
  ${arow('crown','Plans & pricing','Compare plans, upgrade or renew',"go('plans')")}
  ${Native.on||!APK_URL?'':arow('down','Download Android app','In-app printer pairing and a faster experience',`location.href='${APK_URL}'`)}
  ${Cloud.isAdmin?arow('chart','Admin dashboard','Users, plans, trials and leads',"location.href='admin.html'"):''}</div>
@@ -35,6 +36,8 @@ V.account=()=>{const p=Cloud.prof||{};
 function editProfile(){const p=Cloud.prof||{};openSheet(`<h3>Edit profile</h3><label class="lb">Your name</label><input id="ep1" value="${esc(p.name)}"><label class="lb">Shop name</label><input id="ep2" value="${esc(p.shop)}"><label class="lb">Mobile</label><input id="ep3" type="tel" value="${esc(p.phone)}"><button class="btn b w" onclick="saveProfile()">Save profile</button>`)}
 async function saveProfile(){const o={name:$('#ep1').value.trim(),shop:$('#ep2').value.trim(),phone:$('#ep3').value.trim()};if(!o.name)return toast('Enter your name');
  try{await Cloud.db.doc('users/'+Cloud.user.uid).update(o);Cloud.setProf({...Cloud.prof,...o});if(o.shop&&DB.d.set.name==='My Shop'){DB.d.set.name=o.shop;DB.save()}closeAll();render();toast('Profile saved')}catch(e){toast('Could not save — check internet')}}
+function changePassword(){const f=(id,label,ac)=>`<label class="lb" for="${id}">${label}</label><div class="pw-field"><input id="${id}" type="password" placeholder="${label}" autocomplete="${ac}">${Cloud.eyeBtn()}</div>`;
+ openSheet(`<h3>Change password</h3><p class="mut" style="margin:2px 0 14px;font-size:13px">Enter your current password, then choose a new one.</p><div class="cp-form">${f('cpOld','Current password','current-password')}${f('cpNew','New password','new-password')}${f('cpNew2','Confirm new password','new-password')}</div><p id="cpmsg" class="danger auth-msg" role="status" aria-live="polite"></p><button id="cpbtn" type="button" class="btn b w" onclick="Cloud.changePassword()">Update password</button>`)}
 /* ---------- plans ---------- */
 const isEv=f=>/^everything in/i.test(f);
 V.plans=()=>{const pl=Sub.plans(),y=PERIOD==='y',pr=p=>y?Math.round(p.y/12):p.m,cur=Sub.cache(),act=Sub.state().k==='active';
