@@ -32,7 +32,8 @@ V.account=()=>{const p=Cloud.prof||{};
  ${arow('trash','Request account deletion','Ask us to delete your account and data',"requestDeletion()")}</div>
  <button class="logout" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
  <p class="muted" style="text-align:center;font-size:12px;margin:12px 0 0">Signed in as ${esc(p.email||'')}<br>You stay signed in on this device until you log out.</p>
- <p class="muted" style="text-align:center;font-size:11.5px">Running in ${Native.on?'Mexigo Android app':'browser'}</p>`};
+ <p class="muted" style="text-align:center;font-size:11.5px">Running in ${Native.on?'Mexigo Android app':'browser'}</p>
+ <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p>`};
 function editProfile(){const p=Cloud.prof||{};openSheet(`<h3>Edit profile</h3><label class="lb">Your name</label><input id="ep1" value="${esc(p.name)}"><label class="lb">Shop name</label><input id="ep2" value="${esc(p.shop)}"><label class="lb">Mobile</label><input id="ep3" type="tel" value="${esc(p.phone)}"><button class="btn b w" onclick="saveProfile()">Save profile</button>`)}
 async function saveProfile(){const o={name:$('#ep1').value.trim(),shop:$('#ep2').value.trim(),phone:$('#ep3').value.trim()};if(!o.name)return toast('Enter your name');
  try{await Cloud.db.doc('users/'+Cloud.user.uid).update(o);Cloud.setProf({...Cloud.prof,...o});if(o.shop&&DB.d.set.name==='My Shop'){DB.d.set.name=o.shop;DB.save()}closeAll();render();toast('Profile saved')}catch(e){toast('Could not save — check internet')}}

@@ -157,9 +157,14 @@ html.mx-auth main{padding:0}
 /* Terms / Privacy full-screen sheet */
 .mxlegal{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--ink);display:none;flex-direction:column}
 .mxlegal.open{display:flex}
-.mxlegal-bar{display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;border-bottom:1px solid var(--ln)}
+.mxlegal-bar{flex:none;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;border-bottom:1px solid var(--ln)}
 .mxlegal-bar h3{font-size:16px;margin:0}
-.mxlegal-body{flex:1;overflow:auto;padding:18px 20px calc(28px + env(safe-area-inset-bottom,0px));font-size:15px;line-height:1.65;color:var(--ink);max-width:640px;width:100%;margin:0 auto}
+.mxlegal-body{flex:1;min-height:0;overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:18px 20px calc(28px + env(safe-area-inset-bottom,0px));font-size:15px;line-height:1.65;color:var(--ink);max-width:640px;width:100%;margin:0 auto}
+.mxlegal-body .mxlegal-meta{font-size:12.5px;line-height:1.55;color:var(--mut);margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--ln)}
+.mxlegal-body h4{font-size:15.5px;margin:20px 0 7px;color:var(--ink)}
+.mxlegal-body p{margin:0 0 10px}
+.mxlegal-body ul{margin:0 0 12px;padding-left:20px}
+.mxlegal-body li{margin:0 0 6px}
 
 /* Auth intro animation: once per page load, logged-out login/signup only (CSS only; final state is the default style) */
 .authcard.mx-in{animation:mxAuthCard .4s cubic-bezier(.22,.8,.3,1) both}
