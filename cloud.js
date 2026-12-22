@@ -194,13 +194,14 @@ const CloudPrefs={
   catch(e){this._last=Date.now();SyncGate.fail(tok,e);console.warn('CloudPrefs sync paused',(e&&(e.code||e.message))||e)}
   finally{this._busy=false;if(this._again){this._again=false;this.touch(400)}}}
 };
-const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_cancelBusy:false,_cancelSent:false,_cancelReq:0,_hbOn:false,_hbInt:null,_hbVis:null,_hbLast:0,_hbStatsSig:'',_hbWarned:false,_t:null,_busy:false,_again:false,_chg:false,_un:null,_unT:null,_unStep:0,_unWarned:false,_pl:false,_plUn:null,_plT:null,_plStep:0,_plWarned:false,_inflight:null,_inflSeq:0,_rcBusy:false,
+const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db:null,auth:null,isAdmin:false,warn:'',msg:'',frozen:false,_delUn:null,_delBusy:false,_delT:null,_lockHash:'',_cancelBusy:false,_cancelSent:false,_cancelReq:0,_hbOn:false,_hbInt:null,_hbVis:null,_hbLast:0,_hbStatsSig:'',_hbWarned:false,_t:null,_busy:false,_again:false,_chg:false,_un:null,_unT:null,_unStep:0,_unWarned:false,_pl:false,_plUn:null,_plT:null,_plStep:0,_plWarned:false,_inflight:null,_inflSeq:0,_rcBusy:false,_bootPending:false,
  ui(t){const e=$('#cs');if(e)e.textContent=t},
  prefsTouch(ms){return CloudPrefs.touch(ms)},
  prefsInit(){return CloudPrefs.init()},
  tm(p,ms=12000){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))])},
  blocked(){if(!this.enabled)return false;const k=Sub.state().k;return k==='expired'||k==='suspended'},
  form(k,o){const x={...o};if(k==='prods')delete x.stock;if(k==='custs')delete x.due;return x},
+ bootPending(){return !!this._bootPending},
  async init(){if(!FIREBASE_CONFIG.apiKey)return;this.enabled=true;
   if(!window.firebase){const c=localStorage.getItem('mx_prof');if(c){this.prof=JSON.parse(c);this.warn='Offline mode';ME.name=this.prof.name||'Owner';return}this.gate='login';this.msg='Internet is needed for the first login.';return}
   firebase.initializeApp(FIREBASE_CONFIG);this.auth=firebase.auth();this.db=firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}
@@ -430,7 +431,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   const pm=!!manual&&SyncGate.state==='open'&&SyncGate.openTok===ot;
   if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off())await this.tm(CloudPrefs.flush(true,pm),15000);
   return true},
- async syncNow(){if(this.frozen){toast('Sync is paused while your account is on hold.');return}closeAll();this.ui('Syncing...');let ok=0,e=null;const end=Date.now()+45000;
+ async syncNow(){if(this._bootPending){toast('Still downloading your data. Please try again shortly.');return}if(this.frozen){toast('Sync is paused while your account is on hold.');return}closeAll();this.ui('Syncing...');let ok=0,e=null;const end=Date.now()+45000;
   for(let n=0;n<3&&!ok&&Date.now()<end;n++){
    try{await this._syncAll(n===0);ok=(await this.checkSync())==='ok'?1:0}
    catch(x){e=x;console.warn('syncNow',x);ok=0}
@@ -491,8 +492,11 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   requestAnimationFrame(tick)},
  /* ---------- sync ---------- */
  base(){return this.db.collection('users').doc(this.user.uid).collection('br').doc(Branch.cur).collection('rec')},
- async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur;
-  if(D.sy.bid!==key){const q=await this.tm(this.base().limit(1).get(),10000);if(q.size>0)DB.d=Object.assign(structuredClone(DEF),{did:D.did});DB.d.sy=structuredClone(DEF.sy);DB.d.sy.bid=key;DB.raw()}
+ async startSync(){const D=DB.d,key=this.user.uid+'/'+Branch.cur,fresh=!!DB.fresh&&!D.sy.since&&!D.sy.bid;
+  if(fresh)this._bootPending=true;
+  if(D.sy.bid!==key){const q=await this.tm(this.base().limit(1).get(),10000);
+   if(q.size>0){const keep=fresh?{bills:D.bills,buys:D.buys,rets:D.rets,prets:D.prets,kots:D.kots,quotes:D.quotes||[],custs:D.custs,sups:D.sups,labels:D.labels,seq:D.seq,kseq:D.kseq,rseq:D.rseq,qseq:D.qseq}:{};DB.d=Object.assign(structuredClone(DEF),{did:D.did},keep)}
+   DB.d.sy=structuredClone(DEF.sy);DB.d.sy.bid=key;DB.raw()}
   this.sync=true;this.listen();if(!this._onl){this._onl=true;window.addEventListener('online',()=>this.touch(300))}this.touch(500)},
  apply(r){const D=DB.d,sy=D.sy,k=r.k+':'+r.i;this._chg=true;
   if(r.k==='mv'){if(sy.seen[r.i]||r.i.startsWith(D.did))return;sy.seen[r.i]=1;const x=r.d,stk=x.t==='stk',o=(stk?D.prods:D.custs).find(z=>z.id===x.ref),f=stk?'stock':'due';if(o){o[f]=(o[f]||0)+x.d;sy[x.t][o.id]=(sy[x.t][o.id]||0)+x.d}return}
@@ -506,10 +510,17 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   clearTimeout(this._unT);this._unT=null;
   if(this._un){try{this._un()}catch(e){};this._un=null}
   const sy=DB.d.sy,from=firebase.firestore.Timestamp.fromMillis(Math.max(0,(sy.since||0)-5000));
-  try{this._un=this.base().where('u','>=',from).orderBy('u').onSnapshot(snap=>{this._unStep=0;this._unWarned=false;const rows=[];snap.docChanges().forEach(c=>{if(c.type!=='removed'&&!c.doc.metadata.hasPendingWrites)rows.push(c.doc.data())});
-   if(!rows.length)return;this._chg=false;rows.sort((a,b)=>(a.k==='mv')-(b.k==='mv')).forEach(r=>this.apply(r));
+  try{this._un=this.base().where('u','>=',from).orderBy('u').onSnapshot(snap=>{this._unStep=0;this._unWarned=false;
+   const cached=!!(snap.metadata&&snap.metadata.fromCache);
+   if(this._bootPending&&cached)return;
+   const boot=this._bootPending;
+   if(boot){this._bootPending=false;DB.fresh=false}
+   const rows=[];snap.docChanges().forEach(c=>{if(c.type!=='removed'&&!c.doc.metadata.hasPendingWrites)rows.push(c.doc.data())});
+   if(!rows.length){if(boot)this.touch(300);return}
+   this._chg=false;rows.sort((a,b)=>(a.k==='mv')-(b.k==='mv')).forEach(r=>this.apply(r));
    rows.forEach(r=>{const t=r.u&&r.u.toMillis?r.u.toMillis():0;if(t>sy.since)sy.since=t});['bills','buys','rets','prets','kots'].forEach(c=>DB.d[c].sort((a,b)=>b.t-a.t));DB.raw();
-   if(this._chg&&!$('#sheet.open')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},e=>this._unErr(e))}
+   if(this._chg&&!$('#sheet.open')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render();
+   if(boot)this.touch(300)},e=>this._unErr(e))}
   catch(e){this._un=null;this._unErr(e)}},
  _unErr(e){if(this._un){try{this._un()}catch(x){};this._un=null}
   if(!this._unWarned){this._unWarned=true;console.warn('Records listener',(e&&(e.code||e.message))||e)}
@@ -527,7 +538,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   [['prods','stk','stock'],['custs','due','due']].forEach(([c,f,fld])=>D[c].forEach(o=>{if(!o.id)return;const cur=o[fld]||0,base=sy[f][o.id]||0,d=cur-base;if(d){const id=D.did+'_'+o.id+'_'+base+'_'+cur;out.push({k:'mv',i:id,d:{t:f,ref:o.id,d}});commit.push(()=>{sy.seen[id]=1;sy[f][o.id]=base+d})}}));
   return{out,commit}},
  pending(){try{return this.diff().out.length}catch(e){return -1}},
- async push(manual){if(this._inflight){this._again=true;return this.tm(this._inflight,45000)}
+ async push(manual){if(this._bootPending)return false;if(this._inflight){this._again=true;return this.tm(this._inflight,45000)}
   if(this.frozen)return false;const {out,commit}=this.diff();if(!out.length)return true;const T=firebase.firestore.FieldValue.serverTimestamp;
   const tok=SyncGate.begin(!!manual);if(!tok)return false;
   const gen=++this._inflSeq;this._busy=true;let timedOut=false;
@@ -541,10 +552,10 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   work.then(()=>finish(true),e=>finish(false,e));
   return this.tm(work,25000).catch(e=>{if(e&&e.message==='timeout')timedOut=true;if(gen===this._inflSeq)SyncGate.fail(tok,e);throw e})},
  touch(ms=1500){if(!this.sync)return;clearTimeout(this._t);this._t=setTimeout(()=>this.run(),ms)},
- async run(){if(this._busy||this._inflight){this._again=true;return}if(!navigator.onLine){this.ui('Offline — will sync later');return}if(this.frozen){this.ui('Will sync later');return}this.ui('Syncing...');
+ async run(){if(this._busy||this._inflight){this._again=true;return}if(!navigator.onLine){this.ui('Offline — will sync later');return}if(this.frozen){this.ui('Will sync later');return}if(this._bootPending){this.ui('Downloading data...');return}this.ui('Syncing...');
   try{const ok=await this.push();if(ok){DB.raw();this.warn='';this.ui('Synced');if(typeof Backup!=='undefined')Backup.auto()}else this.ui('Will sync later')}catch(e){console.warn(e);this.ui('Will sync later')}}
 };
 window.addEventListener('offline',()=>Cloud.ui&&Cloud.ui('Offline — will sync later'));
 /* Coming back online must recover on its own: re-init/retry the cloud, then flush records + prefs. */
 window.addEventListener('online',()=>{if(typeof Cloud==='undefined')return;
- Cloud.reconnect().then(()=>{if(Cloud.sync)Cloud.touch(300);if(typeof CloudPrefs!=='undefined')CloudPrefs.touch(600)}).catch(()=>{})});
+ Cloud.reconnect().then(()=>{if(Cloud.sync){if(Cloud.bootPending&&Cloud.bootPending())Cloud.listen();Cloud.touch(300)}if(typeof CloudPrefs!=='undefined')CloudPrefs.touch(600)}).catch(()=>{})});
