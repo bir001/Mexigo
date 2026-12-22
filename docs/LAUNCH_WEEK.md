@@ -28,7 +28,7 @@ If already committed (check git log), do not redo it. Just give the test checkli
 
 Test (test account): cloud has items; before login make 1 item and 1 bill; login; reload before first sync. Cloud items, new item and bill appear once; no extra default items; shop settings stay from cloud.
 
-## Step 2 [ ] Pre-launch audit (read-only)
+## Step 2 [x] Pre-launch audit (read-only)
 Write docs/PRELAUNCH_AUDIT.md. No code changes. Check: billing, print, offline then sync, logout safety, backup and restore, login and reset, Hindi/Hinglish text, broken links or placeholders (APK_URL, admin number: report file and line only if visible outside protected files), absolute paths that break on a new domain. List MUST FIX (data loss, security, billing broken) and LATER.
 
 ## Step 3 [ ] Fix MUST FIX items only (USER TEST)
