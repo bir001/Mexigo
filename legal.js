@@ -1,6 +1,6 @@
 /* LEGAL: Terms & Privacy Policy text + full-screen sheet */
 const LEGAL_TERMS=`
-<p class="mxlegal-meta"><b>Mexigo</b><br>Last updated: 22 December 2026<br>Contact: help@mexigoindia.com</p>
+<p class="mxlegal-meta"><b>Mexigo</b><br>Last updated: 22 December 2026<br>Grievance Officer, Mexigo: help@mexigoindia.com</p>
 <p>These Terms are the rules for using the Mexigo app. By creating an account or using the app, you agree to these Terms. If you do not agree, please do not use Mexigo.</p>
 <h4>1. Who can use Mexigo</h4>
 <p>Mexigo is only for people aged 18 years or older. You must give correct account and shop details and keep them up to date.</p>
@@ -22,21 +22,21 @@ const LEGAL_TERMS=`
 <p>Keep a copy of your business data. In Settings &gt; Backup &amp; export you can download a backup file, export CSV, or send data to Google Sheets or Google Drive. Cloud sync helps protect your work, but it can fail because of network or service problems. Sync alone is not a replacement for your own backup.</p>
 <h4>6. Service may be interrupted</h4>
 <p>We try to keep Mexigo working, but the app may be slow, interrupted or unavailable at times. This can happen due to maintenance, network or device problems, Google Firebase or other service problems, or reasons beyond our control. Some features may change, stop or be updated without notice.</p>
-<h4>7. Paid plans are not active right now</h4>
-<p>Paid plans are not active right now. Any plan names, prices or request options shown in the app are only for information and do not create a paid subscription. Please do not make any payment based on the app until we announce that paid plans are active.</p>
+<h4>7. Paid plans are not available right now</h4>
+<p>Paid plans are not available right now. Any plan names, prices or request options shown in the app are only for information and do not create a paid subscription. When paid plans are available, a plan cannot be cancelled after purchase and no refund is given. Exception: if there is a genuine problem that the Mexigo team cannot solve, a refund may be given after checking. An approved refund may take up to 7 days. Where the law gives you any other rights, those rights still apply.</p>
 <h4>8. Closing or blocking your account</h4>
-<p>We may suspend or close your account if you break these Terms, use Mexigo for illegal or harmful activity, create a risk for other users or the app, or if the law requires it. You can stop using Mexigo at any time and can ask us to delete your account from Account &gt; Request account deletion.</p>
+<p>We may suspend or close your account if you break these Terms, use Mexigo for illegal or harmful activity, create a risk for other users or the app, or if the law requires it. You can stop using Mexigo at any time and can ask us to delete your account from Account &gt; Request account deletion. After we verify your request, we will delete your account and data within 30 days, except data we must keep by law.</p>
 <h4>9. Limit of liability</h4>
 <p>Mexigo is provided as it is. To the extent allowed by law, Mexigo and its team are not liable for indirect losses, lost profits, lost business or loss of data. This includes data loss caused by device failure, network problems, wrong entries or not keeping a backup. Where liability cannot be excluded by law, our total liability for any claim is limited to the amount you paid to Mexigo for the service in the six months before the claim.</p>
 <h4>10. Changes to these Terms</h4>
-<p>We may update these Terms or the Privacy Policy. The new version will be shown on this page with a new "Last updated" date. If a change is important, we will tell you in the app before it applies. By continuing to use Mexigo after a change, you accept the updated Terms.</p>
+<p>We may update these Terms or the Privacy Policy. Changes will come on this page with a new "Last updated" date. By continuing to use Mexigo after a change, you accept the updated Terms.</p>
 <h4>11. Indian law and courts</h4>
 <p>These Terms are governed by the laws of India. Any dispute will be handled only by the courts in Bengaluru, Karnataka.</p>
 <h4>12. Contact us</h4>
-<p>For questions, complaints or support, email <b>help@mexigoindia.com</b>.</p>`;
+<p>For questions, complaints or support, email <b>Grievance Officer, Mexigo: help@mexigoindia.com</b>. We will acknowledge complaints within 7 days and aim to resolve them within 30 days.</p>`;
 
 const LEGAL_PRIVACY=`
-<p class="mxlegal-meta"><b>Mexigo</b><br>Last updated: 22 December 2026<br>Contact: help@mexigoindia.com</p>
+<p class="mxlegal-meta"><b>Mexigo</b><br>Last updated: 22 December 2026<br>Grievance Officer, Mexigo: help@mexigoindia.com</p>
 <p>This Privacy Policy explains what data Mexigo collects, why we use it, where it is kept, who can see it and how you can ask to see, correct or delete it.</p>
 <h4>What data we collect</h4>
 <ul>
@@ -55,7 +55,7 @@ const LEGAL_PRIVACY=`
 <li>To see basic usage such as last active time and the number of bills and items, so we can improve the app.</li>
 </ul>
 <h4>Where your data is kept</h4>
-<p>Your data is kept on your phone or browser and in Google Firebase, which Mexigo uses for login, cloud sync and backups. If you choose to export or back up to Google Sheets or Google Drive, that copy is sent to the Google account you choose. Mexigo asks Google for access only to the files it creates for that export.</p>
+<p>Your data is kept on your phone or browser and in Google Firebase, Mumbai (India) region, which Mexigo uses for login, cloud sync and backups. If you choose to export or back up to Google Sheets or Google Drive, that copy is sent to the Google account you choose. Mexigo asks Google for access only to the files it creates for that export.</p>
 <h4>Who can see your data</h4>
 <p>We do not sell your data. Only Mexigo team members who handle accounts, support and plans can access it, along with Google Firebase as our service provider. We may share data if the law requires it.</p>
 <h4>Your customers' data</h4>
@@ -63,8 +63,8 @@ const LEGAL_PRIVACY=`
 <h4>Your choices and rights</h4>
 <ul>
 <li><b>See and correct:</b> you can view and edit your profile in Account, change shop settings in Settings, and download or export your business data from Settings &gt; Backup &amp; export.</li>
-<li><b>Delete:</b> you can send a deletion request from Account &gt; Request account deletion. This sends a request for review, not instant deletion. We will review it and contact you. You can also email us to ask for a copy, correction or deletion of your data.</li>
-<li><b>Complaints:</b> email <b>help@mexigoindia.com</b> for any privacy question or complaint.</li>
+<li><b>Delete:</b> you can send a deletion request from Account &gt; Request account deletion. After we verify your request, we will delete your account and data within 30 days, except data we must keep by law. You can also email us to ask for a copy, correction or deletion of your data.</li>
+<li><b>Complaints:</b> email <b>Grievance Officer, Mexigo: help@mexigoindia.com</b> for any privacy question or complaint. We will acknowledge complaints within 7 days and aim to resolve them within 30 days.</li>
 </ul>
 <h4>Age and safety</h4>
 <p>Mexigo is only for people aged 18 years or above. We use Google Firebase login and access rules to protect your data, but no app can promise complete security. Keep your password safe and keep your own backup.</p>`;
