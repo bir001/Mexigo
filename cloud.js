@@ -362,19 +362,29 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  async signup(){const n=$('#an').value.trim(),sh=$('#as').value.trim(),ph=$('#aph').value.trim();if(!n||!sh)return toast('Enter your name and shop name');if(!this.consent)return toast('Please agree to the Terms and Privacy Policy');
   try{localStorage.setItem('mx_consent_v1',JSON.stringify({at:Date.now(),v:1}))}catch(e){}
   localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
- openReset(){const e=$('#ae');this._resetEmail=e?e.value.trim():'';this._resetMsg='';this._resetOk=false;this._resetBusy=false;this.resetView=true;this.screen()},
- backLogin(){this.resetView=false;this._resetMsg='';this._resetOk=false;this._resetBusy=false;this.screen()},
+ resetLeft(){const ms=(this._resetUntil||0)-Date.now();return ms>0?Math.ceil(ms/1000):0},
+ stopResetTimer(){if(this._resetTimer){clearInterval(this._resetTimer);this._resetTimer=null}},
+ updateResetBtn(){const b=$('#rsend');if(!b)return;const left=this.resetLeft();
+  if(this._resetBusy){b.disabled=true;b.textContent='Sending...';return}
+  if(left>0){b.disabled=true;b.textContent='Resend in '+left+'s';return}
+  b.disabled=false;b.textContent='Send reset link'},
+ startResetTimer(){if(this._resetTimer)return;if(this.resetLeft()<=0){this._resetUntil=0;return}
+  this._resetTimer=setInterval(()=>{if(this.resetLeft()<=0){this.stopResetTimer();this._resetUntil=0;this.updateResetBtn();return}this.updateResetBtn()},1000)},
+ startResetCooldown(){this._resetUntil=Date.now()+60000;this.startResetTimer();this.updateResetBtn()},
+ openReset(){const e=$('#ae');this._resetEmail=e?e.value.trim():'';this._resetMsg='';this._resetOk=false;this._resetBusy=false;this.resetView=true;this.screen();if(this.resetLeft()>0)this.startResetTimer();else this.updateResetBtn()},
+ backLogin(){this.resetView=false;this._resetMsg='';this._resetOk=false;this._resetBusy=false;this.stopResetTimer();this.screen()},
  resetErr(e){const m={'auth/invalid-email':'Enter a valid email address.','auth/missing-email':'Enter your email address.','auth/network-request-failed':'No internet connection. Check your connection and try again.','auth/too-many-requests':'Too many requests. Please wait a few minutes and try again.'};return m[e&&e.code]||'Could not send the reset link. Please try again.'},
- async sendReset(){if(this._resetBusy)return;
+ async sendReset(){if(this._resetBusy||this.resetLeft()>0)return;
   const inp=$('#re'),e=inp?inp.value.trim():'',msg=$('#rmsg');
   const say=(ok,t)=>{if(!msg)return;msg.textContent=t;msg.className=(ok?'auth-ok':'danger')+' auth-msg'};
   if(!e){say(false,'Enter your email address.');return}
   if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){say(false,'Enter a valid email address.');return}
   if(navigator.onLine===false){say(false,'No internet connection. Check your connection and try again.');return}
   const b=$('#rsend');this._resetBusy=true;if(b){b.disabled=true;b.textContent='Sending...'}say(false,'');
-  try{await this.auth.sendPasswordResetEmail(e);say(true,'If an account exists for this email, a reset link has been sent. Check your inbox and spam folder.')}
-  catch(x){say(false,this.resetErr(x))}
-  finally{this._resetBusy=false;if(b){b.disabled=false;b.textContent='Send reset link'}}},
+  let ok=false,limited=false;
+  try{await this.auth.sendPasswordResetEmail(e);say(true,'If an account exists for this email, a reset link has been sent. Check your inbox and spam folder.');ok=true}
+  catch(x){say(false,this.resetErr(x));limited=!!(x&&x.code==='auth/too-many-requests')}
+  finally{this._resetBusy=false;if(ok||limited)this.startResetCooldown();else this.updateResetBtn()}},
  eyeBtn(){return `<button type="button" class="pw-eye" onclick="Cloud.togglePw(this)" aria-label="Show password" aria-pressed="false"><svg class="i-on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><svg class="i-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17.6 17.6 0 0 1-3.2 4.2"/><path d="M6.2 6.2A17.3 17.3 0 0 0 2 12s3.6 7 10 7a10 10 0 0 0 4.1-.9"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg></button>`},
  togglePw(btn){const f=btn&&btn.closest('.pw-field'),i=f&&f.querySelector('input');if(!i)return;
   const show=i.type==='password';i.type=show?'text':'password';btn.classList.toggle('on',show);btn.setAttribute('aria-label',show?'Hide password':'Show password');btn.setAttribute('aria-pressed',show?'true':'false')},
@@ -448,19 +458,21 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  _resetMsg:'',
  _resetOk:false,
  _resetEmail:'',
+ _resetUntil:0,
+ _resetTimer:null,
  _intro:false,
  _introQueued:false,
  remember:true,
  consent:false,
  screen(){$('#nav').innerHTML='';document.documentElement.classList.add('mx-auth');const m=this.mode,su=m==='signup',rv=this.resetView,anim=!this._intro&&!this._introQueued;
   if(anim)this._introQueued=true;
-  const eye=this.eyeBtn();
+  const eye=this.eyeBtn(),rl=this.resetLeft(),rdis=this._resetBusy||rl>0,rtxt=this._resetBusy?'Sending...':rl>0?'Resend in '+rl+'s':'Send reset link';
   const logo=`<div class="auth-logo"><span class="brand-swap"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></span></div>`;
   $('#app').innerHTML=`<div class="authwrap"><div class="card auth2 authcard">${logo}
   ${rv?`<h2 class="auth-title">Reset password</h2><p class="auth-reset-sub">Enter your email to get a reset link.</p>
   <div class="auth-fields"><input id="re" type="email" placeholder="Email" autocomplete="email" value="${esc(this._resetEmail||'')}"></div>
   <p id="rmsg" class="${this._resetOk?'auth-ok':'danger'} auth-msg" role="status" aria-live="polite">${esc(this._resetMsg||'')}</p>
-  <button id="rsend" type="button" class="btn b w" onclick="Cloud.sendReset()" ${this._resetBusy?'disabled':''}>${this._resetBusy?'Sending...':'Send reset link'}</button>
+  <button id="rsend" type="button" class="btn b w" onclick="Cloud.sendReset()" ${rdis?'disabled':''}>${rtxt}</button>
   <p class="auth-sw"><b onclick="Cloud.backLogin()">Back to log in</b></p>`:
   `${this.msg?`<p class="danger auth-msg">${esc(this.msg)}</p>`:''}
   <div class="auth-fields">${su?`<input id="an" placeholder="Your name" autocomplete="name"><input id="as" placeholder="Shop / business name"><input id="aph" type="tel" inputmode="numeric" placeholder="Mobile number (optional)">`:''}<input id="ae" type="email" placeholder="Email" autocomplete="email"><div class="pw-field"><input id="ap" type="password" placeholder="Password" autocomplete="${su?'new-password':'current-password'}">${eye}</div></div>
