@@ -361,7 +361,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   try{await this.auth.signInWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
  async signup(){const n=$('#an').value.trim(),sh=$('#as').value.trim(),ph=$('#aph').value.trim();if(!n||!sh)return toast('Enter your name and shop name');if(!this.consent)return toast('Please agree to the Terms and Privacy Policy');
   try{localStorage.setItem('mx_consent_v1',JSON.stringify({at:Date.now(),v:1}))}catch(e){}
-  localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){toast(this.err(e))}},
+  localStorage.setItem('mx_pending',JSON.stringify({name:n,shop:sh,phone:ph}));try{await this.auth.createUserWithEmailAndPassword($('#ae').value.trim(),$('#ap').value);location.hash='#home';location.reload()}catch(e){const c=e&&e.code;toast(c==='auth/admin-restricted-operation'||c==='auth/operation-not-allowed'?'New sign-ups are closed right now. Please try again later or email help@mexigoindia.com.':this.err(e))}},
  resetLeft(){const ms=(this._resetUntil||0)-Date.now();return ms>0?Math.ceil(ms/1000):0},
  stopResetTimer(){if(this._resetTimer){clearInterval(this._resetTimer);this._resetTimer=null}},
  updateResetBtn(){const b=$('#rsend');if(!b)return;const left=this.resetLeft();
