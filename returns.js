@@ -1,9 +1,10 @@
 /* RETURNS: sales return (stock back, refund slip) + purchase return */
+const retItemDisc=i=>{const g=(+i.price||0)*(+i.qty||0),d=i&&i.itemDiscount;if(!d||!g)return 0;const v=Math.max(0,+d.v||0);return Math.min(g,d.t==='amt'?v:g*v/100)};
 V.returns=()=>{const D=DB.d;return `<div class="pagehead ds-pagehead"><div class="ds-pagehead-title"><h1>Purchase Returns</h1><p>Return goods to suppliers</p></div><div class="ds-pagehead-acts"><button class="btn o sm" onclick="go('salesreturn')">${I('undo',15)} Sales Return</button><button class="btn b sm" onclick="pretForm()">Purchase Return</button></div></div>
  <div class="panel card"><h3>Purchase Returns</h3>${D.prets.map(r=>`<div class="ln"><span>${esc(r.name)} × ${r.qty} <small>(${esc(r.sup||'—')})</small></span><b>${fmtD(r.t)}</b></div>`).join('')||'<p class="muted">No purchase returns</p>'}</div>`};
 function retForm(id){const b=DB.d.bills.find(x=>x.id===id);if(!b)return toast('Bill not found');if(b.cancelled)return toast('A cancelled bill cannot be returned');SR=srFromBill(id);go('salesreturn')}
-function retSave(id){const D=DB.d,b=D.bills.find(x=>x.id===id),f=b.sub?1-b.disc/b.sub:1,its=[];let amt=0;
- b.items.forEach((i,k)=>{const q=Math.min(+$('#rq'+k).value||0,i.qty-(i.rq||0));if(q>0){const a=q*i.price*f*(1+(i.gst||0)/100);i.rq=(i.rq||0)+q;amt+=a;its.push({id:i.id,name:i.name,qty:q,price:i.price});const p=D.prods.find(x=>x.id===i.id);if(p)p.stock+=q}});
+function retSave(id){const D=DB.d,b=D.bills.find(x=>x.id===id),sub=+b.sub||0,idisc=(b.items||[]).reduce((s,i)=>s+retItemDisc(i),0),base=Math.max(0,sub-idisc),bdisc=Math.min(base,Math.max(0,+b.disc||0)),f=base?Math.max(0,1-bdisc/base):1,its=[];let amt=0;
+ b.items.forEach((i,k)=>{const q=Math.min(+$('#rq'+k).value||0,i.qty-(i.rq||0));if(q>0){const net=Math.max(0,q*(+i.price||0)-retItemDisc(i)*q/(+i.qty||1)),a=net*f*(1+(+i.gst||0)/100);i.rq=(i.rq||0)+q;amt+=a;its.push({id:i.id,name:i.name,qty:q,price:i.price});const p=D.prods.find(x=>x.id===i.id);if(p)p.stock+=q}});
  if(!its.length)return toast('Enter quantity');amt=Math.round(amt);const c=D.custs.find(x=>x.id===b.custId);if(c&&b.pay==='Credit')c.due=Math.max(0,(c.due||0)-amt);
  const no='R'+D.rseq++,r={id:uid(),no,t:Date.now(),billId:b.id,billNo:b.no,items:its,amt,slip:{no,t:Date.now(),items:its,sub:amt,disc:0,tax:0,total:amt,pay:'Refund',head:'SALES RETURN',cust:b.cust}};
  D.rets.unshift(r);DB.save();closeAll();toast('Return done: '+inr(amt));render();Print.run(r.slip)}
@@ -19,8 +20,8 @@ function srISO(t){const d=new Date(t||Date.now());d.setMinutes(d.getMinutes()-d.
 function srPeekNo(){let max=0;(DB.d.rets||[]).forEach(r=>{const m=/^SR-(\d+)$/i.exec(String(r.no||''));if(m)max=Math.max(max,+m[1])});const n=Math.max(max+1,+(DB.d.srseq||1));return 'SR-'+String(n).padStart(4,'0')}
 function srNextNo(){let max=0;(DB.d.rets||[]).forEach(r=>{const m=/^SR-(\d+)$/i.exec(String(r.no||''));if(m)max=Math.max(max,+m[1])});const n=Math.max(max+1,+(DB.d.srseq||1));DB.d.srseq=n+1;return 'SR-'+String(n).padStart(4,'0')}
 function srNew(){return{editId:'',no:srPeekNo(),billId:'',billNo:'',custId:'',party:'',phone:'',date:dsDateISO(),mode:'Cash',reason:'Damaged goods',notes:'',items:[]}}
-function srFromBill(billId){const D=DB.d,b=(D.bills||[]).find(x=>x.id===billId);if(!b)return srNew();const c=(D.custs||[]).find(x=>x.id===b.custId),f=b.sub?Math.max(0,1-(+b.disc||0)/b.sub):1;
- const items=(b.items||[]).map(i=>({id:i.id,name:i.name||'',hsn:i.hsn||'',max:Math.max(0,(+i.qty||0)-(+i.rq||0)),qty:0,rate:srR2((+i.price||0)*f),price:+i.price||0,gst:+i.gst||0}));
+function srFromBill(billId){const D=DB.d,b=(D.bills||[]).find(x=>x.id===billId);if(!b)return srNew();const c=(D.custs||[]).find(x=>x.id===b.custId),sub=+b.sub||0,idisc=(b.items||[]).reduce((s,i)=>s+retItemDisc(i),0),base=Math.max(0,sub-idisc),bdisc=Math.min(base,Math.max(0,+b.disc||0)),f=base?Math.max(0,1-bdisc/base):1;
+ const items=(b.items||[]).map(i=>{const q=+i.qty||0,net=Math.max(0,q*(+i.price||0)-retItemDisc(i)),unit=q?net/q:0;return {id:i.id,name:i.name||'',hsn:i.hsn||'',max:Math.max(0,q-(+i.rq||0)),qty:0,rate:srR2(unit*f),price:+i.price||0,gst:+i.gst||0}});
  return{editId:'',no:srPeekNo(),billId:b.id,billNo:b.no,custId:b.custId||'',party:b.cust||(c&&c.name)||'',phone:b.phone||(c&&c.phone)||'',date:dsDateISO(),mode:'Cash',reason:'Damaged goods',notes:'',items}}
 function srLine(i){const taxable=srR2((+i.qty||0)*(+i.rate||0)),tax=srR2(taxable*(+i.gst||0)/100);return{taxable,tax,amount:srR2(taxable+tax)}}
 function srTotals(items){let taxable=0,tax=0,total=0;(items||[]).forEach(i=>{const l=srLine(i);taxable+=l.taxable;tax+=l.tax;total+=l.amount});return{taxable:srR2(taxable),tax:srR2(tax),cgst:srR2(tax/2),sgst:srR2(tax/2),igst:0,total:srR2(total)}}
