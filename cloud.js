@@ -420,7 +420,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  /* Logout never deletes without a confirmed sync: first count pending local records, then either block or confirm.
     While the account is on hold, cloud writes are blocked, so skip the sync check and confirm plainly. */
  logout(){if(!this.on||!this.user)return this.reconnect().then(ok=>ok?this.logout():toast(this.errPlain())).catch(()=>toast(this.errPlain()));
-  if(this.frozen){mxDialog({title:'Log out?',message:'Changes made while your account is on hold are not saved to the cloud and will be lost if you log out.',center:1,icon:'logout',stack:1,buttons:[{label:'Log out anyway',cls:'danger',value:true},{label:'Cancel',cls:'o',value:false}]}).then(v=>{if(v===true)this.logoutNow(1)});return}
+  if(this.frozen){this.logoutPrompt('Changes made while your account is on hold are not saved to the cloud and will be lost if you log out.','Log out anyway',1);return}
   this.checkSync().then(s=>s==='ok'?this.logoutConfirm():s==='nosync'?Dlg.confirm('Log out of Mexigo? You will need to log in again.',()=>this.logoutNow(),{yes:'Log out',danger:1}):this.logoutBlock())},
  async checkSync(){ /* 'ok' | 'pending' | 'unknown' | 'nosync' — pending is counted locally, never guessed from the network flag */
   if(!this.on||!this.user||!this.db)return 'local';
@@ -447,20 +447,31 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(!ok&&n<2&&Date.now()<end)await new Promise(r=>setTimeout(r,800))}
   if(ok){this.ui('Synced');toast('All data synced');this.logoutConfirm()}
   else{if(e)console.warn('Cloud sync:',this.errText(e));this.ui('Will sync later');toast('Cloud is busy right now. Your data is safe on this phone and will sync later.')}},
- logoutConfirm(){mxConfirm('Your data is saved in the cloud. It will be removed from this device and restored when you log in again.',{title:'Log out?',okText:'Log out',cancelText:'Cancel',danger:1,center:1,icon:'logout'}).then(ok=>{if(ok)this.logoutNow()})},
- /* Removed only after a confirmed sync. Firestore holds these records, so the next login restores them.
+ logoutPrompt(extra,btn,skip){const ask=()=>{const lost=this.localOnlyList(),list=lost.length?lost.join(', '):'No local-only data found on this phone.';
+   return mxDialog({title:'Log out?',message:(extra?extra+' ':'')+'Only on this phone and will be removed: '+list+'. Download a copy first if you need it.',center:1,icon:'logout',stack:1,buttons:[{label:'Download copy',cls:'o',value:'download'},{label:'Cancel',cls:'o',value:false},{label:btn||'Log out',cls:'danger',value:true}]})};
+  return (async()=>{for(;;){const v=await ask();if(v==='download'){try{this.downloadLocalCopy();toast('Download copy saved')}catch(e){toast('Could not create download copy. Please try again.')}continue}if(v!==true)return false;await this.logoutNow(skip);return true}})()},
+ logoutConfirm(){return this.logoutPrompt('Your data is saved in the cloud. It will come back when you log in again.')},
+ /* Removed only after a confirmed sync. Firestore holds synced records, so the next login restores them.
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
-    mx_studio_preview, mx_lastbk and mx_tabs (an open bill draft is unsaved work, never deleted silently). */
- logoutWipe(){const keys=['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_pending','mx_prefs_v1','mx_docs_v1','mx_ledger_v1','mx_stock_mv_v1','mx_studio_v1','mx_studio_import_v1','mx_ltpl'].concat(Object.keys(localStorage).filter(k=>k==='mx_pos_v2'||k.indexOf('mx_pos_v2_')===0));
+    mx_studio_preview and mx_lastbk. Local-only data, drafts, scans and print history can be downloaded first, then removed. */
+ localOnlyList(){const x=[['mx_docs_v1','Saved documents'],['mx_ledger_v1','Manual ledger entries'],['mx_stock_mv_v1','Stock movement history'],['mx_studio_v1','Document studio data'],['mx_studio_import_v1','Imported studio rows'],['mx_ltpl','Label templates'],['mx_tabs','Bill and customer drafts'],['mx_calc_v1','Calculator draft'],['mx_scan_v1','Scanned bills'],['mx_print_queue_v1','Print queue'],['mx_print_history_v1','Print history'],['mx_print_queue_paused_v1','Print queue pause']];
+  return x.filter(([k])=>{try{return localStorage.getItem(k)!==null}catch(e){return false}}).map(([,l])=>l)},
+ wipeKeys(){return ['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_pending','mx_prefs_v1','mx_docs_v1','mx_ledger_v1','mx_stock_mv_v1','mx_studio_v1','mx_studio_import_v1','mx_ltpl','mx_tabs','mx_calc_v1','mx_scan_v1','mx_print_queue_v1','mx_print_history_v1','mx_print_queue_paused_v1'].concat(Object.keys(localStorage).filter(k=>k==='mx_pos_v2'||k.indexOf('mx_pos_v2_')===0))},
+ downloadLocalCopy(){const keys={};this.wipeKeys().forEach(k=>{try{const v=localStorage.getItem(k);if(v!==null)keys[k]=v}catch(e){}});
+  const name='mexigo-local-data-'+new Date().toISOString().slice(0,10)+'.json',blob=new Blob([JSON.stringify({app:'mexigo',at:Date.now(),keys},null,2)],{type:'application/json'});
+  if(typeof Save!=='undefined'&&Save.blob)Save.blob(name,blob);else{const a=document.createElement('a'),u=URL.createObjectURL(blob);a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}},
+ logoutWipe(){const keys=this.wipeKeys();
   console.log('Logout: removing cloud-synced business data + account cache:',keys);keys.forEach(k=>{try{localStorage.removeItem(k)}catch(e){}})},
- async logoutNow(skip){if(!skip&&this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}this.logoutWipe()}
-  else if(skip&&this.on&&this.user&&this.sync)this.logoutWipe();
+ async logoutNow(skip){if(!skip&&this.on&&this.user&&this.sync){const s=await this.checkSync();if(s!=='ok'){this.logoutBlock();return}}
+  const wipe=!!(this.on&&this.user&&this.sync);
+  try{await this.auth.signOut()}catch(e){await mxAlert('Could not log out. Please try again.','Log out failed');return}
+  if(wipe)this.logoutWipe();
   SyncGate.reset();this.stopHeartbeat();this.stopDeletion();
   clearTimeout(this._plT);this._plT=null;this._plStep=0;this._plWarned=false;this._pl=false;
   if(this._plUn){try{this._plUn()}catch(e){};this._plUn=null}
   clearTimeout(this._unT);this._unT=null;this._unStep=0;this._unWarned=false;
   if(this._un){try{this._un()}catch(e){};this._un=null}
-  try{await this.auth.signOut()}catch(e){}location.reload()},
+  location.reload()},
  mode:'login',
  resetView:false,
  _resetBusy:false,
