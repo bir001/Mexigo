@@ -1,5 +1,5 @@
 /* CLOUD: Firebase login, subscription state, branches, offline-first sync (per-record + stock/due movements) */
-const COLS=['prods','custs','sups','bills','buys','rets','prets','kots','labels'];
+const COLS=['prods','custs','sups','bills','buys','rets','prets','kots','labels','quotes'];
 /* Firestore rejects undefined anywhere in a payload ("Unsupported field value: undefined").
    clean() builds a copy for the cloud only — local data is never touched: undefined object keys
    and undefined array entries are dropped, while null / 0 / "" / false and special values
@@ -146,10 +146,9 @@ const CloudPrefs={
   let labelTemplates=((typeof DB!=='undefined'&&DB.d&&Array.isArray(DB.d.labels))?DB.d.labels:[]).map(x=>JSON.parse(JSON.stringify(x)));
   const make=()=>({settings,calibration,labelTemplates,prefsV:this.V});
   let data=make(),size=()=>this.bytes(JSON.stringify(data));
-  if(size()>this.MAX&&settings.upiQr){delete settings.upiQr;data=make()}
-  if(size()>this.MAX&&settings.logo){delete settings.logo;data=make()}
-  while(size()>this.MAX&&labelTemplates.length>1){labelTemplates=labelTemplates.slice(Math.ceil(labelTemplates.length/2));data=make()}
-  if(size()>this.MAX){if(!this._warned){this._warned=true;console.warn('CloudPrefs: preferences exceed the sync size budget; skipped')}return null}
+  if(size()>this.MAX){if(!this._warned){this._warned=true;console.warn('CloudPrefs: settings or label templates exceed the sync size budget; saved on this phone only');
+   if(typeof toast==='function')toast('Settings or label templates are too big to sync. Saved on this phone only.')}return null}
+  this._warned=false;
   return{data,sig:this.hash(JSON.stringify(data))}},
  applyRemote(d){if(!d||!d.prefsAt)return false;
   const has=(d.settings&&typeof d.settings==='object')||(d.calibration&&typeof d.calibration==='object')||Array.isArray(d.labelTemplates);
@@ -157,7 +156,8 @@ const CloudPrefs={
   const m=this.meta(),remoteAt=+d.prefsAt||0;
   if(!(remoteAt>+m.at||0))return false;
   const local=this.build();
-  if(local&&m.sig&&local.sig!==m.sig)return false;   /* keep un-synced local edits */
+  if(!local)return false;   /* local settings too big to sync: keep them */
+  if(m.sig&&local.sig!==m.sig)return false;   /* keep un-synced local edits */
   if(m.pending)return false;
   if(typeof SD!=='undefined'&&SD&&Object.keys(SD).length)return false; /* unsaved settings draft */
   let changed=false;
@@ -201,6 +201,16 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  tm(p,ms=12000){return Promise.race([p,new Promise((_,r)=>setTimeout(()=>r(new Error('timeout')),ms))])},
  blocked(){if(!this.enabled)return false;const k=Sub.state().k;return k==='expired'||k==='suspended'},
  form(k,o){const x={...o};if(k==='prods')delete x.stock;if(k==='custs')delete x.due;return x},
+ maxNo(list,re){let m=0;(Array.isArray(list)?list:[]).forEach(o=>{const x=re.exec(String(o&&o.no!=null?o.no:'').trim());if(x){const n=+x[1];if(n>m)m=n}});return m},
+ /* After sync, next number = higher of local counter and highest record number + 1. Old records are never renumbered. */
+ bumpSeq(){const D=typeof DB!=='undefined'&&DB.d?DB.d:null;if(!D)return false;let ch=false;
+  const up=(f,m)=>{const cur=+(D[f]||1),v=Math.max(cur,m+1);if(v>cur){D[f]=v;ch=true}};
+  up('seq',this.maxNo(D.bills,/^(\d+)$/));
+  up('kseq',this.maxNo(D.kots,/^(\d+)$/));
+  up('rseq',this.maxNo(D.rets,/^R-?(\d+)$/i));
+  up('qseq',this.maxNo(D.quotes,/^(?:Q[-\s]?)?(\d+)$/i));
+  up('srseq',this.maxNo(D.rets,/^SR-(\d+)$/i));
+  return ch},
  bootPending(){const D=typeof DB!=='undefined'&&DB.d?DB.d:null,sy=D&&D.sy;return !!this._bootPending||!!(sy&&(sy.boot||(!sy.since&&!sy.bid)))},
  keepLocal(D){const billIds={};(D.bills||[]).forEach(b=>(b.items||[]).forEach(it=>{if(it&&it.id)billIds[it.id]=1}));
   const seed=p=>SEED_PRODS.some(s=>p.name===s[0]&&p.cat===s[1]&&+p.price===s[2]&&+p.cost===s[3]&&+p.gst===s[4]&&+p.stock===s[5]&&+p.min===10&&(p.bc||'')===''&&(p.img||'')==='');
@@ -209,7 +219,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
   const add=c=>{const t=String(c||'').trim();if(t&&!cats.some(x=>String(x).trim().toLowerCase()===t.toLowerCase()))cats.push(t)};
   prods.forEach(p=>add(p.cat));(D.bills||[]).forEach(b=>(b.items||[]).forEach(it=>add(it&&it.cat)));
   return{bills:D.bills||[],buys:D.buys||[],rets:D.rets||[],prets:D.prets||[],kots:D.kots||[],quotes:D.quotes||[],custs:D.custs||[],sups:D.sups||[],labels:D.labels||[],seq:D.seq,kseq:D.kseq,rseq:D.rseq,qseq:D.qseq,prods,cats}},
- bootDone(){this._bootPending=false;DB.fresh=false;if(DB.d&&DB.d.sy)DB.d.sy.boot=false;DB.raw();if(typeof CloudPrefs!=='undefined'&&CloudPrefs.touch)CloudPrefs.touch(300);this.touch(300)},
+ bootDone(){this._bootPending=false;DB.fresh=false;if(DB.d&&DB.d.sy)DB.d.sy.boot=false;this.bumpSeq();DB.raw();if(typeof CloudPrefs!=='undefined'&&CloudPrefs.touch)CloudPrefs.touch(300);this.touch(300)},
  async init(){if(!FIREBASE_CONFIG.apiKey)return;this.enabled=true;this._bootPending=!!(DB.d&&DB.d.sy&&DB.d.sy.boot);
   if(!window.firebase){const c=localStorage.getItem('mx_prof');if(c){this.prof=JSON.parse(c);this.warn='Offline mode';ME.name=this.prof.name||'Owner';return}this.gate='login';this.msg='Internet is needed for the first login.';return}
   firebase.initializeApp(FIREBASE_CONFIG);this.auth=firebase.auth();this.db=firebase.firestore();try{this.db.settings({experimentalAutoDetectLongPolling:true})}catch(e){}
@@ -455,7 +465,8 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
     Kept on purpose (device-only): mx_theme, mx_open, mx_inst_hide, mx_pv, mx_label_cal_v1, mx_studio_screen_v1,
     mx_studio_preview and mx_lastbk. Local-only data, drafts, scans and print history can be downloaded first, then removed. */
  localOnlyList(){const x=[['mx_docs_v1','Saved documents'],['mx_ledger_v1','Manual ledger entries'],['mx_stock_mv_v1','Stock movement history'],['mx_studio_v1','Document studio data'],['mx_studio_import_v1','Imported studio rows'],['mx_ltpl','Label templates'],['mx_tabs','Bill and customer drafts'],['mx_calc_v1','Calculator draft'],['mx_scan_v1','Scanned bills'],['mx_print_queue_v1','Print queue'],['mx_print_history_v1','Print history'],['mx_print_queue_paused_v1','Print queue pause']];
-  return x.filter(([k])=>{try{return localStorage.getItem(k)!==null}catch(e){return false}}).map(([,l])=>l)},
+  if(typeof CloudPrefs!=='undefined'&&!CloudPrefs.off()&&CloudPrefs.build()===null)x.push(['__cloudprefs__','Settings or label templates too big to sync']);
+  return x.filter(([k])=>{try{return k==='__cloudprefs__'||localStorage.getItem(k)!==null}catch(e){return false}}).map(([,l])=>l)},
  wipeKeys(){return ['mx_prof','mx_sub','mx_branch','mx_access_v1','mx_pending','mx_prefs_v1','mx_docs_v1','mx_ledger_v1','mx_stock_mv_v1','mx_studio_v1','mx_studio_import_v1','mx_ltpl','mx_tabs','mx_calc_v1','mx_scan_v1','mx_print_queue_v1','mx_print_history_v1','mx_print_queue_paused_v1'].concat(Object.keys(localStorage).filter(k=>k==='mx_pos_v2'||k.indexOf('mx_pos_v2_')===0))},
  downloadLocalCopy(){const keys={};this.wipeKeys().forEach(k=>{try{const v=localStorage.getItem(k);if(v!==null)keys[k]=v}catch(e){}});
   const name='mexigo-local-data-'+new Date().toISOString().slice(0,10)+'.json',blob=new Blob([JSON.stringify({app:'mexigo',at:Date.now(),keys},null,2)],{type:'application/json'});
@@ -541,8 +552,8 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
    if(boot){const cats=DB.d.cats||[],seen={};cats.forEach(c=>{seen[String(c).trim().toLowerCase()]=1});
     (localCats||[]).forEach(c=>{const t=String(c||'').trim(),n=t.toLowerCase();if(!t||seen[n])return;seen[n]=1;cats.push(t)});
     (DB.d.prods||[]).forEach(p=>{const t=String(p.cat||'').trim(),n=t.toLowerCase();if(t&&!seen[n]){seen[n]=1;cats.push(t)}});DB.d.cats=cats}
-   rows.forEach(r=>{const t=r.u&&r.u.toMillis?r.u.toMillis():0;if(t>sy.since)sy.since=t});['bills','buys','rets','prets','kots'].forEach(c=>DB.d[c].sort((a,b)=>b.t-a.t));
-   if(boot)this.bootDone();else DB.raw();
+   rows.forEach(r=>{const t=r.u&&r.u.toMillis?r.u.toMillis():0;if(t>sy.since)sy.since=t});['bills','buys','rets','prets','kots','quotes'].forEach(c=>DB.d[c].sort((a,b)=>b.t-a.t));
+   if(boot)this.bootDone();else{this.bumpSeq();DB.raw()}
    if(this._chg&&!$('#sheet.open')&&!/INPUT|SELECT|TEXTAREA/.test((document.activeElement||{}).tagName||''))render()},e=>this._unErr(e))}
   catch(e){this._un=null;this._unErr(e)}},
  _unErr(e){if(this._un){try{this._un()}catch(x){};this._un=null}
@@ -556,7 +567,7 @@ const Cloud={enabled:false,on:false,sync:false,gate:false,user:null,prof:null,db
  /* Pure diff of local records vs the last pushed hashes. No network, no mutation: used by push() and by the logout guard. */
  diff(){const D=DB.d,sy=D.sy,out=[],commit=[];
   const put=(k,i,d,x)=>{const h=x?'x':JSON.stringify(d),key=k+':'+i;if(sy.h[key]===h)return;out.push({k,i,d:x?null:JSON.parse(h),x:!!x});commit.push(()=>{sy.h[key]=h})};
-  COLS.forEach(c=>{const live={};D[c].forEach(o=>{live[o.id]=1;put(c,o.id,this.form(c,o))});Object.keys(sy.h).forEach(k=>{if(k.startsWith(c+':')){const id=k.slice(c.length+1);if(!live[id]&&sy.h[k]!=='x')put(c,id,null,true)}})});
+  COLS.forEach(c=>{const live={};(D[c]||[]).forEach(o=>{live[o.id]=1;put(c,o.id,this.form(c,o))});Object.keys(sy.h).forEach(k=>{if(k.startsWith(c+':')){const id=k.slice(c.length+1);if(!live[id]&&sy.h[k]!=='x')put(c,id,null,true)}})});
   put('cfg','set',D.set);put('cfg','cats',D.cats);
   [['prods','stk','stock'],['custs','due','due']].forEach(([c,f,fld])=>D[c].forEach(o=>{if(!o.id)return;const cur=o[fld]||0,base=sy[f][o.id]||0,d=cur-base;if(d){const id=D.did+'_'+o.id+'_'+base+'_'+cur;out.push({k:'mv',i:id,d:{t:f,ref:o.id,d}});commit.push(()=>{sy.seen[id]=1;sy[f][o.id]=base+d})}}));
   return{out,commit}},
