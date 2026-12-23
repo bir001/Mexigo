@@ -18,7 +18,7 @@ Do ONLY the first step below marked `[ ]`. Then stop.
 - No new features. No read-reduction Steps 2-6.
 - End with a 5 line summary and a phone test checklist.
 
-## Step 1 [ ] First sync guard with safe merge (USER TEST)
+## Step 1 [x] First sync guard with safe merge (USER TEST)
 If already committed (check git log), do not redo it. Just give the test checklist.
 1. In the startSync reset path, when the device never synced (no sy.since, no sy.bid), keep local prods and cats the user created or edited. Drop seeded ones identical to DEF.
 2. Same id: cloud wins. Local-only items are kept and uploaded once. No duplicate categories by name. Data must survive a reload before the first snapshot.
@@ -31,13 +31,13 @@ Test (test account): cloud has items; before login make 1 item and 1 bill; login
 ## Step 2 [x] Pre-launch audit (read-only)
 Write docs/PRELAUNCH_AUDIT.md. No code changes. Check: billing, print, offline then sync, logout safety, backup and restore, login and reset, Hindi/Hinglish text, broken links or placeholders (APK_URL, admin number: report file and line only if visible outside protected files), absolute paths that break on a new domain. List MUST FIX (data loss, security, billing broken) and LATER.
 
-## Step 3 [ ] Fix MUST FIX items only (USER TEST)
+## Step 3 [x] Fix MUST FIX items only (USER TEST)
 One item per run. Leave this step `[ ]` until no MUST FIX item is left and the user says "test pass". Anything touching protected files: ask first.
 
-## Step 4 [ ] New domain readiness (USER TEST)
+## Step 4 [x] New domain readiness (USER TEST)
 App must work at the root of app.mexigoindia.com and still at /Mexigo/. Check manifest start_url and scope, service worker registration and cached paths, icons, internal links. Use relative paths.
 
-## Step 5 [ ] MANUAL: real printer and phone test
+## Step 5 [x] MANUAL: real printer and phone test
 Cash, UPI and credit bill; 2 inch or 3 inch print; offline bill then reconnect; backup then restore on a test account. Tell the result to OpenCode.
 
 ## Step 6 [ ] Merge to main
