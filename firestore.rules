@@ -6,6 +6,40 @@ service cloud.firestore {
     function isAdmin() { return signed() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)); }
     function live(uid) { return get(/databases/$(database)/documents/users/$(uid)).data.accessUntil > request.time.toMillis(); }
 
+    // Freeze: a deletion request (requests/del_<uid>) blocks all owner writes until the owner sets its status to 'cancelled' in the console.
+    function notFrozen(uid) {
+      return !exists(/databases/$(database)/documents/requests/$('del_' + uid))
+          || get(/databases/$(database)/documents/requests/$('del_' + uid)).data.get('status', '') == 'cancelled';
+    }
+
+    // Branch ids are client-generated: 'main', or 'b' + base36 uid() (core.js/cloud.js).
+    function branchIdOk(b) { return b is string && b.matches('^[a-z0-9_-]{1,40}$'); }
+    function itemId(x) { return x is map && 'id' in x && x.id is string ? x.id : ''; }
+    // branches is a LIST of {id,name}; rules cannot map() a list, so check up to the 12-branch ceiling.
+    function ownsBranch(list, b) {
+      return list is list && (
+        (list.size() > 0 && itemId(list[0]) == b) ||
+        (list.size() > 1 && itemId(list[1]) == b) ||
+        (list.size() > 2 && itemId(list[2]) == b) ||
+        (list.size() > 3 && itemId(list[3]) == b) ||
+        (list.size() > 4 && itemId(list[4]) == b) ||
+        (list.size() > 5 && itemId(list[5]) == b) ||
+        (list.size() > 6 && itemId(list[6]) == b) ||
+        (list.size() > 7 && itemId(list[7]) == b) ||
+        (list.size() > 8 && itemId(list[8]) == b) ||
+        (list.size() > 9 && itemId(list[9]) == b) ||
+        (list.size() > 10 && itemId(list[10]) == b) ||
+        (list.size() > 11 && itemId(list[11]) == b)
+      );
+    }
+    // Plan request prices must match an admin-published plan when one exists; fall back to the shipped ids otherwise.
+    function priceOk(planId, price) {
+      return !exists(/databases/$(database)/documents/plans/$(planId))
+        ? (planId in ['starter', 'pro', 'business'] && price > 0)
+        : (price == get(/databases/$(database)/documents/plans/$(planId)).data.m
+          || price == get(/databases/$(database)/documents/plans/$(planId)).data.y);
+    }
+
     // Admin roster: an admin may read their own marker; only the Firebase console can create it.
     match /admins/{uid} { allow read: if me(uid); allow write: if false; }
 
@@ -25,22 +59,45 @@ service cloud.firestore {
           'email', 'name', 'phone', 'shop', 'createdAt', 'plan', 'status', 'trialEnds',
           'planEnds', 'accessUntil', 'branches', 'lead', 'lastActive', 'stats', 'ua',
           'settings', 'calibration', 'labelTemplates', 'prefsAt', 'prefsV'
-        ]);
+        ])
+        // Cap branches at signup too, so a client cannot seed an oversized list.
+        && (!('branches' in request.resource.data)
+          || (request.resource.data.branches is list && request.resource.data.branches.size() <= 12));
 
       // Owners may edit their profile and their own synced settings / calibration / templates.
       // Privileged fields (plan, accessPlan, features/permissions, status, dates) stay admin-only.
-      allow update: if isAdmin() || (me(uid)
+      allow update: if isAdmin() || (me(uid) && notFrozen(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'name', 'phone', 'shop', 'lastActive', 'stats', 'branches', 'ua',
           'settings', 'calibration', 'labelTemplates', 'prefsAt', 'prefsV'
-        ]));
+        ])
+        // Biggest plan has 10 branches; +2 headroom, and it must stay a list of {id,name}.
+        && (!('branches' in request.resource.data)
+          || (request.resource.data.branches is list && request.resource.data.branches.size() <= 12)));
       allow delete: if false;
 
-      // Business data: only while the subscription is live.
-      match /br/{branch}/rec/{rec} { allow read, write: if me(uid) && live(uid); }
+      // Business data: reads stay open to the owner after expiry so data export still works.
+      // Writes need a live plan, a valid branch id the owner actually has, and a small record doc
+      // (client writes exactly {k,i,d,x,u}); get() here is deduped with live()'s get().
+      match /br/{branch}/rec/{rec} {
+        allow read: if me(uid);
+        allow create, update: if me(uid) && notFrozen(uid) && live(uid)
+          && branchIdOk(branch)
+          && ownsBranch(get(/databases/$(database)/documents/users/$(uid)).data.branches, branch)
+          && request.resource.data.keys().size() <= 6;
+        allow delete: if me(uid) && notFrozen(uid) && live(uid);
+      }
 
-      // Compact backup snapshots (owner/admin can archive or export).
-      match /backups/{b} { allow read: if me(uid) || isAdmin(); allow write: if me(uid) && live(uid); }
+      // Compact backup snapshots, one per branch id; reads stay open after expiry for export.
+      // Client writes 7 fields (at,gz,size,csize,bills,items,data); cap at 8.
+      match /backups/{b} {
+        allow read: if me(uid) || isAdmin();
+        allow create, update: if me(uid) && notFrozen(uid) && live(uid)
+          && branchIdOk(b)
+          && ownsBranch(get(/databases/$(database)/documents/users/$(uid)).data.branches, b)
+          && request.resource.data.keys().size() <= 8;
+        allow delete: if me(uid) && notFrozen(uid) && live(uid);
+      }
     }
 
     // Admin-published label templates. Members can read the ones assigned to them.
@@ -50,7 +107,61 @@ service cloud.firestore {
     }
 
     match /requests/{id} {
-      allow create: if signed() && request.resource.data.uid == request.auth.uid && request.resource.data.status == 'pending';
+      // plan = purchase request, report = problem report, deletion = account deletion request (manual)
+      // 'type' is optional on legacy plan requests; anything else must name its type explicitly.
+      function kind() { return request.resource.data.get('type', 'plan'); }
+      // Report IDs: rep_<uid>_<UTC year>_<UTC month>_<UTC day>_<n>, n = 1..5 without zero padding.
+      function reportIdOk() {
+        return id.matches('^rep_' + request.auth.uid + '_'
+          + string(request.time.year()) + '_'
+          + string(request.time.month()) + '_'
+          + string(request.time.day()) + '_[1-5]$');
+      }
+
+      allow create: if signed()
+        && kind() in ['plan', 'report', 'deletion']
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.status == 'pending'
+        && (
+          // plan: only the fields account.js buyPlan() sends, with capped strings and a pending status.
+          (kind() == 'plan'
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'name', 'phone', 'shop', 'planId', 'planName',
+              'period', 'price', 'status', 'createdAt', 'type'
+            ])
+            && (!('type' in request.resource.data) || request.resource.data.type == 'plan')
+            && request.resource.data.planId is string
+            && request.resource.data.planId.matches('^[a-z0-9][a-z0-9_-]{0,59}$')
+            && request.resource.data.planName is string && request.resource.data.planName.size() <= 80
+            && request.resource.data.period in ['monthly', 'yearly']
+            && request.resource.data.price is number
+            && request.resource.data.price >= 0 && request.resource.data.price <= 10000000
+            && request.resource.data.email is string && request.resource.data.email.size() <= 254
+            && request.resource.data.name is string && request.resource.data.name.size() <= 120
+            && request.resource.data.phone is string && request.resource.data.phone.size() <= 30
+            && request.resource.data.shop is string && request.resource.data.shop.size() <= 120
+            && request.resource.data.createdAt is number
+            && priceOk(request.resource.data.planId, request.resource.data.price))
+          // report: a problem report, message 1..500 characters.
+          || (kind() == 'report'
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'name', 'type', 'message', 'status', 'createdAt'
+            ])
+            && request.resource.data.message is string
+            && request.resource.data.message.size() >= 1
+            && request.resource.data.message.size() <= 500
+            && request.resource.data.createdAt is number
+            && reportIdOk())
+          // deletion: one request per user, doc id must be 'del_' + uid; message may be empty.
+          || (kind() == 'deletion'
+            && request.resource.data.keys().hasOnly([
+              'uid', 'email', 'name', 'type', 'message', 'status', 'createdAt'
+            ])
+            && request.resource.data.message is string
+            && request.resource.data.message.size() <= 500
+            && request.resource.data.createdAt is number
+            && id == 'del_' + request.auth.uid)
+        );
       allow read: if isAdmin() || (signed() && resource.data.uid == request.auth.uid);
       allow update: if isAdmin();
       allow delete: if false;

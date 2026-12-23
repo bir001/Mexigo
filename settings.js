@@ -11,6 +11,11 @@ const CONNS=[['rawbt','zap','RawBT app — instant, any printer','Bluetooth (cla
 /* ---- STEP 18: Printers & Bill Format, grouped into flat sections ---- */
 const SET_BC='Settings / Printers & Bill Format';
 function setScroll(id){const e=document.getElementById(id);if(!e)return;try{e.scrollIntoView({behavior:'smooth',block:'start'})}catch(_){e.scrollIntoView()}}
+/* Open Settings and land on one section. The page address stays #settings. */
+let setOpen='';
+function openSetting(sec){setOpen=sec;go('settings')}
+function setArrive(){const sec=setOpen;if(!sec)return;setOpen='';setTimeout(()=>{const id='set-'+sec,e=document.getElementById(id);if(!e)return;setScroll(id);e.classList.remove('set-hit');void e.offsetWidth;e.classList.add('set-hit');clearTimeout(setArrive.t);setArrive.t=setTimeout(()=>e.classList.remove('set-hit'),1900)},90)}
+AFTER.settings=setArrive;
 function setSec(id,title,desc,body){return `<section class="set-sec" id="set-${id}"><div class="set-bc">${SET_BC}</div><h2 class="set-h">${title}</h2><p class="set-ex">${desc}</p>${body}</section>`}
 function setField(k,l,d,ty){const s=DB.d.set,val=SD[k]!==undefined?SD[k]:s[k];return `<label class="set-row set-field"><span class="set-main"><b>${l}</b>${d?`<small>${d}</small>`:''}</span><input type="${ty||'text'}" value="${esc(val??'')}" oninput="draft('${k}',this.type==='number'?+this.value:this.value)"></label>`}
 function setFmtHere(f){const y=typeof window!=='undefined'?(window.scrollY||0):0;setFmt(f);try{typeof window!=='undefined'&&window.scrollTo(0,y)}catch(_){}}
@@ -33,7 +38,7 @@ function layoutBody(s){return `<div class="set-card">${setField('font','Font siz
 V.settings=()=>{const s=DB.d.set,v=k=>SD[k]!==undefined?SD[k]:s[k],t=(k,l,ty='text')=>`<div class="full"><label class="lb">${l}</label><input type="${ty}" value="${esc(v(k))}" oninput="draft('${k}',this.type==='number'?+this.value:this.value)"></div>`,
  yn=(k,l)=>`<div class="full"><label class="lb">${l}</label><select onchange="draft('${k}',this.value==='1')"><option value="1" ${v(k)?'selected':''}>Enabled</option><option value="0" ${!v(k)?'selected':''}>Disabled</option></select></div>`;
  return `<div class="set-page"><div class="pagehead"><div><h1>Settings</h1><p>Business, bill format and printer</p></div></div>
- <div class="panel card"><h3>Business</h3><div class="fg">${t('name','Business name')}${t('addr','Address')}${t('phone','Mobile')}${t('gstin','GSTIN')}${yn('gst','GST on bill')}${yn('bcOn','Barcode (scan & labels)')}${yn('kotOn','KOT button on billing screen')}</div></div>
+ <div class="panel card" id="set-business"><h3>Business</h3><div class="fg">${t('name','Business name')}${t('addr','Address')}${t('phone','Mobile')}${t('gstin','GSTIN')}${yn('gst','GST on bill')}${yn('bcOn','Barcode (scan & labels)')}${yn('kotOn','KOT button on billing screen')}</div></div>
  ${setHelpCard()}
  ${setSec('connect','Connect printer','Choose how Mexigo talks to your printer, then send a test bill.',Native.on?nativePrinter(s):browserPrinter(s))}
  ${setSec('format','Bill format','Paper size, bill template and the A4 document layout.',billFormatBody(s))}
@@ -43,7 +48,7 @@ V.settings=()=>{const s=DB.d.set,v=k=>SD[k]!==undefined?SD[k]:s[k],t=(k,l,ty='te
  ${setSec('label','Label printer','Language, resolution and calibration for label printers.',printerProfileCard(v))}
  ${studioCard(v)}
  ${storagePanel()}
- ${Backup.panel()}
+ ${Backup.panel('set-backup')}
  <div class="about"><img src="icon-192.png" alt=""><div><b>Mexigo POS</b> • v1.0</div><div>Fast touch billing & inventory</div></div>
  ${saveBar()}</div>`};
 function testPrint(){Print.run({no:0,t:Date.now(),cust:'Test',items:[{name:'Sample Item',qty:2,price:50,gst:5},{name:'Sample Tea',qty:1,price:20,gst:0}],sub:120,disc:0,tax:5,total:125,pay:'Cash'})}

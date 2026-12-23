@@ -10,6 +10,8 @@ const Paper={
  label(){const s=DB.d.set;return FMT[s.paper]+(s.paper==='custom'?' '+this.mm()+'mm':'')}
 };
 const SAMPLE={no:101,t:Date.now(),cust:'Ravi',phone:'',items:[{name:'Rice 1kg',qty:1,price:60,gst:5},{name:'Biscuit Pack',qty:2,price:10,gst:12},{name:'Cold Drink',qty:3,price:40,gst:18}],sub:200,disc:0,tax:16.4,total:216,pay:'Cash'};
+const itemDiscAmtForPrint=i=>{const g=(+i.price||0)*(+i.qty||0),d=i&&i.itemDiscount;if(!d||!g)return 0;const v=Math.max(0,+d.v||0);return Math.min(g,d.t==='amt'?v:g*v/100)};
+const billIdiscForPrint=b=>{const c=(b&&Array.isArray(b.items)?b.items:[]).reduce((s,i)=>s+itemDiscAmtForPrint(i),0);return c||+(b&&b.idisc)||0};
 /* STEP 17: amount still payable on a bill. Returns and any recorded paid amount reduce it. */
 function billQrAmount(b){if(!b)return 0;const D=(typeof DB!=='undefined'&&DB.d)||{};
  const t=+b.total||0,r=(D.rets||[]).filter(x=>x.billId===b.id).reduce((s,x)=>s+(+x.amt||0),0);
@@ -163,7 +165,7 @@ const Print={busy:0,
    else if(tp==='dotted')LR(i.name+' x'+i.qty,a,0,0,'.');
    else if(tp==='gst'){T(i.name);LR('   '+i.qty+' x '+i.price+(i.gst?' +'+i.gst+'% GST':''),a)}
    else{T(i.name);LR('   '+i.qty+' x '+i.price,a)}});H();
-  if(!kot){LR('Subtotal',f(b.sub));if(b.disc)LR('Discount','-'+f(b.disc));if((s.gst||b.gst)&&b.tax)LR('GST'+(b.gst&&+b.gstRate>0?' ('+b.gstRate+'%)':''),f(b.tax));LR('TOTAL',sym+b.total,1,tp==='bold'||tp==='classic'||tp==='gst'?1:0);T('Paid by: '+b.pay);
+  if(!kot){const idisc=billIdiscForPrint(b),rd=+b.round||0;LR('Subtotal',f(b.sub));if(idisc)LR('Item discounts','-'+f(idisc));if(b.disc)LR('Discount','-'+f(b.disc));if((s.gst||b.gst)&&b.tax)LR('GST'+(b.gst&&+b.gstRate>0?' ('+b.gstRate+'%)':''),f(b.tax));if(Math.abs(rd)>=0.005)LR('Round off',(rd<0?'-':'+')+f(Math.abs(rd)));LR('TOTAL',sym+b.total,1,tp==='bold'||tp==='classic'||tp==='gst'?1:0);T('Paid by: '+b.pay);
    if(s.pay){H();T(s.pay,1)}if(s.terms){H();T(s.terms)}H();T(s.foot,1)}
   return m},
  /* ---- Fast Calc receipt: header, Sr No table, totals, footer ---- */
@@ -213,13 +215,13 @@ const Print={busy:0,
    if(qr)o.push(...qr);o.push(27,100,4,29,86,66,0)}
   return new Uint8Array(o)},
  /* ---- HTML (system print / app print / A4 & A5 sheets) ---- */
- async htmlSheet(b,kot){if(this.calcMode(b))return this.calcHtml(b,true);const s=DB.d.set,cp=s.tpl==='compact'||s.tpl==='table';
+ async htmlSheet(b,kot){if(this.calcMode(b))return this.calcHtml(b,true);const s=DB.d.set,idisc=billIdiscForPrint(b),rd=+b.round||0,cp=s.tpl==='compact'||s.tpl==='table';
   const gstOn=s.gst||b.gst,rows=b.items.map(i=>kot?`<tr><td>${esc(i.name)}</td><td class="r">x${i.qty}</td></tr>`:`<tr><td>${esc(i.name)}</td><td class="r">${i.qty}</td><td class="r">${i.price}</td>${gstOn&&!cp?`<td class="r">${i.gst||0}%</td>`:''}<td class="r">${(i.qty*i.price).toFixed(2)}</td></tr>`).join('');
   const head=kot?'':`<tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th>${gstOn&&!cp?'<th class="r">GST</th>':''}<th class="r">Amt</th></tr>`,line=(l,v)=>`<tr><td>${l}</td><td class="r">${v}</td></tr>`,upi=kot?'':await this.upiBlock(b);
   return `<div class="rc a4" style="${s.paper==='a5'?'max-width:520px;':''}font-size:${s.font}px">${s.logo&&!kot?`<div class="c"><img src="${esc(s.logo)}" style="max-height:60px"></div>`:''}<h2>${esc(kot?'KOT':s.name)}</h2>
   ${kot?'':`<div>${esc(s.addr)}${s.phone?'<br>Ph: '+esc(s.phone):''}${gstOn&&s.gstin?'<br>GSTIN: '+esc(s.gstin):''}${s.hdr?'<br>'+esc(s.hdr):''}</div><p><b>${esc(b.head||s.head)}</b></p>`}
   <hr><div>${kot?'KOT':'Bill'} #${b.no} • ${fmtD(b.t)}${b.cust?' • '+esc(b.cust)+(b.phone?' ('+esc(b.phone)+')':''):''}${b.note?' • '+esc(b.note):''}</div><hr><table>${head}${rows}</table><hr>
-  ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${gstOn&&b.tax?line('GST'+(b.gst&&+b.gstRate>0?' ('+b.gstRate+'%)':''),b.tax.toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
+  ${kot?'':`<table>${line('Subtotal',b.sub.toFixed(2))}${idisc?line('Item discounts','-'+idisc.toFixed(2)):''}${b.disc?line('Discount','-'+b.disc.toFixed(2)):''}${gstOn&&b.tax?line('GST'+(b.gst&&+b.gstRate>0?' ('+b.gstRate+'%)':''),b.tax.toFixed(2)):''}${Math.abs(rd)>=0.005?line('Round off',(rd<0?'-':'+')+Math.abs(rd).toFixed(2)):''}<tr class="t"><td>TOTAL</td><td class="r">${inr(b.total)}</td></tr>${line('Paid by',b.pay)}</table>${s.pay?`<hr><div>${esc(s.pay)}</div>`:''}${s.terms?`<hr><small>${esc(s.terms)}</small>`:''}<hr><div class="c">${esc(s.foot)}</div>`}${upi}</div>`},
  async html(b,kot){if(this.calcMode(b))return this.calcHtml(b,Paper.sheet());if(Paper.sheet())return this.htmlSheet(b,kot);const s=DB.d.set,sz=x=>x.sz?'font-size:1.35em;':'',bd=x=>x.bd?'font-weight:700;':'';
   const rows=this.model(b,kot,'₹').map(x=>x.hr?'<div class="hr2"></div>':x.cols?`<div class="cr" style="grid-template-columns:${x.cols.map(c=>c.w+'fr').join(' ')};${bd(x)}">${x.cols.map(c=>`<span style="text-align:${c.a==='r'?'right':'left'}">${esc(c.t)}</span>`).join('')}</div>`:x.l!==undefined?`<div class="lr ${x.fill?'dot':''}" style="${bd(x)}${sz(x)}"><span>${esc(x.l)}</span><span>${esc(x.r)}</span></div>`:`<div style="text-align:${x.al===1?'center':'left'};${bd(x)}${sz(x)}">${esc(x.t)}</div>`).join('');
   const upi=kot?'':await this.upiBlock(b);
@@ -259,23 +261,24 @@ const Print={busy:0,
  /* ---- PHASE 2: A4 Invoice / Purchase / Quotation (separate from thermal TPLS) ---- */
  a4Doc(kind,src){const D=DB.d,s=D.set;let d=null;
   if(kind==='invoice'){const b=typeof src==='string'?D.bills.find(x=>x.id===src):src;if(!b)return null;
-   d={kind,title:s.gst?'TAX INVOICE':'RETAIL INVOICE',subtitle:'Original for Recipient',no:'INV-'+String(b.no||'').padStart(4,'0'),id:b.id,billNo:b.no,billQrAmt:billQrAmount(b),t:b.t,cust:b.cust||'Walk-in Customer',phone:b.phone||'',items:(b.items||[]).map(x=>({...x})),sub:+b.sub||0,disc:+b.disc||0,tax:+b.tax||0,total:+b.total||0,pay:b.pay||'Cash',note:b.note||'',
+   d={kind,title:s.gst?'TAX INVOICE':'RETAIL INVOICE',subtitle:'Original for Recipient',no:'INV-'+String(b.no||'').padStart(4,'0'),id:b.id,billNo:b.no,billQrAmt:billQrAmount(b),t:b.t,cust:b.cust||'Walk-in Customer',phone:b.phone||'',items:(b.items||[]).map(x=>({...x})),idisc:+b.idisc||0,sub:+b.sub||0,disc:+b.disc||0,tax:+b.tax||0,total:+b.total||0,round:+b.round||0,pay:b.pay||'Cash',note:b.note||'',
     meta:[['Invoice No','INV-'+String(b.no||'').padStart(4,'0')],['Invoice Date',fmtD(b.t)],['Order No','—'],['Order Date',fmtD(b.t)],['Payment Mode',b.pay||'Cash']],partyLabel:'Billing To',shipLabel:'Shipping / Customer Details',terms:s.terms}}
   else if(kind==='purchase'){const p=typeof src==='string'?D.buys.find(x=>x.id===src):src;if(!p)return null;const sub=(+p.qty||0)*(+p.cost||0),pn='PUR-'+String(p.id||'').slice(-6).toUpperCase();
    d={kind,title:'PURCHASE BILL',subtitle:'Original for Supplier',no:pn,t:p.t,cust:p.sup||'Cash Supplier',phone:'',items:[{name:p.name,qty:+p.qty||0,price:+p.cost||0,gst:0,hsn:''}],sub,disc:0,tax:0,total:sub,pay:'Credit',note:'',
     meta:[['Bill No',pn],['Bill Date',fmtD(p.t)],['Supplier',p.sup||'—'],['Payment Mode','Credit']],partyLabel:'Billing To (Supplier)',shipLabel:'Delivery / Godown',terms:s.terms}}
   else{const q=typeof src==='string'?((D.quotes||[]).find(x=>x.id===src)||D.bills.find(x=>x.id===src)):src;if(!q)return null;
    const qno=q.no&&/^Q/i.test(String(q.no))?q.no:'Q-'+String(q.no||'').padStart(4,'0');
-   d={kind:'quotation',title:'QUOTATION',subtitle:'Price Estimate • Not a Tax Invoice',no:qno,t:q.t,cust:q.cust||'Walk-in Customer',phone:q.phone||'',items:(q.items||[]).map(x=>({...x})),sub:+q.sub||0,disc:+q.disc||0,tax:+q.tax||0,total:+q.total||0,pay:q.pay||'',note:q.note||'',
+   d={kind:'quotation',title:'QUOTATION',subtitle:'Price Estimate • Not a Tax Invoice',no:qno,t:q.t,cust:q.cust||'Walk-in Customer',phone:q.phone||'',items:(q.items||[]).map(x=>({...x})),idisc:+q.idisc||0,sub:+q.sub||0,disc:+q.disc||0,tax:+q.tax||0,total:+q.total||0,round:+q.round||0,pay:q.pay||'',note:q.note||'',
     meta:[['Quote No',qno],['Quote Date',fmtD(q.t)],['Valid Until',fmtD(q.valid||(q.t+15*864e5))],['Reference',q.ref||'—']],partyLabel:'Quotation To',shipLabel:'Customer Details',terms:s.terms}}
-  d.items=(d.items||[]).map((i,k)=>({name:i.name||('Item '+(k+1)),qty:+i.qty||0,price:+i.price||0,gst:+i.gst||0,hsn:i.hsn||''}));return d},
- a4Tax(d){const sub=+d.sub||0,disc=Math.min(sub,+d.disc||0),taxable=Math.max(0,sub-disc),tax=+d.tax||0;return{taxable,cgst:tax/2,sgst:tax/2,tax}},
+  d.items=(d.items||[]).map((i,k)=>({name:i.name||('Item '+(k+1)),qty:+i.qty||0,price:+i.price||0,gst:+i.gst||0,hsn:i.hsn||'',itemDiscount:i.itemDiscount}));d.idisc=billIdiscForPrint(d);return d},
+ a4Tax(d){const sub=+d.sub||0,idisc=Math.min(sub,Math.max(0,+d.idisc||0)),disc=Math.min(Math.max(0,sub-idisc),Math.max(0,+d.disc||0)),taxable=Math.max(0,sub-idisc-disc),tax=+d.tax||0;return{taxable,cgst:tax/2,sgst:tax/2,tax}},
  a4Words(n){const one=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],ten=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'],two=x=>x<20?one[x]:ten[Math.floor(x/10)]+(x%10?' '+one[x%10]:''),three=x=>{const h=Math.floor(x/100),r=x%100;return(h?one[h]+' Hundred'+(r?' ':''):'')+(r?two(r):'')};
   n=Math.round((+n||0)*100)/100;const rs=Math.floor(n),ps=Math.round((n-rs)*100),cr=Math.floor(rs/1e7),lk=Math.floor(rs%1e7/1e5),th=Math.floor(rs%1e5/1e3),hd=rs%1e3,out=[];
   if(cr)out.push(three(cr)+' Crore');if(lk)out.push(two(lk)+' Lakh');if(th)out.push(two(th)+' Thousand');if(hd)out.push(three(hd));
   return (out.join(' ')||'Zero')+' Rupees'+(ps?' and '+two(ps)+' Paise':'')+' Only'},
  a4Html(d,qr){const s=DB.d.set,t=this.a4Tax(d),logo=s.logo?`<img class="a4-logo" src="${esc(s.logo)}" alt="">`:`<div class="a4-logo a4-logo-mark">${esc((s.name||'M').slice(0,1).toUpperCase())}</div>`;
-  const rows=d.items.map((i,k)=>{const line=i.qty*i.price,rate=+i.gst||0,ta=line*rate/100;return `<tr><td class="c">${k+1}</td><td><b>${esc(i.name)}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${inr(i.price)}</td><td class="r">${i.qty}</td><td class="r">—</td><td class="r">${rate?`${rate/2}% + ${rate/2}%<br><small>${inr(ta)}</small>`:'—'}</td><td class="r"><b>${inr(line)}</b></td></tr>`}).join('');
+  const idisc=+d.idisc||0,base=Math.max(0,(+d.sub||0)-idisc),bdisc=Math.min(base,Math.max(0,+d.disc||0)),bf=base?Math.max(0,1-bdisc/base):1,rd=+d.round||0;
+  const rows=d.items.map((i,k)=>{const line=(+i.qty||0)*(+i.price||0),ld=itemDiscAmtForPrint(i),net=Math.max(0,line-ld),rate=+i.gst||0,ta=net*bf*rate/100;return `<tr><td class="c">${k+1}</td><td><b>${esc(i.name)}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${inr(i.price)}</td><td class="r">${i.qty}</td><td class="r">${ld?'-'+inr(ld):'—'}</td><td class="r">${rate?`${rate/2}% + ${rate/2}%<br><small>${inr(ta)}</small>`:'—'}</td><td class="r"><b>${inr(net)}</b></td></tr>`}).join('');
   const uamt=Math.max(0,d.billQrAmt!=null?+d.billQrAmt:(+billQrAmount(d)||0)),unpaid=d.kind==='invoice'&&d.pay==='Credit'&&uamt>0;
   const upi=!unpaid?'':(!this.upiOk()?`<div class="a4-noup">Add a UPI ID in Settings → UPI QR Setup to print a payment QR.</div>`:(qr?`<div class="a4-upi"><div class="a4-upi-qr">${qr}</div><div><b>Scan to pay</b><small>UPI: ${esc(s.upiId)}</small><small>Amount: ${inr(uamt)}</small></div></div>`:(s.upiQr?`<div class="a4-upi"><img src="${esc(s.upiQr)}" class="a4-upi-img" alt="UPI QR"><div><b>Scan to pay</b><small>Static UPI QR</small><small>Amount: ${inr(uamt)}</small></div></div>`:`<div class="a4-noup">Add a UPI ID in Settings → UPI QR Setup to print a payment QR.</div>`)));
   const meta=d.meta.map(([k,v])=>`<tr><td>${esc(k)}</td><td>${esc(v)}</td></tr>`).join('');
@@ -289,7 +292,7 @@ const Print={busy:0,
    <div class="a4-bottom"><div class="a4-left"><div class="a4-words"><span>Total Amount in Words</span><b>${esc(this.a4Words(d.total))}</b></div>
     ${upi}
     <div class="a4-terms"><span>Terms &amp; Conditions</span><p>${esc(s.terms||'Goods once sold will not be taken back. Subject to local jurisdiction.')}</p></div></div>
-    <div class="a4-right"><div class="a4-tax"><h4>Tax Summary</h4><div><span>Taxable Value</span><b>${inr(t.taxable)}</b></div><div><span>CGST</span><b>${inr(t.cgst)}</b></div><div><span>SGST</span><b>${inr(t.sgst)}</b></div><div><span>Total Tax</span><b>${inr(t.tax)}</b></div>${d.disc?`<div><span>Discount</span><b>-${inr(d.disc)}</b></div>`:''}</div>
+    <div class="a4-right"><div class="a4-tax"><h4>Tax Summary</h4><div><span>Taxable Value</span><b>${inr(t.taxable)}</b></div><div><span>CGST</span><b>${inr(t.cgst)}</b></div><div><span>SGST</span><b>${inr(t.sgst)}</b></div><div><span>Total Tax</span><b>${inr(t.tax)}</b></div>${idisc?`<div><span>Item discount</span><b>-${inr(idisc)}</b></div>`:''}${d.disc?`<div><span>Discount</span><b>-${inr(d.disc)}</b></div>`:''}${Math.abs(rd)>=0.005?`<div><span>Round off</span><b>${(rd<0?'-':'+')+inr(Math.abs(rd))}</b></div>`:''}</div>
      <div class="a4-grand"><span>Grand Total</span><b>${inr(d.total)}</b></div>
      <div class="a4-sign"><span>Authorized Signatory</span><div class="a4-stamp">For ${esc(s.name)}<br><br><br>Authorised Signatory</div></div></div></div>
    <div class="a4-foot">${d.kind==='quotation'?'This is a computer generated quotation.':'This is a computer generated invoice.'} • ${esc(s.foot||'Thank you! Visit again.')}</div></div>`},

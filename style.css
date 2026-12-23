@@ -110,3 +110,106 @@ nav a.fab{flex:none;width:62px;height:62px;border-radius:50%;margin-top:-36px;ju
 .fbot{margin-top:28px;padding-top:18px;border-top:1px solid rgba(255,255,255,.12);font-size:12.5px;color:#8392c0;text-align:center}body.nofoot #foot{display:none}body.nofoot{padding-bottom:120px}.pdp #foot{padding-bottom:110px}.pdp nav,.pdp #cbar{display:none}
 .qa{display:none}@media(min-width:640px){.grid{grid-template-columns:repeat(3,1fr)}.list{grid-template-columns:repeat(2,1fr)}.fcols{grid-template-columns:repeat(3,1fr)}.fcols .wide{grid-column:auto}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+
+/* ---- Auth screen: login / signup (clean, 360px-first) ---- */
+html.mx-auth header,html.mx-auth #nav{display:none!important}
+html.mx-auth main{padding:0}
+.authwrap{min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:calc(14px + env(safe-area-inset-top,0px)) 16px calc(14px + env(safe-area-inset-bottom,0px));overflow-y:auto;-webkit-overflow-scrolling:touch}
+.authwrap .authcard{width:100%;max-width:400px;flex:0 0 auto;margin:auto;padding:24px 18px 8px}
+.auth-logo{text-align:center;margin:0 0 18px}
+.auth-logo .brand-swap{margin:0}
+.authcard input{height:46px;min-height:46px;padding:0 14px;margin-bottom:10px;border-radius:14px;text-align:left}
+.auth-fields input:last-child{margin-bottom:8px}
+.auth-msg{margin:0 0 12px;font-size:13px}
+.auth-row{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:2px 0 12px}
+.auth-chk{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 2px;font-size:13.5px;font-weight:600;color:var(--ink);cursor:pointer}
+.auth-chk input{-webkit-appearance:none;appearance:none;width:20px;height:20px;min-height:0;padding:0;margin:0;flex:none;border:1.5px solid var(--ln);border-radius:6px;background:var(--sf) center/12px 12px no-repeat;box-shadow:none;transition:background-color .15s,border-color .15s}
+.auth-chk input:checked{background-color:var(--b);border-color:var(--b);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16'%3E%3Cpath d='M3 8.5l3.2 3.2L13 5' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
+.auth-chk input:focus{box-shadow:none}
+.auth-chk b{color:var(--b);font-weight:700}
+.auth-consent{align-items:center;line-height:1.4;margin:0 0 16px}
+.auth-consent input{margin-top:0}
+.auth-consent+#asub{margin-top:0}
+.auth-link{font-size:13px;font-weight:600;color:var(--mut);padding:0 4px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
+.authcard .btn.w{min-height:48px;border-radius:14px}
+.authcard .btn[disabled]{opacity:.45;cursor:not-allowed}
+.auth-sw{text-align:center;margin:12px 0 0;font-size:13.5px;color:var(--mut)}
+.auth-sw b{color:var(--b);cursor:pointer}
+.auth-legal{text-align:center;margin:8px 0 0;font-size:12px;color:var(--mut)}
+.auth-legal b{color:var(--mut);font-weight:600;text-decoration:underline;text-underline-offset:2px;cursor:pointer;padding:13px 3px;display:inline-block}
+/* Password show/hide and reset view */
+.auth-title{font-size:22px;line-height:1.25;text-align:center;margin:0 0 6px}
+.auth-reset-sub{font-size:13.5px;line-height:1.5;color:var(--mut);text-align:center;margin:0 0 16px}
+.auth-ok{color:var(--ok)}
+.auth-msg:empty{display:none}
+.auth-fields .pw-field:last-child input{margin-bottom:8px}
+.pw-field{position:relative}
+.pw-field input{width:100%;padding:0 50px 0 14px;margin-bottom:10px}
+.pw-eye{position:absolute;top:0;right:0;width:46px;height:46px;display:grid;place-items:center;padding:0;border-radius:14px;color:var(--mut)}
+.pw-eye svg{width:21px;height:21px;display:block}
+.pw-eye .i-off{display:none}
+.pw-eye.on .i-on{display:none}
+.pw-eye.on .i-off{display:block}
+/* Change password sheet */
+.cp-form .lb{margin-top:10px}
+.cp-form .lb:first-child{margin-top:0}
+.cp-form .pw-field input{height:46px;min-height:46px;border-radius:14px}
+/* Terms / Privacy full-screen sheet */
+.mxlegal{position:fixed;inset:0;z-index:90;background:var(--bg);color:var(--ink);display:none;flex-direction:column}
+.mxlegal.open{display:flex}
+.mxlegal-bar{flex:none;display:flex;align-items:center;gap:10px;padding:calc(8px + env(safe-area-inset-top,0px)) 14px 8px;border-bottom:1px solid var(--ln)}
+.mxlegal-bar h3{font-size:16px;margin:0}
+.mxlegal-body{flex:1;min-height:0;overflow:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:18px 20px calc(28px + env(safe-area-inset-bottom,0px));font-size:15px;line-height:1.65;color:var(--ink);max-width:640px;width:100%;margin:0 auto}
+.mxlegal-body .mxlegal-meta{font-size:12.5px;line-height:1.55;color:var(--mut);margin:0 0 16px;padding-bottom:12px;border-bottom:1px solid var(--ln)}
+.mxlegal-body h4{font-size:15.5px;margin:20px 0 7px;color:var(--ink)}
+.mxlegal-body p{margin:0 0 10px}
+.mxlegal-body ul{margin:0 0 12px;padding-left:20px}
+.mxlegal-body li{margin:0 0 6px}
+
+/* Auth intro animation: once per page load, logged-out login/signup only (CSS only; final state is the default style) */
+.authcard.mx-in{animation:mxAuthCard .4s cubic-bezier(.22,.8,.3,1) both}
+.authcard.mx-in .auth-logo .brand-swap{animation:mxAuthLogo .45s ease-out both}
+.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:mxAuthFade .3s ease-out both}
+.authcard.mx-in .auth-fields>*:nth-child(1){animation-delay:.12s}
+.authcard.mx-in .auth-fields>*:nth-child(2){animation-delay:.18s}
+.authcard.mx-in .auth-fields>*:nth-child(3){animation-delay:.24s}
+.authcard.mx-in .auth-fields>*:nth-child(4){animation-delay:.3s}
+.authcard.mx-in .auth-fields>*:nth-child(5){animation-delay:.36s}
+.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent{animation-delay:.3s}
+.authcard.mx-in #asub{animation-delay:.36s}
+.authcard.mx-in .auth-sw{animation-delay:.42s}
+.authcard.mx-in .auth-legal{animation-delay:.48s}
+@keyframes mxAuthCard{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes mxAuthLogo{from{opacity:0;transform:scale(.96)}to{opacity:1;transform:none}}
+@keyframes mxAuthFade{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){
+ .authcard.mx-in{animation:mxAuthFade .3s ease-out both!important;transform:none!important}
+ .authcard.mx-in .auth-logo .brand-swap,.authcard.mx-in .auth-fields>*,.authcard.mx-in .auth-row,.authcard.mx-in .auth-consent,.authcard.mx-in #asub,.authcard.mx-in .auth-sw,.authcard.mx-in .auth-legal{animation:none!important;opacity:1!important;transform:none!important}
+}
+/* Account on hold: full-screen lock above the whole app, stays fixed on scroll */
+html.mx-lock,html.mx-lock body{overflow:hidden}
+.lock-ov{position:fixed;inset:0;z-index:9000;background:var(--bg);color:var(--ink);display:flex;align-items:center;justify-content:center;padding:20px;overflow:auto;-webkit-overflow-scrolling:touch}
+.lock-card{width:100%;max-width:380px;background:var(--sf);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);padding:22px 20px;text-align:center}
+.lock-ico{width:54px;height:54px;border-radius:18px;display:grid;place-items:center;margin:0 auto 12px;background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
+.lock-card h2{font-size:20px;line-height:1.25;margin:0 0 8px;color:var(--ink)}
+.lock-card .lock-text{font-size:13.5px;line-height:1.5;color:var(--mut);margin:0 0 16px}
+.lock-actions{display:flex;flex-direction:column;gap:9px}
+.lock-note{width:100%;padding:14px 16px;margin:0;border:1.5px solid var(--ln);border-radius:16px;background:var(--bg);color:var(--ink);font:inherit;font-size:14px;outline:none;transition:border .2s,box-shadow .2s}
+.lock-note:focus{border-color:var(--b);box-shadow:0 0 0 4px color-mix(in srgb,var(--b) 15%,transparent)}
+.lock-note::placeholder{color:var(--mut)}
+.lock-note[disabled]{opacity:.6}
+.lock-card .btn{display:inline-flex;align-items:center;justify-content:center;min-height:46px;border-radius:14px;white-space:nowrap}
+.lock-card .btn.w{width:100%;margin:0}
+.lock-card .btn[disabled]{opacity:.55;cursor:not-allowed}
+.lock-card .btn.lock-busy::before{content:"";width:14px;height:14px;margin-right:8px;border:2px solid color-mix(in srgb,currentColor 30%,transparent);border-top-color:currentColor;border-radius:50%;animation:lockSpin .7s linear infinite}
+@keyframes lockSpin{to{transform:rotate(360deg)}}
+.lock-logout{align-self:center;background:none;border:0;padding:6px 12px;font:inherit;font-size:13.5px;font-weight:600;letter-spacing:0;color:var(--mut)}
+.lock-logout:active{opacity:.7}
+.lock-card .lock-sent{display:none;align-items:center;gap:10px;text-align:left;padding:12px 14px;border-radius:16px;background:color-mix(in srgb,var(--ok) 12%,var(--sf));border:1px solid color-mix(in srgb,var(--ok) 25%,var(--ln))}
+.lock-card.sent .lock-sent{display:flex}
+.lock-card.sent .lock-note,.lock-card.sent #mx-lock-cancel{display:none}
+.lock-sent-ico{width:30px;height:30px;flex:none;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--ok) 18%,var(--sf));color:var(--ok)}
+.lock-sent-txt{min-width:0}
+.lock-sent b{display:block;font-size:14px;line-height:1.3;color:var(--ink)}
+.lock-sent small{display:block;font-size:12.5px;line-height:1.4;color:var(--mut)}
+html.mx-lock .mx-dlg-ov{z-index:9500}

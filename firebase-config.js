@@ -1,7 +1,7 @@
 /* ============ BILLORA CLOUD CONFIG (edit this file) ============
    1) Firebase console > Project settings > Your apps > Web app > copy the config values here.
    2) Leave apiKey empty ("") to run Billora in local-only mode (no login). */
-const FIREBASE_CONFIG={apiKey:"",authDomain:"",projectId:"",storageBucket:"",messagingSenderId:"",appId:""};
+const FIREBASE_CONFIG={apiKey:"AIzaSyBhzsipBubG-wQgh5tkPU2XIrHfkEY3AcU",authDomain:"mexigo-68421.firebaseapp.com",projectId:"mexigo-68421",storageBucket:"mexigo-68421.firebasestorage.app",messagingSenderId:"671621622415",appId:"1:671621622415:web:969a51701c04bc0a889efa"};
 const ADMIN_WHATSAPP="91XXXXXXXXXX";   /* your WhatsApp number with country code, for plan requests */
 const APK_URL="";
 /* Optional: Google Sheets / Drive export. Create an OAuth Web client in Google Cloud and paste its Client ID. */
