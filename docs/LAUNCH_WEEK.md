@@ -51,9 +51,9 @@ Passed: merge commit `c3468dd`, `pre-beta` tag, sw `mexigo-v196`.
 3. Firebase console, Auth, Authorized domains: add app.mexigoindia.com
 Passed: app.mexigoindia.com is live and added to Firebase authorized domains.
 
-## Step 8 [ ] MANUAL: final check and beta
+## Step 8 [x] MANUAL: final check and beta
 On app.mexigoindia.com: login, bill, print, offline sync, password reset. Create accounts for 5-10 trusted users, then turn sign-up off. Share only the new link. Check Firestore reads daily.
 Passed on the new domain: login, bill, offline sync, data separation between accounts. Password reset email reaches inbox.
-Pending: real printer test, beta accounts, then sign-up OFF.
+Passed: real printer test, own test accounts. Sign-up is OFF: a new account is blocked, old accounts login fine.
 Known gap: restore is blocked while cloud sync is on (fix after beta). Backup download works.
 Later: branded reset email and reset page, Firebase public-facing name.
