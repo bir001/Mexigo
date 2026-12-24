@@ -40,14 +40,20 @@ App must work at the root of app.mexigoindia.com and still at /Mexigo/. Check ma
 ## Step 5 [x] MANUAL: real printer and phone test
 Cash, UPI and credit bill; 2 inch or 3 inch print; offline bill then reconnect; backup then restore on a test account. Tell the result to OpenCode.
 
-## Step 6 [ ] Merge to main
+## Step 6 [x] Merge to main
 Only after Steps 1-5 pass AND the user types exactly: MERGE OK (this includes the Firebase config going to main).
 Tag current main as `pre-beta` and push the tag. Merge firebase-connect into main with a normal merge. On conflict STOP. Push. Report how to roll back without force-push. Then switch back to firebase-connect.
+Passed: merge commit `c3468dd`, `pre-beta` tag, sw `mexigo-v196`.
 
-## Step 7 [ ] MANUAL: domain
+## Step 7 [x] MANUAL: domain
 1. Cloudflare Pages: connect repo bir001/Mexigo, branch main. Build command: `rm -rf docs *.md firestore.rules` (keeps notes and rules off the website). Output directory: `/`
 2. In Pages, add custom domain app.mexigoindia.com, then add the CNAME it shows in your DNS. Do not change other DNS records.
 3. Firebase console, Auth, Authorized domains: add app.mexigoindia.com
+Passed: app.mexigoindia.com is live and added to Firebase authorized domains.
 
 ## Step 8 [ ] MANUAL: final check and beta
 On app.mexigoindia.com: login, bill, print, offline sync, password reset. Create accounts for 5-10 trusted users, then turn sign-up off. Share only the new link. Check Firestore reads daily.
+Passed on the new domain: login, bill, offline sync, data separation between accounts. Password reset email reaches inbox.
+Pending: real printer test, beta accounts, then sign-up OFF.
+Known gap: restore is blocked while cloud sync is on (fix after beta). Backup download works.
+Later: branded reset email and reset page, Firebase public-facing name.
