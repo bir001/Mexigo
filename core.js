@@ -39,10 +39,8 @@ const MX_TICK='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" strok
 let mxMenuOpen=false,mxMenuCb=null,mxMenuGuard=false;
 function mxMenuKey(e){if(e.key==='Escape'){e.preventDefault();mxMenuClose(true)}}
 function mxMenuPop(){if(mxMenuOpen)mxMenuClose(false)}
-function mxMenuClose(back,after){if(!mxMenuOpen){if(after)after();return}mxMenuOpen=false;const ov=$('#mx-menu-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxMenuKey);window.removeEventListener('popstate',mxMenuPop);mxMenuCb=null;
- const guard=mxMenuGuard;mxMenuGuard=false;
- if(back&&guard){let done=false,tm=0;const fin=()=>{if(done)return;done=true;clearTimeout(tm);window.removeEventListener('popstate',fin);if(after)after()};window.addEventListener('popstate',fin);tm=setTimeout(fin,300);try{history.back()}catch(e){fin()}}
- else if(after)after()}
+function mxMenuClose(back){if(!mxMenuOpen)return;mxMenuOpen=false;const ov=$('#mx-menu-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxMenuKey);window.removeEventListener('popstate',mxMenuPop);mxMenuCb=null;
+ if(back&&mxMenuGuard){mxMenuGuard=false;try{history.back()}catch(e){}}else mxMenuGuard=false}
 function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose(false);mxMenuCb=onPick;
  const opts=options||[],searchable=opts.length>8;
  const ov=document.createElement('div');ov.id='mx-menu-ov';ov.className='mx-menu-ov';
@@ -56,7 +54,7 @@ function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose(false
  if(anchored){try{const r=anchor.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;ov.classList.add('mx-menu-anchored');card.classList.add('mx-menu-pop');const width=Math.max(200,Math.min(340,r.width||240,vw-16));card.style.width=width+'px';const want=Math.min(vh*.7,opts.length*52+78),below=r.bottom+6,topFit=vh-8-below;let top,maxH;if(topFit>=Math.min(want,160)){top=below;maxH=Math.min(want,topFit)}else{const above=Math.max(0,r.top-14);maxH=Math.min(want,Math.max(140,above));top=Math.max(8,r.top-6-maxH)}card.style.maxHeight=Math.round(maxH)+'px';card.style.top=Math.round(top)+'px';card.style.left=Math.round(Math.max(8,Math.min(r.left,vw-width-8)))+'px'}catch(e){}}
  const list=card.querySelector('.mx-menu-list');
  card.querySelector('.mx-menu-x').addEventListener('click',()=>mxMenuClose(true));
- list.addEventListener('click',e=>{const b=e.target.closest('.mx-menu-item');if(!b||b.disabled)return;const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose(true,()=>{if(f)f(v)})});
+ list.addEventListener('click',e=>{const b=e.target.closest('.mx-menu-item');if(!b||b.disabled)return;const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose(true);if(f)f(v)});
  if(searchable){const q=card.querySelector('#mx-menu-q');q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();list.querySelectorAll('.mx-menu-item').forEach(b=>{b.style.display=(!s||b.textContent.toLowerCase().includes(s))?'':'none'})});q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const b=[...list.querySelectorAll('.mx-menu-item')].find(x=>x.style.display!=='none'&&!x.disabled);if(b)b.click()}})}
  ov.addEventListener('click',e=>{if(e.target===ov)mxMenuClose(true)});
  mxMenuOpen=true;document.addEventListener('keydown',mxMenuKey);window.addEventListener('popstate',mxMenuPop);
