@@ -18,6 +18,9 @@ const TIC={
  resize:'<rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M8.5 15.5l7-7M9.5 8.5h6v6"/>',
  variable:'<path d="M9 4.5c-2 0-3 1-3 3v2.2c0 1.2-.7 2-2 2.3 1.3.3 2 1.1 2 2.3v2.2c0 2 1 3 3 3M15 4.5c2 0 3 1 3 3v2.2c0 1.2.7 2 2 2.3-1.3.3-2 1.1-2 2.3v2.2c0 2-1 3-3 3"/><circle cx="12" cy="12" r="1.2"/>',
  layers:'<path d="M12 4l8 4.5-8 4.5-8-4.5z"/><path d="M4 12.5l8 4.5 8-4.5"/><path d="M4 16.5l8 4 8-4"/>',
+ snap:'<path d="M6 4h4v8a2 2 0 004 0V4h4v8a6 6 0 01-12 0z"/><path d="M6 8h4M14 8h4"/>',
+ serial:'<path d="M9.5 4L7.5 20M16.5 4l-2 16M5 9h15M4 15h15"/>',
+ data:'<ellipse cx="12" cy="5.5" rx="7" ry="2.8"/><path d="M5 5.5v6.5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V5.5"/><path d="M5 12v6.5c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V12"/>',
  guides:'<path d="M12 3v18" stroke-dasharray="2.5 2.5"/><rect x="4" y="6" width="6" height="4" rx="1"/><rect x="14" y="14" width="6" height="4" rx="1"/>',
  textminus:'<path d="M3.5 18L9 5l5.5 13M5.5 14h7"/><path d="M15 12h6"/>',
  textplus:'<path d="M3.5 18L9 5l5.5 13M5.5 14h7"/><path d="M18 9v6M15 12h6"/>',
@@ -614,9 +617,9 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    {ic:'layout',lb:'Layout',act:'LD.layouts()'},
    {ic:'plus',lb:'Add',act:'LD.addSheet()'},
    {ic:'background',lb:'Background',act:'LD.bgSheet()',on:bgOn},
-   {ic:'layers',lb:'Data',act:'LD.dataSheet()'},
-   {ic:'tag',lb:'Serial',act:'LD.serialSheet()'},
-   {ic:'tag',lb:'Snap to grid',act:'LD.snapT();LD.moreSheet()',st:snapOn,badge:true},
+   {ic:'data',lb:'Data',act:'LD.dataSheet()'},
+   {ic:'serial',lb:'Serial',act:'LD.serialSheet()'},
+   {ic:'snap',lb:'Snap to grid',act:'LD.snapT();LD.moreSheet()',st:snapOn,badge:true},
    {ic:'guides',lb:'Guides',act:'LD.guidesT();LD.moreSheet()',st:this.guidesOn,badge:true}
   ];
   openSheet(`<h3>More tools</h3><p class="mut">All label tools in one place.</p><div class="ldmore">${items.map(x=>{const cls=[(x.badge?x.st:x.on)?'on':'',(x.need&&!has)?'dim':''].filter(Boolean).join(' ');return `<button type="button" class="${cls}"${x.need&&!has?' disabled':''}${x.badge?` aria-pressed="${!!x.st}"`:''} onclick="${x.act}">${tico(x.ic,20)}<span>${x.lb}</span>${x.badge?`<em class="ldmst">${x.st?'ON':'OFF'}</em>`:''}</button>`}).join('')}</div>`)},
