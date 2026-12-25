@@ -1,6 +1,8 @@
 # Quick Labels, Form Templates, and Label Inventory — Plan
 
 Status: planning only. This branch (`label-form-plan`) changes no app code and no Firestore rules.
+Updated: offline activation and sale are supported locally as **Sync pending**; conflicts are
+flagged for explicit user resolution and are never overwritten automatically.
 Baseline: `main` at `cdc67abf93c26c749aa64c759264316601c47945` (the Label Studio editor work is already merged).
 
 ## 1. Goal and boundaries
@@ -20,9 +22,11 @@ In scope for the build:
 - A later, optional **RS232 scale through a USB adapter** input for web and the Android APK.
 
 Deliberate non-goals: no visual canvas in Quick Labels; no automatic metal-rate lookup or
-making-charge billing; no claim of safe multi-device offline sale of tagged pieces. Final
-activation and sale need a server-confirmed transition (see §5.7). Existing drawn-label editing,
-billing arithmetic, and product-stock meaning stay intact except for the explicit hooks below.
+making-charge billing; no automatic conflict winner. Activation, sales, and the other lifecycle
+actions work offline on the device and stay marked `Sync pending` until accepted; if sync finds a
+conflict (for example the same piece was sold on two devices), both versions are preserved and
+the user must resolve it. Existing drawn-label editing and billing arithmetic stay intact except
+for the explicit hooks below; product-stock meaning is never reused for pieces.
 
 ## 2. What the current code gives us
 
@@ -49,12 +53,12 @@ billing arithmetic, and product-stock meaning stay intact except for the explici
    history, no reprint-by-identity, and no uniqueness guarantee.
 4. **No scan-to-inventory resolution.** `scanCode` checks product barcodes and then falls through to
    creating a product. There is no shared namespace guard, no Draft activation branch, and no
-   server-checked "Active only" sale.
-5. **No safe multi-device transaction.** Generic `COLS` sync and CloudPrefs are last-write-wins.
-   They cannot enforce unique codes, single activation, or one successful sale across devices.
-   `DB.d`/localStorage is also the wrong home for growing inventory (quota).
-6. **No transactional sync/outbox for pieces.** Existing sync has no append-only event history,
-   no pending-operation state, and no conflict UI for "this piece changed elsewhere".
+   offline-aware "Active only" sale path.
+5. **No safe multi-device sync.** Generic `COLS` sync and CloudPrefs are last-write-wins. They
+   cannot preserve a local offline sale next to a different server state, flag conflicts, and
+   demand explicit resolution. `DB.d`/localStorage is also the wrong home for growing inventory.
+6. **No offline queue with conflict review.** Existing sync has no append-only event history, no
+   `Sync pending` state, and no conflict UI/record for "this piece changed elsewhere".
 7. **No Label Inventory UI, reports, export, or dedicated backup.** The existing backup packs the
    whole database into one document capped at about 900 KB, which does not scale with history.
 8. **No serial-scale input.** Only printer USB/Bluetooth is bridged. There is no Web Serial path,
@@ -82,11 +86,19 @@ One form and a batch table replace the canvas:
   (optional, warning if not 6 alphanumerics); making charges; optional selling price and GST rate
   for billing; optional template/SKU reference. Required fields are chosen by the user, not
   assumed by the app.
-- **Making charges:** stored as `{mode: 'per_gram' | 'percent' | 'fixed', value, note?}`.
-  The label can print the rule as entered (`₹450/g`, `12%`, `₹1,200`). No metal rate is invented.
-  For `per_gram` or `percent`, an amount is shown only if the user explicitly supplies a base
-  (metal rate or base value). Making charges are label/billing metadata and are **not silently
-  added** to a bill; the bill uses the optional selling price or a price entered at billing.
+- **Making charges:** stored as a rule and calculated from clear inputs. Money is handled in
+  integer paise to avoid float drift:
+  - `per_gram`: `ratePaisePerGram × netMg / 1000`, rounded to the nearest paise. It applies to
+    **net weight after stone is deducted**, never gross weight.
+  - `percent`: a percentage of a **user-supplied base amount** (`baseAmountPaise`), rounded to the
+    nearest paise. The base is an explicit, separate input (for example metal value or taxable
+    base); the app never guesses a metal rate or silently uses net weight as the base. A missing
+    base is a validation error.
+  - `fixed`: a fixed `amountPaise` independent of weight.
+  - The label can print the rule as entered (`₹450/g`, `12%`, `₹1,200`); the calculated amount is
+    available when all inputs exist. Making charges are label/billing metadata and are **not
+    silently added** to a bill; the bill uses the optional selling price or a price entered at
+    billing unless the shop explicitly includes it in that price.
 - **Batch weights:** each row is one physical piece. Enter gross weight and stone weight; net is
   recalculated immediately as `gross - stone`, must not be negative, and is stored as integer
   milligrams (see §5.1). A row can be duplicated for similar pieces; blank optional values are
@@ -111,7 +123,8 @@ Flow:
 5. **Create Drafts & Print** (or **Create Drafts** without printing). Each row becomes a `Draft`
    piece; all copies of a piece share its code. Printing is a separate state from lifecycle.
 6. Activate a Draft by scanning its label or confirming it from the inventory list (see §4.5).
-   A failed print leaves a Draft; retry/reprint the same code, or Void the Draft.
+   Activation works online or offline; offline actions are marked `Sync pending`. A failed print
+   leaves a Draft; retry/reprint the same code, or Void the Draft.
 
 ### 4.2 Template gallery and form editing
 
@@ -228,9 +241,18 @@ Each piece is a unique inventory item. Statuses and allowed transitions:
   or queued print stays Draft and records print status separately (`not_printed`, `failed`,
   `printed N copies`, `reprinted`). Printing or reprinting never changes lifecycle status.
 - **Activation:** scanning a Draft opens an activation sheet (not billing). Confirming from the
-  list asks the user to confirm the label is applied. Activation is a server-confirmed transition
-  when online; an offline confirmation is queued as a pending request and the piece remains
-  Draft/not counted until accepted.
+  list asks the user to confirm the label is applied. Activation works offline: the local piece
+  becomes `Active` immediately and is flagged `Sync pending`; online it can be accepted
+  immediately. If sync later finds the piece changed elsewhere, it becomes a flagged conflict and
+  is blocked from further billing/transitions until the user resolves it.
+- **Sync pending and conflicts:** a local action that has not been accepted by the server sets
+  `syncPending: true` (shown as **Sync pending**). Until the server confirms it, the local
+  effective status is what the shop can operate on, with the badge visible. If sync finds any
+  server state different from the base the local action was made against, the local action is
+  **not** overwritten and the server is **not** overwritten. Both sides are retained, the piece is
+  marked with a conflict flag, further transitions and billing of that piece are blocked, and the
+  user must explicitly resolve it. Idempotent replay of the same action is not a conflict. An
+  unresolved conflict is never counted as available Active inventory.
 - **Reprint keeps the same code.** Reprinting never creates a new piece, never resets status, and
   logs a non-transition print event. Reprint is available for Draft/Active/Returned; for Sold it
   is only a record copy and can never reactivate the piece; for Void it is historical/audit only.
@@ -241,9 +263,12 @@ Each piece is a unique inventory item. Statuses and allowed transitions:
   must be explicitly restored to Active after inspection (or Voided) before it can be counted or
   billed again. A return is linked to its bill/return reference. Do not silently return it to
   stock.
-- **Counts and analysis** use only `Active` for "available label inventory" quantity and weight.
-  Other statuses are shown separately (Draft pending, Sold, Returned, Void) and never inflate
-  active counts. Analysis: by material, purity, batch, age in each status, making-charge rule,
+- **Counts and analysis** use only local effective `Active` for "available label inventory"
+  quantity and weight, including `Active` pieces marked `Sync pending` (otherwise offline work
+  would be invisible), but excluding any piece with an unresolved sync conflict. Other statuses are
+  shown separately (Draft, including pending Draft, Sold, Returned, Void) and never inflate active
+  counts. Show pending and conflict buckets explicitly: pending is actionable, conflict needs user
+  resolution. Analysis: by material, purity, batch, age in each status, making-charge rule,
   sold/returned/void reasons, weight totals (gross/stone/net from integer mg), and print-failure
   backlog.
 - **List UX:** tabs/status chips, code/HUID/item search, material/purity/batch/date filters,
@@ -275,34 +300,46 @@ Billing integration:
 
 - A piece line is one unit, quantity locked to 1, carries a `pieceCode`, and cannot merge with a
   product line or with another piece line. The same piece cannot appear twice in a cart, in
-  another open Fast Billing tab, or in another local cart. Final server commit is still the final
-  arbiter.
+  another open Fast Billing tab, or in another local cart. Another device can act independently
+  while offline; that is detected at sync as a conflict and shown for explicit resolution.
 - Price/GST: use the piece's optional selling price/GST if present, otherwise prompt or use a
   linked product/reference. Never silently bill ₹0 for a priced piece. Standard bill discount,
   tax, rounding, payment, customer/due and printing logic is reused. Making charges are not added
   automatically unless included in the entered selling price.
 - Tagged piece lines bypass product-stock checks and **never decrement `D.prods.stock`**. They are
   not normal stock; products are not created for them.
-- At checkout the full cart must be finalised online if it contains piece lines. Before the bill
-  becomes final, one transaction re-reads every piece, verifies `Active`, and changes all of them
-  to `Sold` with the same new bill ID/number (and writes events). If any piece changed (sold on
-  another device, voided, etc.), the whole transaction aborts, the bill is not saved, and the
-  affected lines are flagged for review. A bill with many pieces is capped per transaction (for
-  example 100) or split before commit so the atomic limit is respected.
-- Crash safety: write a local pending bill/outbox entry before the transaction. On reconnect or
-  launch, if the server shows the pieces `Sold` with that `billId`, finish/flag the local bill;
-  never create a second bill for the same codes.
-- Offline: Active pieces known in the cache may be put in a cart marked "verify online to finish",
-  but checkout for any bill containing a piece line is disabled until online verification. The
-  whole bill is not saved until then. Non-tagged products keep today's offline billing.
+- **Checkout always succeeds locally for a locally valid cart.** If the cart contains piece lines
+  whose effective local status is `Active` and has no unresolved conflict, the bill is saved as
+  usual offline or online, and each piece becomes `Sold` with `Sync pending` if the server has not
+  accepted it yet (online acceptance can clear the flag immediately). The bill remains the shop's
+  real local bill and is never held back waiting for connectivity.
+- **Online sync of a sale** is one atomic group for the bill: re-read every piece, require the
+  expected base version/status and `Active`, set all to `Sold` with the same bill ID/number, append
+  events, and clear pending. If any piece no longer matches, the whole group is rejected and the
+  piece/bill group is flagged as a conflict; nothing is partially overwritten. A bill with many
+  pieces is committed in line with Firestore's atomic write limit (for example ≤100 tagged pieces
+  per commit; larger bills must be structured accordingly).
+- **Offline sale and duplicate sale:** an offline sale is saved locally immediately: bill stored,
+  piece `Sold` + `Sync pending`, outbox entry queued. If two devices independently sell the same
+  piece offline, both local bills are preserved. On sync, the first matching transition may be
+  accepted; the second finds the server already `Sold` to a different bill. It must keep both
+  records, flag the piece and local bill as a sync conflict, block automatic retry, and present it
+  to the user for resolution. Never overwrite the server's sale, never silently drop or rewrite
+  the local bill, and never auto-pick a winner.
+- **Crash safety:** the local bill, piece change, event and outbox entry are written together as a
+  local pending transaction before/with checkout. On reconnect or launch, replay uses the same
+  request ID and bill ID; if the server already accepted that same sale, clear pending. Any other
+  server state is a conflict, not a duplicate sale.
 - Fast Billing: an initial guard routes a scanned piece code to Scan Billing (or shows clear
   guidance) rather than letting it fall through to add-item/new-product logic. Piece lines are
   enabled in Scan Billing first; unifying parallel carts can be a later step if needed.
-- Returns: when an existing bill line has `pieceCode`, a return must move `Sold → Returned` by
-  transaction and link the return/bill reference in the event. It must not increment product stock.
-  Restoring `Returned → Active` is a separate explicit action in Label Inventory. Bill deletion/
-  cancellation, if supported, must follow the same return/correction path; it must never orphan a
-  Sold piece.
+- Returns: when an existing bill line has `pieceCode`, a return moves `Sold → Returned` and links
+  the return/bill reference. It may be done offline and is then `Sync pending`; online the sync
+  transaction uses the same base/version check, and any mismatch is a conflict for user review.
+  It must not increment product stock. Restoring `Returned → Active` is a separate explicit action
+  in Label Inventory, with the same pending/conflict rules. Bill deletion/cancellation, if
+  supported, must follow the same return/correction path; it must never orphan a Sold piece or
+  erase conflicting history.
 - Bill/report consumers must treat `pieceCode` lines as valid sales without expecting a matching
   product ID. Existing stock reports must exclude them; Label Inventory reports include them.
 
@@ -312,17 +349,27 @@ Billing integration:
   entry. It holds the current branch's cached pieces, events/outbox, form templates and draft
   batch rows. This avoids the ~5 MB localStorage ceiling and keeps large history out of the
   existing backup blob. Existing preferences/settings stay where they are.
-- **Offline allowed:** create/print/reprint/review Drafts, search/filter/analyse cached inventory,
-  edit batches, inspect history, prepare forms and export cached data. Activation/void/restore and
-  sale transitions are queued with idempotency keys but shown as pending; pending Drafts are not
-  counted and pending Active pieces are not billable.
+- **Offline allowed:** all normal shop work, including create/print/reprint Drafts, activation,
+  sale, return, restore, void, search/filter/analyse cached inventory, form editing and export.
+  Offline lifecycle actions apply to the local effective state immediately and are marked
+  **Sync pending**; pending Active pieces are usable/billable and counted (with the badge), unless
+  an unresolved conflict is flagged. Editing/previewing forms and batch drafts stays local. The
+  local bill is saved at offline checkout just like a normal bill.
+- **Resolving conflicts:** conflicts are stored on the device and shown on the piece, the local
+  bill, and in a dedicated review list; automatic retries are paused for them. The user resolves
+  explicitly (for example, keep the server result and correct/cancel the duplicate local bill, or
+  apply a deliberate corrective transition after the server state is reconciled). The chosen
+  resolution is recorded as an event. No sync path may silently overwrite local work or the server
+  state to make a conflict disappear.
 - A code not present in the cache while offline cannot be verified (it may be unknown, from
   another device, or a product). Show "cannot verify label offline"; do not guess or create an
   Active piece. Unknown/invalid scan results are not negative evidence online either.
 - Dedicated piece sync, not generic last-write-wins `COLS`: pull the branch's pieces incrementally
-  (updated timestamp/version), push a durable outbox, use Firestore transactions for every status
-  change, and surface conflicts with the server's latest state. Reuse only Cloud auth/branch/
-  online gates/status UI, not the LWW record sync. Do not add pieces to `COLS` or `DB.d`.
+  (updated timestamp/version), push a durable outbox, accept actions only when the expected base
+  version/status matches, and flag mismatches instead of merging or overwriting them. Reuse Cloud
+  auth/branch/online gates/status UI, not LWW record sync. Do not add pieces to `COLS` or `DB.d`.
+  A remote update arriving while a local action is pending also becomes a conflict, not a silent
+  replacement of the local pending piece.
 - Photos/logos/templates stay small; templates live in their own saved collection/cache. Large
   inventory history is not stuffed into CloudPrefs or the single 900 KB cloud-backup snapshot.
 - **Cloud backup:** served by per-piece sync to Firestore plus a separate inventory export/
@@ -382,9 +429,16 @@ Plan it now at the data boundary so it does not leak into label/billing logic la
   compiler/preflight; ignore the legacy shrink-to-fit path for form designs.
 - **Inventory storage:** dedicated IndexedDB cache + dedicated Firestore collections and
   transactions. Do not put pieces in `DB.d`, `COLS`, or the CloudPrefs `labelTemplates` array.
-- **Inventory authority:** the Firestore piece document is the source of truth for status; the
-  append-only event log is the audit trail. Local data is a cache/outbox. A bill is only locally
-  finalized after the piece transaction succeeds.
+- **Inventory state and authority:** local devices keep an optimistic, offline-usable piece state
+  with a `syncPending` flag. The Firestore piece document is the accepted (server-confirmed)
+  state; the append-only event log is the audit trail. A pending local action is applied to the
+  effective local status and saved with its base server version. On sync, a matching base is
+  accepted transactionally; any mismatch is a flagged conflict requiring user resolution, never a
+  silent merge. A bill is saved locally when the shop completes it, online or offline; sync later
+  accepts or flags its piece transitions.
+- **Money and weights:** integer milligrams for weights; integer paise for making-charge money
+  calculations. Percent making charges require an explicit user-supplied base amount in paise;
+  per-gram uses net weight only. No metal rate is inferred.
 
 ### 5.2 Core records
 
@@ -413,14 +467,19 @@ edit saves a new template version if its configuration affects printing. Legacy
 LabelPiece {
   code: "001234567897",        // also doc id; string, 12 digits, valid Luhn check
   branchId, batchId,           // batchId groups one Quick Labels save; optional batch object
-  status: 'Draft'|'Active'|'Sold'|'Returned'|'Void',
-  version: 1,                  // increments on every accepted write
+  status: 'Draft'|'Active'|'Sold'|'Returned'|'Void', // local effective status
+  version: 1,                  // accepted server revision (base for pending actions)
+  syncPending: false,          // true while a local action awaits sync acceptance
+  conflict?: { ... },          // local flag: server snapshot + pending action + reason; user must resolve
   fields: {                    // immutable snapshot after Draft creation
     item, material, purity, huid?,
     grossMg, stoneMg, netMg,
-    making: { mode:'per_gram'|'percent'|'fixed', value, note? },
-    price?, gst?, skuRef?,
-    shopName, logoHash?, materialRateBase?
+    making:
+      | { mode:'per_gram', ratePaisePerGram, note? }
+      | { mode:'percent', percent, baseAmountPaise, note? } // base is an explicit input
+      | { mode:'fixed', amountPaise, note? },
+    pricePaise?, gst?, skuRef?,
+    shopName, logoHash?
   },
   template: { id, version, designId, wMm, hMm, printAreaVersion?, codeKind:'barcode'|'qr' },
   copies,
@@ -433,11 +492,20 @@ LabelPiece {
 }
 ```
 
+- The server-accepted piece record holds the last accepted status/version. While an action is
+  pending, the local IndexedDB copy overlays the optimistic `status` (the local effective status)
+  and `syncPending: true`, plus `pending: { requestId, op, baseVersion, baseStatus, billId/ref }`.
+  The synced document itself should not persist unresolved pending/conflict state as if it were
+  server truth. The conflict snapshot is shown from the local record and appears in the review
+  list; resolving it produces a deliberate server transition/event or local bill correction.
 - `fields` are immutable once a Draft exists. A mistake is corrected by voiding the Draft and
   creating a new piece (or, after activation, using the allowed status path), preserving history.
 - Piece documents are never deleted. Seed/default values live in the form, not duplicated in
   analysis.
 - Logo content is referenced by hash from the template/branding store; pieces do not embed it.
+- `syncPending` is not a lifecycle status; the five statuses and transitions are unchanged. A
+  pending Active piece may be billed and counted under §4.5 until a conflict is known. A piece
+  with an unresolved conflict is frozen (no billing/transition/counting as active) until resolved.
 
 **Event** (`users/{uid}/labelPieces/{code}/events/{seq}`; append-only, `seq` = new version or
 idempotent request key):
@@ -446,32 +514,44 @@ idempotent request key):
 LabelEvent {
   code, branchId, seq, type:
     'created'|'printed'|'reprinted'|'print_failed'|'activated'|'sold'|
-    'returned'|'restored'|'voided',
+    'returned'|'restored'|'voided'|'conflict_flagged'|'conflict_resolved',
   from?, to?, at, by, deviceId, requestId,
-  ref?: { billId?, billNo?, returnId? }, reason?, meta?
+  syncPending: false,         // local pending events stay in IndexedDB until synced
+  ref?: { billId?, billNo?, returnId? }, reason?, resolution?, meta?
 }
 ```
 
-`created` and status changes are written atomically with the piece update. Print events can be
-recorded separately after the print queue reports; they never change status. History UI reads
-events; current-state queries read pieces.
+Accepted `created` and status changes are written atomically with the server piece update. Local
+offline actions append a local pending event immediately (so the user sees history and the local
+bill is complete) and keep `syncPending: true`; after acceptance the server event is stored with
+the same request ID and the local copy is marked synced. Print events can be recorded separately
+after the print queue reports; they never change status. Conflict events and the explicit
+resolution are retained; history UI reads events; current-state queries read pieces overlaid with
+local pending/conflict state.
 
-**Draft-only metadata** such as batch rows, compiled previews, label-print job IDs, and pending
-bill recovery entries live in IndexedDB until committed. A lightweight batch header may be derived
-from `batchId` and creation time rather than introducing another synced collection.
+**Draft-only metadata** such as batch rows, compiled previews, label-print job IDs, pending local
+bills, sync-pending overlays and conflict snapshots live in IndexedDB. A lightweight batch header
+may be derived from `batchId` and creation time rather than introducing another synced collection.
 
 ### 5.3 Local storage (IndexedDB) and outbox
 
 Database name `mexigo_labels_v1`, keyed by owner+shop and branch. Object stores:
 
-- `pieces`: current branch cache; index by status, material, updatedAt, batchId, code.
-- `events`: recent/all cached events; index by code and time.
-- `outbox`: pending requests with unique `requestId`, operation (`activate`, `void`, `restore`,
-  `sale`, `return`, `create_piece`, `create_event`), payload, attempt count, last error. Each
+- `pieces`: current branch cache, including local optimistic status overlay and `syncPending`
+  flag; index by status, material, updatedAt, batchId, code, sync/conflict state.
+- `events`: cached accepted events plus pending local events (`syncPending`), indexed by code/time.
+- `outbox`: pending request groups with unique `requestId`, operation (`create_piece`, `activate`,
+  `void`, `restore`, `sale`, `return`, local print events), payload with base version/status and
+  bill/return IDs, attempt count, last error, and state (`pending`, `conflict`). A group keeps all
+  piece-sale transitions for one bill together so sync cannot partially apply a bill. Each
   operation is idempotent; replays re-check server state.
+- `conflicts`: flagged mismatch records containing the preserved local action/bill snapshot, the
+  fetched server snapshot, piece code/bill ID, timestamps and resolution status. Records stay until
+  the user explicitly resolves them; they are never auto-deleted by retry or refresh.
 - `templates`: cached saved form templates + built-in version marker.
 - `meta`: sync cursor, branch id, device id, schema version.
-- Optional `pendingBills`: local pending bill snapshots keyed by billId for crash recovery.
+- `pendingBills`: local bill snapshots keyed by bill ID; offline bills become real local bills at
+  checkout and stay linked to their piece-sync group until accepted or resolved.
 
 `DB.d.set`/settings remain the source for shop name/logo. Inventory is not serialized into the
 single `mx_pos_v2` localStorage key. Clearing site data/signing out must warn that unsynced
@@ -484,23 +564,44 @@ inventory outbox entries exist; an unsynced outbox is not silently discarded.
   cache. Use Firestore listeners only for the active branch if affordable, or refresh on focus/
   online and after writes. Never pull the whole account history to every device.
 - **Create Draft:** write to local IDB first, render/print from the local record, and add a
-  `create_piece` outbox entry. If online, create the Firestore piece + `created` event in a
-  transaction, failing on an existing code. A later activation requires the piece to exist
-  server-side; offline Drafts sync before activation can succeed.
-- **Status transition:** all transitions below use a Firestore transaction reading the piece,
-  verifying `status` and `version`, validating the allowed edge, incrementing version, setting
-  timestamps, and appending the event. Rules also restrict the edge. On conflict the transaction
-  aborts; UI refreshes the piece and shows the actual current status.
-- **Sale transaction:** read all unique piece docs for the cart, require all `Active`, set all
-  `Sold` with one `billId/billNo`, append events. If one fails, none change. The local bill is
-  written as pending beforehand; after commit it becomes the real local bill and syncs through
-  the existing bills path. A retry uses the same billId and sees already-Sold pieces linked to it
-  as idempotent success, never a second sale.
-- **Activation/void/restore/return** can be queued offline, but UI shows "pending sync" until the
-  transaction commits; counts and billability use last-confirmed status only.
-- Conflict handling: on version/status mismatch, refetch the piece and show "changed on another
-  device" with current state and allowed next action. Never overwrite the server status based on
-  stale local state.
+  `create_piece` outbox entry marked `Sync pending`. When online, create the Firestore piece +
+  `created` event transactionally; if the code already exists, flag a create conflict (the Draft
+  is not active; reissue/reprint before activation). Offline Drafts and later offline actions on
+  them stay as pending groups until the create is accepted or a conflict is flagged.
+- **Local action (apply first, sync later):** every status change is written atomically to local
+  IDB as an optimistic effective status + `syncPending: true` + pending event + outbox entry
+  carrying `{requestId, op, baseVersion, baseStatus, billId/ref}`. The UI shows **Sync pending**
+  immediately. The base is the last accepted server version/status; multiple local actions on one
+  piece are either grouped/coalesced with their ordered base or kept as a chain whose base is the
+  preceding local result, so sync can still detect an intervening remote change.
+- **Server acceptance:** a Firestore transaction re-reads the piece (and any group members for a
+  sale/return), requires the stored status/version to equal the base, validates the allowed
+  transition, increments version, writes timestamps/ref and event. If the same request ID or
+  same sale bill ID was already accepted, treat as idempotent success and clear pending. Otherwise
+  if base/status/ref differs, the transaction does not write: preserve local work and server
+  snapshot, mark the piece/group `conflict`, leave `syncPending` set, pause automatic retries, and
+  flag it in the review list for explicit user resolution.
+- **Sale group:** all tagged piece transitions for one bill are one outbox group and one
+  server-side atomic transaction when possible (same `billId/billNo`, all expected Active bases).
+  If any piece conflicts, none of that group's server pieces change; the local bill and every
+  affected piece remain intact and the bill is flagged as conflicted. Firestore's atomic write
+  limit is respected (for example ≤100 pieces per commit); larger carts must be split/limited
+  before checkout so one bill does not become a partial group.
+- **Pull while local work exists:** if a remote piece update arrives and the local copy has no
+  pending action, update the cache. If a pending action exists and remote state still equals its
+  base, leave the pending overlay alone. If remote differs from the base, do not replace the local
+  action: create/refresh the conflict flag with the remote snapshot and queue for user review.
+- **Conflict review and resolution:** the piece, its local bill (if any), and a dedicated
+  conflicts list show local vs server state, bill numbers, and timestamps. Only an explicit user
+  resolution may discard/retarget the local pending operation (recording a resolution event and
+  repairing/cancelling the local bill as appropriate) or apply a deliberate corrective transition
+  after the server state is reconciled. Sync never auto-resolves by overwriting either side and
+  never clears the conflict badge just by refreshing or retrying. Resolved conflicts remain in
+  history.
+- Offline state therefore affects what the shop can do before sync: pending Active is locally
+  billable/countable with a badge, whereas conflicted state is frozen until resolved. Online
+  acceptance clears `syncPending`; conflict is the only case where local and server states are both
+  stored side by side.
 - Generic `Cloud.touch`/sync must ignore label pieces; a dedicated label sync worker is triggered
   on login, branch change, online reconnect, and after local operations. Reuse `SyncGate`-style
   busy/error banners, but not LWW conflict semantics. A separate sync cursor prevents pieces from
@@ -560,8 +661,11 @@ branch. Implement/test them with emulators before enabling the feature in produc
    then the feature-flagged client.
 6. **Test cases for rules/transactions:** duplicate code create; Draft→Sold rejected;
    Active→Sold without bill ref rejected; Sold→Active rejected; Void/delete attempts rejected;
-   cross-branch create/sale rejected; frozen/expired-plan writes rejected; concurrent
-   activation/sale from two devices leaves exactly one winner; offline replay is idempotent.
+   cross-branch create/sale rejected; frozen/expired-plan writes rejected; a stale-version update
+   is rejected; concurrent activation/sale from two devices leaves one accepted server transition
+   and the other client must keep a flagged conflict (never overwrite); offline replay with the
+   same request/bill ID is idempotent; server-accepted docs never contain unresolved local
+   pending/conflict overlays as server truth.
 
 ## 7. Risks and decisions to confirm
 
@@ -571,9 +675,10 @@ branch. Implement/test them with emulators before enabling the feature in produc
 | Label stock and printer drift | Content cross fold/gap or prints offset | Use existing `getPrintArea`, stock/gap/calibration profiles and `LabelPrint` calibration per size/printer. Fit against the actual printable areas and print at actual DPI. |
 | 25+ designs become padded variants | Users get choices that are not meaningfully different or do not fit | Structural distinctness rule + dedupe compiled geometry; measure minimum selectable count on agreed stock sizes. Report fewer where unreadable. |
 | Required fields make all layouts disappear | Dead end in the form | Immediately show the blocker and suggestions (unmark optional, shorten value, larger label, other symbology); never auto-shrink/clip or silently drop required data. |
-| Multi-device double activation/sale | Duplicate business state or double selling | Server transactions with version + status checks; code as doc ID; rules transition checks; event audit; concurrent-test scenarios. |
-| Firestore rules are not a full business-invariant engine | A tampered/buggy client could write inconsistent data | Rules restrict shape, immutability and allowed edges; transactions own multi-step operations. For stronger server guarantees, future callable Cloud Functions should own transitions and bill linkage (new backend work; not assumed here). |
-| Offline billing of tagged pieces | True offline multi-device sale cannot be made conflict-free without a server/lease authority | Deliberate policy: Draft/prep/cache/export offline; final activation/void/restore/sale verify online. Make this visible in UI and test it; revisit only with an explicit single-authority/offline-lease design. |
+| Multi-device double activation/sale | Duplicate business state, double selling, or a lost local bill | Local action is preserved; sync transaction checks base version/status; accepted server transition wins only if base matches. Any mismatch flags a conflict and blocks further billing until the user explicitly resolves it. Never auto-overwrite either side. |
+| Firestore rules are not a full business-invariant engine | A tampered/buggy client could write inconsistent data | Rules restrict shape, immutability, base version and allowed edges; transactions own multi-step operations. For stronger server guarantees, future callable Cloud Functions should own transitions and bill linkage (new backend work; not assumed here). |
+| Offline billing of tagged pieces and duplicate local bills | Two devices can both print a bill/sell the same piece while offline; conflict is only known at sync | Explicitly allowed and saved as `Sync pending`; local bill is real and is preserved. Sync flags the duplicate conflict on the piece, bill and review list for user resolution; no silent correction. Warn in UI that offline sales are provisional until synced. |
+| Conflict UX leads to accidental resolution | User picks wrong side and loses local bill/history | Resolution dialog shows local vs server piece status, bill numbers and timestamps; requires explicit choice, records a resolution event, and preserves both snapshots. No auto-resolve on refresh/retry. |
 | Existing product/stock/bill coupling | Piece lines could decrement product stock, revive stock on return, or be mistaken for unknown products | Explicit `pieceCode` flag and branches in `scanCode`, add/checkout, stock decrement, return, Fast Billing guard, reports and printing. Regression tests for normal products. |
 | Code namespace collision with product barcodes | Ambiguous scans | Shared namespace check at piece/product creation; reserved-format validation; conflict UI for legacy collisions; never auto-create a product from a Luhn-valid unknown piece-shaped code without confirmation. |
 | localStorage quota / large history | App fails to save, backup too big | IndexedDB for pieces/events/outbox; pagination and cache pruning for terminal records; dedicated export/sync; do not use `DB.d`, `COLS`, CloudPrefs or the single cloud backup for inventory. |
@@ -604,11 +709,14 @@ Open product decisions before build step 5/9:
 Each step should be independently releasable behind a local flag until the end-to-end flow is
 safe. Steps 1–4 need no Firestore writes; steps 8–9 are the safety-critical integration.
 
-1. **Domain module + tests (no UI).** Add canonical field definitions, material/purity
-   suggestions, integer-mg weight arithmetic (gross/stone/net validation), making-rule data,
-   12-digit code generator + Luhn check, and the pure lifecycle transition table. Test: decimal
-   parsing edge cases, negative net rejection, leading-zero code preservation, valid/invalid
-   checksums, every allowed/forbidden transition. Done when tests run without browser/Firebase.
+1. **Domain module + tests (no UI).** Add canonical piece field definitions, material/purity
+   suggestions, integer-mg weight arithmetic (gross/stone/net validation), making-charge rules
+   (per gram on net weight, percent on an explicit base amount, fixed; integer paise),
+   12-digit code generator + Luhn check, and the pure lifecycle transition table with the
+   `syncPending` flag. Test: decimal parsing edge cases, negative net rejection, leading-zero code
+   preservation, valid/invalid checksums, percent-without-base rejection, every
+   allowed/forbidden transition, and pending-flag behaviour. Done when tests run with plain Node,
+   no downloads.
 
 2. **Fit engine + compiler for one design family.** Define design templates with slots and hard
    floors from §4.4; compile a solved design into existing label `els`; measure actual text and
@@ -648,29 +756,36 @@ safe. Steps 1–4 need no Firestore writes; steps 8–9 are the safety-critical 
 
 7. **Label Inventory UI + local lifecycle.** Add the separate Label Inventory page: status
    tabs/filters/search/detail timeline, list confirmation, activation, void-with-reason, batch
-   actions, active-only counts and analysis skeleton, local pending states. Test: Draft→Active,
-   Draft/Active→Void, Sold/Returned display without billing, history retained, no delete, counts
-   include only Active, UI blocks invalid actions. Done when lifecycle is usable on local data.
+   actions, active-only counts and analysis skeleton, local optimistic status and `Sync pending`
+   badge, conflict review-list shell. Test: Draft→Active, Draft/Active→Void, Sold/Returned display
+   without billing, history retained, no delete, counts include Active (pending Active included,
+   conflict Active excluded), UI blocks invalid/frozen actions. Done when lifecycle is usable on
+   local data offline.
 
-8. **Cloud storage, rules, indexes, outbox/transactions.** Implement dedicated piece/event/form
-   syncing and IndexedDB outbox; add Firestore rules changes and composite indexes from §6;
-   transactional create/activate/void/restore/return; incremental branch pull, conflict refresh
-   and pending UI. Test with emulator/real project and two signed-in devices: duplicate code
-   create fails, concurrent activation yields one Active and one conflict, offline queued
-   activation remains pending/not counted, reconnect reconciles, branch/frozen/expired-plan writes
-   fail, reads/export still work after expiry, events immutable and ordered. Done when two-device
-   state matches server and conflicts are non-destructive.
+8. **Cloud storage, rules, indexes, outbox and conflict review.** Implement dedicated
+   piece/event/form syncing and IndexedDB outbox with optimistic local actions; add Firestore
+   rules changes and composite indexes from §6; transactional create/activate/void/restore/return;
+   incremental branch pull, idempotent replay, conflict detection/preservation and explicit
+   resolution flow. Test with emulator/real project and two signed-in devices: duplicate code
+   create fails; offline activation/sale is usable locally and marked `Sync pending`; reconnect
+   accepts a matching base; concurrent activation or two offline sales leave both local records
+   and flag a conflict with server snapshot, no silent overwrite; conflict blocks further
+   action/counting until resolved; resolution records an event; branch/frozen/expired-plan writes
+   fail; reads/export still work after expiry; events ordered/immutable. Done when two-device
+   state matches server for non-conflicts and conflicts are non-destructive and user-resolvable.
 
 9. **Billing, sales transaction, returns.** Add scan resolver/UI for Draft activation, Active
    add, invalid statuses; shared code-namespace checks in piece and product create/edit paths;
    piece-locked lines in Scan Billing; price/GST prompt;
-   pending bill/outbox; multi-piece Active→Sold transaction; crash recovery; bypass product-stock
-   decrement; Fast Billing route guard; returns Sold→Returned and restore-returned flow. Test:
-   scan Draft opens activation not bill; only Active adds; duplicate scan/cart blocked; concurrent
-   checkout from two devices lets one succeed and cleanly rejects the other; normal product bills
-   and stock are unchanged; offline tagged checkout blocked until verified; bill crash/retry is
-   idempotent; return does not restock product; Sold cannot be voided directly. Done when
-   scan-to-bill and all lifecycle paths pass side by side with ordinary billing.
+   local bill + piece-sale + outbox group saved atomically at checkout; online sync transaction
+   and offline `Sync pending` path; crash recovery; bypass product-stock decrement; Fast Billing
+   route guard; returns Sold→Returned and restore-returned flow. Test: scan Draft opens activation
+   not bill; only Active adds; duplicate scan/cart blocked; offline tagged checkout saves the bill
+   and marks pieces `Sync pending`; concurrent sale from two devices preserves both bills and flags
+   a conflict for explicit resolution, never auto-overwrites; normal product bills and stock are
+   unchanged; bill crash/retry is idempotent; return does not restock product; Sold cannot be
+   voided directly. Done when scan-to-bill, offline sale and all lifecycle paths pass side by side
+   with ordinary billing.
 
 10. **Reporting, export, backup, quotas.** Add status/material/purity/weight/making/age/sold/
     returned/void summaries; CSV/XLSX export with formula safety; remove stale cache pages while
@@ -710,19 +825,24 @@ safe. Steps 1–4 need no Firestore writes; steps 8–9 are the safety-critical 
   via scan or explicit list confirmation.
 - Scan Draft activates (never bills); scan Active adds a locked qty-1 line; Sold/Returned/Void
   cannot be added.
-- Same piece added from two devices: at most one bill commits; the loser is rejected cleanly and
-  shown the current state.
+- Same piece added from two devices: each device may save its own local bill; at sync only a
+  transition matching the expected base is accepted, the other is preserved alongside the server
+  snapshot and flagged as a conflict for explicit user resolution (never silently overwritten).
+  A conflicted piece is blocked from billing/transitions and excluded from Active counts.
 - A piece can be reprinted without duplicating inventory; Void keeps full history; Sold cannot be
   voided; returned pieces count/bill only after explicit restore to Active.
-- Only Active pieces are counted; early Draft or sales do not touch product stock; ordinary
-  product billing/returns work unchanged.
+- Only Active pieces are counted, including Active pieces marked `Sync pending` (with the badge)
+  but excluding any piece with an unresolved conflict; early Draft or sales do not touch product
+  stock; ordinary product billing/returns work unchanged.
 - No design renders below text/barcode/QR/logo minima, clips, or uses a fold/quiet zone; required
   fields that do not fit hide the design; 25+ distinct layouts are available where the agreed size
   allows.
 - Legacy drawn templates still open/edit as before; conversion never mutates them and maps known
   fields as documented.
-- Offline mode can prepare/print/view inventory and safely queue allowed actions; it never guesses
-  Active status, double-counts, or finalises a tagged sale without server confirmation.
+- Offline mode can prepare/print/view inventory, activate Drafts and save tagged sales locally
+  marked `Sync pending`; it never guesses unknown codes as Active, double-counts, or overwrites
+  state. Conflicts found at sync preserve both local and server snapshots, block billing and
+  transitions, and wait for explicit user resolution with a recorded event.
 - Exports, analysis, and backup/restore preserve history and never let legacy restore overwrite
   newer label inventory.
 - Scale input (web where supported, APK via native bridge) fills gross/stone only after stable
