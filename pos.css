@@ -2050,3 +2050,20 @@ body.piccrop-open{overflow:hidden}
 .ldmove-opt.on{border-color:var(--b);background:color-mix(in srgb,var(--b) 12%,var(--sf));color:var(--b)}
 .ldmove-opt:active{background:var(--bg2)}
 .ldmove-card>.btn{width:100%;min-height:46px;border-radius:12px;font-size:13.5px;white-space:normal}
+
+/* ---- Label editor: done placement, tool states, bottom bar ---- */
+#sheet .ldsdone{position:absolute;right:60px;top:calc(12px + env(safe-area-inset-top,0px));z-index:5;display:inline-flex;align-items:center;justify-content:center;gap:5px;height:38px;min-height:38px;padding:0 12px;border:0;border-radius:19px;background:var(--ok);color:#fff;font:700 12.5px/1 Sora,system-ui,sans-serif;white-space:nowrap;box-shadow:0 4px 12px color-mix(in srgb,var(--ok) 28%,transparent)}
+#sheet .ldsdone svg{width:15px;height:15px;flex:none}
+#sheet .ldsdone:active{filter:brightness(.94)}
+#sheet.ldbottom .ldsdone{top:12px}
+#sheet-body>.ldsdone+h3{padding-right:128px}
+#ld .ldt .lddone{margin-left:2px;box-shadow:0 4px 12px color-mix(in srgb,var(--ok) 28%,transparent)}
+#sheet .ldmore button{position:relative}
+#sheet .ldmore .ldmst{position:absolute;top:4px;right:4px;padding:1px 4px;border-radius:4px;background:var(--ln);color:var(--mut);font:800 7.5px/1.1 Sora,system-ui,sans-serif;font-style:normal;letter-spacing:.03em}
+#sheet .ldmore button.on .ldmst{background:var(--b);color:#fff}
+#sheet .ldmore button.dim,#sheet .ldmore button:disabled{opacity:.42;cursor:not-allowed}
+#ld .ldb{align-items:center;overflow:hidden}
+#ld .ldb .btn,#ld .ldb .sq{height:44px;min-height:44px;max-height:44px}
+#ld .ldb .btn{padding:0 8px;line-height:1}
+#ld .ldb .btn svg{flex:none}
+#ld .ldb .btn span{display:block;line-height:1}
