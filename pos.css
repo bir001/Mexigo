@@ -1017,9 +1017,6 @@ body.calcmode{padding-bottom:0}
 .tplmeta small{display:block;font-size:10.8px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:560px){.tplgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.lgrid.lhgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.acard{border:0;background:transparent;padding:0}
-.acard .athumb{background:transparent;padding:0;min-height:0;border-radius:0;overflow:visible}
-.acard canvas{background:#fff;border-radius:4px;box-shadow:var(--sh)}
 .ldlive{flex:none;background:var(--sf);border-bottom:1px solid var(--ln);padding:7px 12px 9px}
 .ldlive.hide{display:none}
 .ldlvh{display:flex;align-items:center;gap:8px;margin-bottom:5px}
@@ -1035,14 +1032,17 @@ body.calcmode{padding-bottom:0}
 .ldpb button.done{background:var(--ok);color:#fff;box-shadow:0 4px 12px color-mix(in srgb,var(--ok) 32%,transparent)}
 .ldpb button.done svg{color:#fff}
 .ldhint{grid-column:1/-1;text-align:center;color:var(--mut);font-size:10.5px;padding:1px 4px 3px;line-height:1.4}
-.agrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin-top:10px}
-.acard{border:1.5px solid var(--ln);border-radius:14px;padding:9px;background:var(--sf);display:flex;flex-direction:column;gap:5px;min-width:0}
-.acard .athumb{background:#fff;border-radius:9px;padding:5px;min-height:54px;display:grid;place-items:center;overflow:hidden}
-.acard canvas{max-width:100%;height:auto;display:block}
-.acard b{font:700 12px Sora;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.acard small{color:var(--mut);font-size:10.5px;line-height:1.3}
-.acard .acts{margin-top:auto}
-.acard .acts .btn{min-height:34px;padding:7px 6px;font-size:11.5px}
+.agrid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:10px}
+.acard{border:1.5px solid var(--ln);border-radius:16px;padding:12px;background:var(--sf);display:flex;flex-direction:column;gap:8px;min-width:0;overflow:hidden}
+.acard .athumb{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:10px 8px;min-height:78px;display:grid;place-items:center;overflow:hidden}
+.acard canvas{width:100%;max-width:100%;height:auto;display:block;border-radius:4px;box-shadow:none}
+.acard b{font:700 14px/1.25 Sora,system-ui,sans-serif;color:var(--ink);white-space:normal;overflow:visible;overflow-wrap:anywhere}
+.acard small{color:var(--mut);font-size:12px;line-height:1.3}
+.acard .acts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:4px;flex-wrap:nowrap}
+.acard .acts .btn{width:100%;min-width:0;height:42px;min-height:42px;padding:0 10px;border-radius:12px;font-size:13px;line-height:1;white-space:nowrap;overflow:visible;display:inline-flex;align-items:center;justify-content:center;gap:5px}
+.acard .acts .btn svg{flex:none;width:16px;height:16px}
+#sheet .aggen{width:100%;height:48px;min-height:48px;margin:10px 0 0;padding:0 18px;border:0;border-radius:14px;background:var(--grad);color:#fff;box-shadow:none;font:700 14.5px/1 Sora,system-ui,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
+#sheet .aggen:active{transform:scale(.99)}
 .freetag{display:inline-block;background:color-mix(in srgb,var(--ok) 20%,var(--sf));color:var(--ok);font:800 9.5px Sora;letter-spacing:.06em;padding:2px 6px;border-radius:6px;vertical-align:1px}
 @media(max-width:560px){.landgrid{grid-template-columns:1fr}.ldtools{grid-template-columns:repeat(5,minmax(0,1fr))}.ldlvh>small{display:none}}
 @media(max-width:360px){.ldtools{grid-template-columns:repeat(4,minmax(0,1fr))}}
