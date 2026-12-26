@@ -683,3 +683,259 @@ test('label-samples.html shows all 25 numbered templates with size selector and 
   assert.ok(html.indexOf('S.compileSample') >= 0, 'compiles samples');
   assert.ok(html.indexOf('S.printWidthFor') >= 0, 'shows printable areas');
 });
+
+function expectedBarcodeFit(size, value) {
+  const info = Fit.barcodeMetrics(value, { dpi: DPI, set: 'auto' });
+  if (!info.ok) return false;
+  const pw = Samples.printWidthFor(size[0], size[1]);
+  const backBoxW = pw.back - 2 * Samples.MARGIN;
+  const backBoxH = size[1] - 2 * Samples.MARGIN;
+  const minCodeH = Samples.MIN_FS * 1.1 + 0.01;
+  const heightFits = backBoxH + EPS >= Fit.FLOORS.barcode.minBarHeightMm + 0.4 + minCodeH;
+  return info.minWidthMm <= backBoxW + EPS && heightFits;
+}
+
+function codeFields(value) {
+  return Object.assign({}, Samples.SAMPLE_FIELDS, { code: value, codeText: value });
+}
+
+function assertBarcodeResult(res, size, value, tag) {
+  const info = Fit.barcodeMetrics(value, { dpi: DPI, set: 'auto' });
+  assert.equal(info.ok, true, tag + ' barcode metrics');
+  const pw = Samples.printWidthFor(size[0], size[1]);
+  const backBoxW = pw.back - 2 * Samples.MARGIN;
+  const fold = res.label.rattail.fold;
+  const code = res.code;
+  assert.ok(code, tag + ' has code element');
+  assert.equal(code.type, 'barcode', tag + ' code type');
+  assert.equal(code.sym, 'code128', tag + ' Code 128');
+  assert.equal(code.text, value, tag + ' encoded value unchanged');
+  assert.equal(code.show, 0, tag + ' number is a separate line below');
+  assert.equal(code.pos, 'below', tag + ' number below');
+  assert.equal(code.role, 'code', tag + ' code role');
+  assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' one code element');
+  assert.equal(res.els.filter(e => e.humanCode).length, 1, tag + ' one human code line');
+  assert.ok(code.x >= fold + 1 - EPS, tag + ' barcode on side 2');
+  assert.ok(code.w >= info.minWidthMm - EPS, tag + ' barcode width >= minimum');
+  assert.ok(code.w <= backBoxW + EPS, tag + ' barcode width fits back flap');
+  assert.ok(code.h + EPS >= Fit.FLOORS.barcode.minBarHeightMm, tag + ' bar height >= 6 mm');
+  assert.ok(code.moduleMm + EPS >= info.minModuleMm, tag + ' module >= minimum');
+  assert.ok(code.moduleDots + EPS >= info.minDotsPerModule, tag + ' module >= 2 dots');
+  assert.equal(code.quietModulesEach, info.quietModulesEach, tag + ' full quiet zone metadata');
+  assert.equal(code.quietModulesEach, 10, tag + ' 10-module quiet zone each side');
+  assert.equal(code.totalModules, info.totalModules, tag + ' total modules include quiet zone');
+  assert.ok(Math.abs(code.w / info.totalModules - code.moduleMm) < 1e-6, tag + ' module width includes quiet zone');
+  assert.ok(code.w >= info.quietModulesEach * 2 * code.moduleMm - EPS, tag + ' width holds both quiet zones');
+
+  const human = res.codeText;
+  assert.ok(human, tag + ' has number below');
+  assert.equal(human.type, 'text', tag + ' human code is text');
+  assert.equal(human.field, 'codeText', tag + ' human code field');
+  assert.equal(human.humanCode, true, tag + ' human code flag');
+  assert.equal(human.text, value, tag + ' human code value unchanged');
+  assert.equal(human.al, 'c', tag + ' human code centred');
+  assert.ok(human.y >= code.y + code.h - EPS, tag + ' number below barcode');
+  assert.ok(human.fs + EPS >= Fit.EFFECTIVE_TEXT_FLOORS.secondary, tag + ' human code above text floor');
+  assert.ok(Fit.modelMeasureText(human.text, human.fs, { b: human.b }) <= human.w + EPS,
+    tag + ' human code fits its box');
+}
+
+function assertDataMatrixResult(res, size, value, tag) {
+  const code = res.code;
+  assert.ok(code, tag + ' has code element');
+  assert.equal(code.type, 'barcode', tag + ' code type');
+  assert.equal(code.sym, 'datamatrix', tag + ' Data Matrix');
+  assert.equal(code.text, value, tag + ' encoded value unchanged');
+  assert.equal(code.role, 'code', tag + ' code role');
+  assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' one code element');
+  assert.equal(res.els.filter(e => e.humanCode).length, 1, tag + ' one human code line');
+  assert.ok(res.dm, tag + ' dm metadata');
+  assert.equal(res.barcode, null, tag + ' no barcode metadata');
+  const human = res.codeText;
+  assert.ok(human, tag + ' has code number');
+  assert.equal(human.text, value, tag + ' human code value unchanged');
+  assert.equal(human.field, 'codeText', tag + ' human code field');
+  assert.equal(human.humanCode, true, tag + ' human code flag');
+}
+
+test('label-samples.html has Code type selector, editable code value, and shared preview/print result', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'label-samples.html'), 'utf8');
+  assert.ok(html.indexOf('id="code-type"') >= 0, 'has code type selector');
+  assert.ok(html.indexOf('value="auto"') >= 0, 'has Auto option');
+  assert.ok(html.indexOf('value="barcode"') >= 0, 'has Barcode option');
+  assert.ok(html.indexOf('value="datamatrix"') >= 0, 'has Data Matrix option');
+  assert.ok(html.indexOf('Barcode (Code 128)') >= 0, 'labels Barcode (Code 128)');
+  assert.ok(html.indexOf('Data Matrix') >= 0, 'labels Data Matrix');
+  assert.ok(html.indexOf('id="code-value"') >= 0, 'has editable code value field');
+  assert.ok(html.indexOf('codeType') >= 0, 'passes code type to compiler');
+  assert.ok(html.indexOf('codeValue') >= 0, 'uses editable code value');
+  assert.ok(html.indexOf('S.compileSample(design.id, sel.size, fields, compileOptions)') >= 0,
+    'compiles with the selected code type and value');
+  assert.ok(html.indexOf('renderer.bitmap(res.label, fields, res.dpi || 203)') >= 0,
+    'renders the same compiled result with the same fields');
+  assert.ok(html.indexOf('printLabel(r, u)') >= 0, 'Print uses the preview data URL');
+});
+
+test('Auto picks Barcode when it fits and Data Matrix otherwise for all 25 templates on all 7 sizes with 6, 8 and 12 digits', () => {
+  const values = ['123456', '12345678', '123456789012'];
+  let barcodeCases = 0;
+  let fallbackCases = 0;
+  for (const value of values) {
+    for (const size of Samples.JEWEL_SIZES) {
+      for (const design of Samples.DESIGNS) {
+        const tag = design.id + ' ' + SIZE_LABEL(size) + ' ' + value;
+        const res = resFor(design, size, codeFields(value), { codeType: 'auto' });
+        assert.equal(res.preflight.ok, true, tag + ' preflight');
+        assertGeometry(res, size, tag);
+        assert.equal(res.codeType, 'auto', tag + ' requested code type');
+        const fits = expectedBarcodeFit(size, value);
+        if (fits) {
+          barcodeCases++;
+          assert.equal(res.codeUsed, 'barcode', tag + ' Auto uses barcode');
+          assert.equal(res.barcodeFallback, false, tag + ' no fallback');
+          assert.equal(res.dm, null, tag + ' no Data Matrix metadata');
+          assert.ok(res.barcode, tag + ' barcode metadata');
+          assert.equal(res.note.indexOf(Samples.BARCODE_FALLBACK_NOTE), -1, tag + ' no fallback note');
+          assertBarcodeResult(res, size, value, tag);
+        } else {
+          fallbackCases++;
+          assert.equal(res.codeUsed, 'datamatrix', tag + ' Auto uses Data Matrix');
+          assert.equal(res.barcodeFallback, true, tag + ' fallback flag');
+          assert.equal(res.codeNote, '', tag + ' Auto has no explicit fallback note');
+          assert.equal(res.note.indexOf(Samples.BARCODE_FALLBACK_NOTE), -1, tag + ' Auto note has no fallback text');
+          assertDataMatrixResult(res, size, value, tag);
+        }
+      }
+    }
+  }
+  assert.ok(barcodeCases > 0, 'some Auto cases use barcode');
+  assert.ok(fallbackCases > 0, 'some Auto cases fall back to Data Matrix');
+});
+
+test('Barcode selection uses Barcode when it fits and falls back to Data Matrix with the exact note when it does not', () => {
+  const values = ['123456', '12345678', '123456789012'];
+  const note = 'Barcode does not fit this size - using Data Matrix';
+  assert.equal(Samples.BARCODE_FALLBACK_NOTE, note);
+  let barcodeCases = 0;
+  let fallbackCases = 0;
+  for (const value of values) {
+    for (const size of Samples.JEWEL_SIZES) {
+      for (const design of Samples.DESIGNS) {
+        const tag = design.id + ' ' + SIZE_LABEL(size) + ' ' + value;
+        const res = resFor(design, size, codeFields(value), { codeType: 'barcode' });
+        assert.equal(res.preflight.ok, true, tag + ' preflight');
+        assertGeometry(res, size, tag);
+        assert.equal(res.codeType, 'barcode', tag + ' requested code type');
+        const fits = expectedBarcodeFit(size, value);
+        if (fits) {
+          barcodeCases++;
+          assert.equal(res.codeUsed, 'barcode', tag + ' Barcode used');
+          assert.equal(res.barcodeFallback, false, tag + ' no fallback');
+          assert.equal(res.codeNote, '', tag + ' no fallback note');
+          assert.equal(res.note.indexOf(note), -1, tag + ' note has no fallback text');
+          assertBarcodeResult(res, size, value, tag);
+        } else {
+          fallbackCases++;
+          assert.equal(res.codeUsed, 'datamatrix', tag + ' falls back to Data Matrix');
+          assert.equal(res.barcodeFallback, true, tag + ' fallback flag');
+          assert.equal(res.codeNote, note, tag + ' exact fallback note');
+          assert.ok(res.note.indexOf(note) === 0, tag + ' note starts with exact fallback text');
+          assertDataMatrixResult(res, size, value, tag);
+        }
+      }
+    }
+  }
+  assert.ok(barcodeCases > 0, 'some Barcode cases fit');
+  assert.ok(fallbackCases > 0, 'some Barcode cases fall back');
+});
+
+test('Data Matrix selection always uses Data Matrix for all 25 templates on all 7 sizes with 6, 8 and 12 digits', () => {
+  const values = ['123456', '12345678', '123456789012'];
+  for (const value of values) {
+    for (const size of Samples.JEWEL_SIZES) {
+      for (const design of Samples.DESIGNS) {
+        const tag = design.id + ' ' + SIZE_LABEL(size) + ' ' + value;
+        const res = resFor(design, size, codeFields(value), { codeType: 'datamatrix' });
+        assert.equal(res.preflight.ok, true, tag + ' preflight');
+        assertGeometry(res, size, tag);
+        assert.equal(res.codeType, 'datamatrix', tag + ' requested code type');
+        assert.equal(res.codeUsed, 'datamatrix', tag + ' Data Matrix used');
+        assert.equal(res.barcodeFallback, false, tag + ' no fallback');
+        assert.equal(res.codeNote, '', tag + ' no fallback note');
+        assert.equal(res.note.indexOf(Samples.BARCODE_FALLBACK_NOTE), -1, tag + ' no fallback text');
+        assertDataMatrixResult(res, size, value, tag);
+      }
+    }
+  }
+});
+
+test('editable code value is encoded unchanged and invalid code type or empty code is rejected', () => {
+  for (const value of ['000123', '12345678', '000000000001']) {
+    const fields = codeFields(value);
+    const auto = resFor(Samples.DESIGNS[0], [100, 15], fields, { codeType: 'auto' });
+    assert.equal(auto.code.text, value, value + ' auto encoded value');
+    assert.equal(auto.codeText.text, value, value + ' auto human value');
+    const dm = resFor(Samples.DESIGNS[0], [100, 15], fields, { codeType: 'datamatrix' });
+    assert.equal(dm.code.text, value, value + ' Data Matrix encoded value');
+    assert.equal(dm.codeText.text, value, value + ' Data Matrix human value');
+  }
+  const codeOnly = resFor(Samples.DESIGNS[0], [100, 15], { code: '123456' }, { codeType: 'barcode' });
+  assert.equal(codeOnly.code.text, '123456', 'code-only field encodes value');
+  assert.equal(codeOnly.codeText.text, '123456', 'code-only field updates number below');
+  const override = resFor(Samples.DESIGNS[0], [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'barcode', code: '12345678' });
+  assert.equal(override.code.text, '12345678', 'options.code encodes value');
+  assert.equal(override.codeText.text, '12345678', 'options.code updates number below');
+  const badType = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'qr' });
+  assert.equal(badType.ok, false, 'unknown code type rejected');
+  assert.ok(badType.reason.indexOf('Unknown code type') >= 0, 'unknown code type reason');
+  const empty = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], codeFields(''), { codeType: 'auto' });
+  assert.equal(empty.ok, false, 'empty code rejected');
+  assert.ok(empty.reason.indexOf('Code is required') >= 0, 'empty code reason');
+});
+
+test('real renderer draws a side-2 barcode with quiet zones and leaves the tail blank', async () => {
+  const value = '123456';
+  const size = [100, 15];
+  const res = resFor(Samples.DESIGNS[0], size, codeFields(value), { codeType: 'barcode' });
+  assert.equal(res.codeUsed, 'barcode', 'barcode selected');
+  const cv = await RENDER.LD.bitmap(res.label, codeFields(value), DPI);
+  const dm = DPI / 25.4;
+  assert.equal(cv.width, Math.round(size[0] * dm));
+  assert.equal(cv.height, Math.round(size[1] * dm));
+  const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  let ink = 0;
+  let tailInk = 0;
+  const tailX = Math.ceil(res.label.rattail.printW * dm);
+  for (let y = 0; y < cv.height; y++) {
+    for (let x = 0; x < cv.width; x++) {
+      const i = (y * cv.width + x) * 4;
+      if (px[i] < 245 || px[i + 1] < 245 || px[i + 2] < 245) {
+        ink++;
+        if (x >= tailX) tailInk++;
+      }
+    }
+  }
+  assert.ok(ink > 0, 'barcode rendered ink');
+  assert.equal(tailInk, 0, 'barcode leaves tail blank');
+
+  const code = res.code;
+  const quiet = code.quietModulesEach * code.moduleMm;
+  const y0 = Math.ceil((code.y + 0.1) * dm);
+  const y1 = Math.floor((code.y + code.h - 0.1) * dm);
+  const leftX0 = Math.ceil((code.x + 0.1) * dm);
+  const leftX1 = Math.floor((code.x + quiet - 0.1) * dm);
+  const rightX0 = Math.ceil((code.x + code.w - quiet + 0.1) * dm);
+  const rightX1 = Math.floor((code.x + code.w - 0.1) * dm);
+  let quietInk = 0;
+  for (let y = y0; y < y1; y++) {
+    for (let x = leftX0; x < leftX1; x++) {
+      const i = (y * cv.width + x) * 4;
+      if (px[i] < 245 || px[i + 1] < 245 || px[i + 2] < 245) quietInk++;
+    }
+    for (let x = rightX0; x < rightX1; x++) {
+      const i = (y * cv.width + x) * 4;
+      if (px[i] < 245 || px[i + 1] < 245 || px[i + 2] < 245) quietInk++;
+    }
+  }
+  assert.equal(quietInk, 0, 'full quiet zones stay white');
+});

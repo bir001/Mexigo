@@ -18,6 +18,7 @@
   .controls select, .controls input { font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111827; background: #fff; border: 1px solid #c7d0dd; border-radius: 7px; padding: 8px 9px; min-height: 34px; }
   .controls input[type="number"] { width: 88px; }
   .controls input#custom-area { width: 112px; }
+  .controls input#code-value { width: 170px; }
   .custom-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
   .custom-controls[hidden] { display: none; }
   button.apply { appearance: none; border: 1px solid #111827; border-radius: 7px; background: #fff; color: #111827; font: 600 12px/1 system-ui, sans-serif; padding: 9px 12px; cursor: pointer; min-height: 34px; }
@@ -64,6 +65,16 @@
           <option value="custom">Custom size / area…</option>
         </select>
       </label>
+      <label for="code-type">Code type
+        <select id="code-type">
+          <option value="auto">Auto</option>
+          <option value="barcode">Barcode (Code 128)</option>
+          <option value="datamatrix">Data Matrix</option>
+        </select>
+      </label>
+      <label for="code-value">Code value
+        <input id="code-value" type="text" value="001234567897" inputmode="numeric" autocomplete="off" spellcheck="false">
+      </label>
       <div id="custom-controls" class="custom-controls" hidden>
         <label>Width (mm)
           <input id="custom-w" type="number" min="10" step="0.5" value="92" inputmode="decimal">
@@ -103,6 +114,8 @@
   var customApply = document.getElementById('custom-apply');
   var sizeInfo = document.getElementById('size-info');
   var stockList = document.getElementById('stock-list');
+  var codeTypeSelect = document.getElementById('code-type');
+  var codeValueInput = document.getElementById('code-value');
 
   if (!S || !renderer) {
     root.innerHTML = '<p class="error">Could not load the sample compiler or the label renderer.</p>';
@@ -114,20 +127,23 @@
   }
 
   var fieldNames = [
-    ['Shop', S.SAMPLE_FIELDS.shopName],
-    ['Item', S.SAMPLE_FIELDS.item],
-    ['Purity', S.SAMPLE_FIELDS.purity],
-    ['Weight', S.SAMPLE_FIELDS.weight],
-    ['Gross', S.SAMPLE_FIELDS.grossWeight],
-    ['Net', S.SAMPLE_FIELDS.netWeight],
-    ['Price', S.SAMPLE_FIELDS.price],
-    ['Making', S.SAMPLE_FIELDS.making],
-    ['HUID', S.SAMPLE_FIELDS.huid],
-    ['Code', S.SAMPLE_FIELDS.code]
+    ['Shop', 'shopName'],
+    ['Item', 'item'],
+    ['Purity', 'purity'],
+    ['Weight', 'weight'],
+    ['Gross', 'grossWeight'],
+    ['Net', 'netWeight'],
+    ['Price', 'price'],
+    ['Making', 'making'],
+    ['HUID', 'huid'],
+    ['Code', 'code']
   ];
-  fieldsBox.innerHTML = fieldNames.map(function (f) {
-    return '<span class="chip"><b>' + esc(f[0]) + ':</b> ' + esc(f[1]) + '</span>';
-  }).join('');
+  function renderFieldChips(fields) {
+    fieldsBox.innerHTML = fieldNames.map(function (f) {
+      return '<span class="chip"><b>' + esc(f[0]) + ':</b> ' + esc(fields[f[1]]) + '</span>';
+    }).join('');
+  }
+  renderFieldChips(S.SAMPLE_FIELDS);
 
   var stockParts = S.JEWEL_SIZES.map(function (sz) {
     var pw = S.printWidthFor(sz[0], sz[1]);
@@ -204,6 +220,13 @@
       sizeInfo.textContent = sel.size[0] + ' × ' + sel.size[1] + ' mm · invalid printable area';
     }
 
+    var codeValue = String(codeValueInput ? codeValueInput.value : S.SAMPLE_FIELDS.code).trim();
+    var fields = Object.assign({}, S.SAMPLE_FIELDS, { code: codeValue, codeText: codeValue });
+    var compileOptions = Object.assign({}, sel.options, {
+      codeType: codeTypeSelect ? codeTypeSelect.value : 'auto'
+    });
+    renderFieldChips(fields);
+
     for (var i = 0; i < S.DESIGNS.length; i++) {
       var design = S.DESIGNS[i];
       var section = document.createElement('section');
@@ -223,7 +246,7 @@
       var meta = section.querySelector('.meta');
       var box = section.querySelector('.canvas-box');
       var actions = section.querySelector('.actions');
-      var res = S.compileSample(design.id, sel.size, S.SAMPLE_FIELDS, sel.options);
+      var res = S.compileSample(design.id, sel.size, fields, compileOptions);
       if (!res.ok) {
         meta.textContent = 'Could not compile';
         box.innerHTML = '<p class="error"></p>';
@@ -231,18 +254,22 @@
         continue;
       }
       try {
-        var cv = await renderer.bitmap(res.label, S.SAMPLE_FIELDS, res.dpi || 203);
+        var cv = await renderer.bitmap(res.label, fields, res.dpi || 203);
         if (token !== renderToken) return;
         cv.className = 'preview';
         cv.setAttribute('role', 'img');
         cv.setAttribute('aria-label', design.name + ' label, ' + sel.size[0] + ' by ' + sel.size[1] + ' millimetres');
         box.appendChild(cv);
         var url = cv.toDataURL('image/png');
+        var codeMeta = res.codeUsed === 'barcode'
+          ? 'Barcode (Code 128) ' + res.barcode.tier + ' (' + res.barcode.dots + '-dot module, ' +
+            res.barcode.barHeight + ' mm bars)'
+          : 'Data Matrix ' + res.dm.tier + ' (' + res.dm.metrics.modulesPerSide + '×' + res.dm.metrics.modulesPerSide +
+            ', qz ' + res.dm.metrics.quietModulesEach + ')';
         meta.innerHTML = '<b>' + res.includedFields.length + ' fields</b> · printable ' + res.printable.total +
-          ' mm · Data Matrix ' + res.dm.tier + ' (' + res.dm.metrics.modulesPerSide + '×' + res.dm.metrics.modulesPerSide +
-          ', qz ' + res.dm.metrics.quietModulesEach + ')' +
+          ' mm · ' + codeMeta +
           (res.droppedFields.length ? ' · dropped: ' + esc(res.droppedFields.join(', ')) : ' · all fields shown');
-        if (res.droppedFields.length) {
+        if (res.note) {
           var drop = document.createElement('p');
           drop.className = 'drop-note';
           drop.textContent = res.note;
@@ -277,6 +304,16 @@
   [customW, customH, customArea].forEach(function (input) {
     input.addEventListener('change', render);
   });
+  if (codeTypeSelect) codeTypeSelect.addEventListener('change', render);
+  if (codeValueInput) {
+    codeValueInput.value = S.SAMPLE_FIELDS.code;
+    var codeTimer = 0;
+    codeValueInput.addEventListener('input', function () {
+      clearTimeout(codeTimer);
+      codeTimer = setTimeout(render, 160);
+    });
+    codeValueInput.addEventListener('change', render);
+  }
 
   syncCustom();
   await render();

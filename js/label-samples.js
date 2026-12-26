@@ -53,6 +53,17 @@
     codeText: 'Code'
   });
 
+  const CODE_TYPES = Object.freeze(['auto', 'barcode', 'datamatrix']);
+  const BARCODE_FALLBACK_NOTE = 'Barcode does not fit this size - using Data Matrix';
+
+  function normalizeCodeType(value) {
+    const raw = String(value == null ? '' : value).trim().toLowerCase();
+    if (raw === '' || raw === 'auto') return 'auto';
+    if (raw === 'barcode' || raw === 'code128' || raw === 'code-128' || raw === '1d') return 'barcode';
+    if (raw === 'datamatrix' || raw === 'data-matrix' || raw === 'dm') return 'datamatrix';
+    return null;
+  }
+
   function row(key, label, fields) {
     return Object.freeze({ key: key, label: label, fields: Object.freeze(fields) });
   }
@@ -142,6 +153,8 @@
   Object.freeze(DESIGNS);
 
   function round3(n) { return Math.round(n * 1000) / 1000; }
+  function ceil3(n) { return Math.ceil(n * 1000 - 1e-9) / 1000; }
+  function floor3(n) { return Math.floor(n * 1000 + 1e-9) / 1000; }
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
   function lineBox(fs, lsp) { return round3(fs * lsp + 0.01); }
   function measure(textValue, fs, bold) {
@@ -160,7 +173,10 @@
       out[k] = v === undefined || v === null ? '' : String(v).trim();
     });
     out.code = code;
-    if (!out.codeText && code) out.codeText = code;
+    // The editable code value drives the number below the code unless a
+    // distinct human-readable codeText was explicitly supplied.
+    const explicitCodeText = out.codeText !== '' && out.codeText !== SAMPLE_FIELDS.codeText;
+    if (!explicitCodeText) out.codeText = code;
     return out;
   }
 
@@ -390,7 +406,68 @@
     };
   }
 
-  function buildSide2(ctx, includeCode) {
+  function makeBarcodeElement(code, width, height, tier, dots, info, x, y) {
+    return {
+      id: 'code-barcode', type: 'barcode', sym: 'code128',
+      x: round3(x), y: round3(y), w: width, h: height,
+      text: code, show: 0, set: 'auto', fs: 0, pos: 'below', rot: 0,
+      role: 'code', required: true, fit: 0,
+      moduleTier: tier, moduleDots: dots, moduleMm: width / info.totalModules,
+      totalModules: info.totalModules, quietModulesEach: info.quietModulesEach,
+      quietModules: info.quietModulesEach, barHeight: height
+    };
+  }
+
+  function buildBarcodeSide2(ctx, includeCode) {
+    const box = ctx.backBox;
+    // A barcode always carries its human-readable number below it.
+    if (!includeCode) return null;
+    const info = Fit.barcodeMetrics(ctx.code, { dpi: ctx.dpi, set: 'auto' });
+    if (!info.ok) return { error: info.error || 'Invalid Code 128 value' };
+    const gap = 0.4;
+    const minBarH = Fit.FLOORS.barcode.minBarHeightMm;
+    const maxCodeH = box.h - minBarH - gap;
+    if (maxCodeH + 1e-6 < MIN_FS * CODE_LSP) return null;
+    const codeRatio = measure(ctx.fields.codeText, 1, 0) - 0.02;
+    const maxHFs = (maxCodeH - 0.01) / CODE_LSP;
+    const maxWFs = (box.w - 0.02) / Math.max(1e-9, codeRatio);
+    const codeFs = Math.floor(Math.min(2.8, maxHFs, maxWFs) * 100) / 100;
+    if (codeFs + 1e-6 < MIN_FS) return null;
+    const codeH = lineBox(codeFs, CODE_LSP);
+    if (!boxFitsText(ctx.fields.codeText, codeFs, 0, box.w)) return null;
+    if (codeH > maxCodeH + 1e-6) return null;
+    let barH = Math.min(Fit.FLOORS.barcode.preferredBarHeightMm, box.h - gap - codeH);
+    barH = floor3(barH);
+    if (barH + 1e-6 < minBarH) return null;
+    const totalH = barH + gap + codeH;
+    if (totalH > box.h + 1e-6) return null;
+
+    const tiers = [
+      { tier: 'preferred', width: ceil3(info.preferredWidthMm), dots: info.preferredDotsPerModule },
+      { tier: 'floor', width: ceil3(info.minWidthMm), dots: info.minDotsPerModule }
+    ];
+    for (let i = 0; i < tiers.length; i++) {
+      const t = tiers[i];
+      if (!(t.width > 0) || !isFinite(t.width)) continue;
+      if (t.width > box.w + 1e-6) continue;
+      const moduleMm = t.width / info.totalModules;
+      if (moduleMm + 1e-6 < info.minModuleMm) continue;
+      const startY = box.y + (box.h - totalH) / 2;
+      const bcX = box.x + (box.w - t.width) / 2;
+      const els = [makeBarcodeElement(ctx.code, t.width, barH, t.tier, t.dots, info, bcX, startY)];
+      const codeY = startY + barH + gap;
+      els.push(makeText('code-human', box.x, codeY, box.w, codeH, ctx.fields.codeText,
+        codeFs, CODE_LSP, 0, 'c', { field: 'codeText', humanCode: true }));
+      return {
+        els: els, tier: t.tier, width: t.width, height: barH, barHeight: barH,
+        dots: t.dots, moduleMm: moduleMm, metrics: info,
+        codeIncluded: true, codeFs: codeFs
+      };
+    }
+    return null;
+  }
+
+  function buildDataMatrixSide2(ctx, includeCode) {
     const box = ctx.backBox;
     const info = Fit.datamatrixMetrics(ctx.code, { dpi: ctx.dpi, qz: 1 });
     if (!info.ok) return { error: info.error || 'Invalid Data Matrix value' };
@@ -444,13 +521,34 @@
     return null;
   }
 
-  function buildTemplate(ctx, design, content, active, includeCode) {
+  function buildSide2(ctx, includeCode, codeType) {
+    if (codeType === 'datamatrix') {
+      const dm = buildDataMatrixSide2(ctx, includeCode);
+      if (dm && !dm.error && dm.els) dm.kind = 'datamatrix';
+      return dm;
+    }
+    const bc = buildBarcodeSide2(ctx, includeCode);
+    if (bc && !bc.error && bc.els) {
+      bc.kind = 'barcode';
+      return bc;
+    }
+    const dm = buildDataMatrixSide2(ctx, includeCode);
+    if (dm && !dm.error && dm.els) {
+      dm.kind = 'datamatrix';
+      dm.barcodeFallback = true;
+      dm.barcodeError = bc && bc.error ? bc.error : null;
+      return dm;
+    }
+    return dm || bc;
+  }
+
+  function buildTemplate(ctx, design, content, active, includeCode, codeType) {
     const layout = LAYOUTS.find(function (l) { return l.id === design.layoutId; });
     if (!layout) return null;
     const rows = activeRows(content, ctx.fields, active);
     const side1 = buildSide1(rows, layout, content, ctx.frontBox);
     if (!side1) return null;
-    const side2 = buildSide2(Object.assign({}, ctx, { includeCode: includeCode }), includeCode);
+    const side2 = buildSide2(Object.assign({}, ctx, { includeCode: includeCode }), includeCode, codeType);
     if (!side2 || side2.error || !side2.els) return null;
     const els = side1.concat(side2.els);
     const included = [];
@@ -460,7 +558,13 @@
     if (side2.codeIncluded && included.indexOf('codeText') < 0) included.push('codeText');
     return {
       els: els, rows: rows, side1: side1, side2: side2, included: included,
-      dm: { side: side2.side, tier: side2.tier, metrics: side2.metrics },
+      codeKind: side2.kind,
+      barcodeFallback: !!side2.barcodeFallback,
+      dm: side2.kind === 'datamatrix' ? { side: side2.side, tier: side2.tier, metrics: side2.metrics } : null,
+      barcode: side2.kind === 'barcode' ? {
+        width: side2.width, height: side2.height, barHeight: side2.barHeight,
+        tier: side2.tier, dots: side2.dots, moduleMm: side2.moduleMm, metrics: side2.metrics
+      } : null,
       code: side2.els.find(function (e) { return e.role === 'code'; }),
       codeText: side2.codeIncluded ? side2.els.find(function (e) { return e.humanCode; }) : null
     };
@@ -475,6 +579,10 @@
     const dpi = +opts.dpi || DPI;
     if (!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h)) {
       return { ok: false, designId: design.id, design: design, reason: 'Label width and height must be positive', blockers: [] };
+    }
+    const codeType = normalizeCodeType(opts.codeType);
+    if (!codeType) {
+      return { ok: false, designId: design.id, design: design, reason: 'Unknown code type "' + opts.codeType + '"', blockers: [] };
     }
     const fields = normalizeFields(fieldsInput, opts.code);
     if (!fields.code) return { ok: false, designId: design.id, design: design, reason: 'Code is required', blockers: [] };
@@ -529,7 +637,9 @@
       const dropped = droppedFields.slice();
       if (initialCode && !built.side2.codeIncluded) dropped.push('codeText');
       const labels = dropped.map(function (k) { return FIELD_LABELS[k] || k; });
-      const note = labels.length ? 'Omitted to fit: ' + labels.join(', ') : '';
+      const dropNote = labels.length ? 'Omitted to fit: ' + labels.join(', ') : '';
+      const codeNote = built.barcodeFallback && codeType === 'barcode' ? BARCODE_FALLBACK_NOTE : '';
+      const note = [codeNote, dropNote].filter(Boolean).join(' ');
       const trialLabel = Object.assign({}, label, { els: built.els });
       return {
         ok: true,
@@ -543,12 +653,17 @@
         els: built.els,
         code: built.code,
         codeText: built.codeText,
+        codeType: codeType,
+        codeUsed: built.codeKind,
+        barcodeFallback: built.barcodeFallback,
+        codeNote: codeNote,
         contentSet: design.contentId,
         layoutId: design.layoutId,
         includedFields: includedFields,
         droppedFields: dropped,
         note: note,
         dm: built.dm,
+        barcode: built.barcode,
         preflight: preflight,
         printable: {
           total: A.tailStart, front: A.fold, back: A.tailStart - A.fold,
@@ -561,12 +676,12 @@
 
     for (let step = 0; step <= dropOrder.length; step++) {
       let includeCode = initialCode;
-      let built = buildTemplate(ctx, design, content, active, includeCode);
+      let built = buildTemplate(ctx, design, content, active, includeCode, codeType);
       // If the code line cannot fit even at the minimum size, drop the code
       // line first (lowest priority side-2 item) while keeping side-1 content.
       if (!built && includeCode) {
         includeCode = false;
-        built = buildTemplate(ctx, design, content, active, includeCode);
+        built = buildTemplate(ctx, design, content, active, includeCode, codeType);
       }
       if (built) {
         const trial = Object.assign({}, label, { els: built.els });
@@ -601,6 +716,8 @@
     LAYOUTS: LAYOUTS,
     CONTENT_SETS: CONTENT_SETS,
     SAMPLE_FIELDS: SAMPLE_FIELDS,
+    CODE_TYPES: CODE_TYPES,
+    BARCODE_FALLBACK_NOTE: BARCODE_FALLBACK_NOTE,
     SAMPLE_SIZES: Object.freeze([[92, 12], [100, 15]]),
     JEWEL_SIZES: Fit.JEWEL_SIZES,
     DPI: DPI,
