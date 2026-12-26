@@ -352,8 +352,8 @@ test('tagCapabilities reports which of the 10 stock sizes hold each code at 203 
   assert.equal(cap.datamatrix.format, 'datamatrix');
   assert.deepEqual(cap.datamatrix.fitsTags, allTags);
   assert.deepEqual(cap.datamatrix.preferredTags, allTags);
-  assert.deepEqual(cap.formats.datamatrix.testFirstTags, allTags);
-  assert.deepEqual(cap.formats.datamatrix.scanOkTags, []);
+  assert.deepEqual(cap.formats.datamatrix.testFirstTags, []);
+  assert.deepEqual(cap.formats.datamatrix.scanOkTags, allTags);
   assert.deepEqual(cap.formats.datamatrix.mayNotScanTags, []);
   for (const tag of allTags) {
     const dm = byTag[tag].formats.datamatrix;
@@ -362,9 +362,8 @@ test('tagCapabilities reports which of the 10 stock sizes hold each code at 203 
     assert.equal(dm.preferred, true);
     assert.equal(dm.moduleTier, 'preferred');
     assert.equal(dm.moduleDots, 3);
-    assert.equal(dm.grade, 'Test first');
-    assert.match(dm.gradeReason, /Test first/);
-    assert.match(dm.gradeReason, /real scan/);
+    assert.equal(dm.grade, 'Scan OK');
+    assert.match(dm.gradeReason, /real scan confirmed/);
     assert.ok(close(dm.widthMm, 16 * 3 * 25.4 / 203));
     assert.ok(close(dm.widthMm, dm.heightMm));
   }
@@ -1030,8 +1029,8 @@ test('all 14 verified formats are offered and graded on every stock tag size', (
   assert.equal(byTag['38x25'].formats.ean8.grade, 'Scan OK');
   assert.equal(byTag['38x25'].formats.code128.grade, 'Test first');
   assert.equal(byTag['100x12'].formats.qr.grade, 'May not scan');
-  assert.equal(byTag['100x15'].formats.datamatrix.grade, 'Test first');
-  assert.equal(byTag['38x25'].formats.datamatrix.grade, 'Test first');
+  assert.equal(byTag['100x15'].formats.datamatrix.grade, 'Scan OK');
+  assert.equal(byTag['38x25'].formats.datamatrix.grade, 'Scan OK');
 });
 
 test('fitLayout compiles every verified format with canonical codec output and grades', () => {
@@ -1087,9 +1086,8 @@ test('fitLayout compiles every verified format with canonical codec output and g
       assert.ok(r.code.w > 0 && r.code.h > 0);
       assert.ok(close(r.code.w, r.code.totalModules * r.code.moduleMm));
       if (id === 'datamatrix') {
-        assert.equal(r.grade, 'Test first');
-        assert.match(r.gradeReason, /Test first/);
-        assert.match(r.gradeReason, /real scan/);
+        assert.equal(r.grade, 'Scan OK');
+        assert.match(r.gradeReason, /real scan confirmed/);
         assert.equal(r.moduleTier, 'preferred');
         assert.equal(r.code.sym, 'datamatrix');
         assert.equal(r.code.qz, 1);
@@ -1246,8 +1244,8 @@ test('Data Matrix fits 12x12/14x14 at preferred dots, falls back to 2-dot floor,
   assert.equal(eight.ok, true, eight.reason || '');
   assert.equal(eight.format, 'datamatrix');
   assert.equal(eight.symbology, 'barcode');
-  assert.equal(eight.grade, 'Test first');
-  assert.match(eight.gradeReason, /Test first/);
+  assert.equal(eight.grade, 'Scan OK');
+  assert.match(eight.gradeReason, /real scan confirmed/);
   assert.equal(eight.moduleTier, 'preferred');
   const code8 = eight.els.find(e => e.type === 'barcode');
   assert.equal(code8.sym, 'datamatrix');
@@ -1268,8 +1266,8 @@ test('Data Matrix fits 12x12/14x14 at preferred dots, falls back to 2-dot floor,
   assert.equal(twelve.code.totalModulesPerSide, 16);
   assert.ok(close(twelve.code.w, 16 * 3 * 25.4 / 203));
   assert.ok(close(twelve.code.w, twelve.code.h));
-  assert.equal(twelve.grade, 'Test first');
-  assert.match(twelve.gradeReason, /capped at Test first/);
+  assert.equal(twelve.grade, 'Scan OK');
+  assert.match(twelve.gradeReason, /real scan confirmed/);
 
   const floor = Fit.fitLayout({
     size: [6, 6], format: 'datamatrix', code: '00123456',

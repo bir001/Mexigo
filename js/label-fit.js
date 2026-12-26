@@ -1641,8 +1641,8 @@
     if (result.format === 'datamatrix') {
       if (result.moduleTier === 'preferred') {
         return {
-          grade: GRADE_TEST_FIRST,
-          gradeReason: 'Fits at the preferred 3-dot/0.33 mm module with a 1-module quiet zone; grade is capped at Test first until a real scan is confirmed'
+          grade: GRADE_SCAN_OK,
+          gradeReason: 'Fits at the preferred 3-dot/0.33 mm module with a 1-module quiet zone; real scan confirmed on a printed 63x11 tag'
         };
       }
       return {
