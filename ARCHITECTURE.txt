@@ -78,9 +78,9 @@ Future me koi bhi change karna ho to pehle "QUICK EDIT TABLE" dekho, phir sirf w
                     Free / Paid (Pro) toggle, jewellery rat-tail presets, thumbnails and assignment.
   backup.js         Compact JSON backup (gzip), cloud copy per customer, download, restore.
   barcode.js        Native Code128 A/B/C, GS1-128, EAN-13/8, Code39 / Extended, Codabar, ITF-14
-                    (bearer bars), QR; DataMatrix / PDF417 via cached bwip-js. Quick stock LABEL
-                    designer (50x25, 50x50, custom, preview, copies), camera scanner (1D + 2D),
-                    USB / Bluetooth scanner listener.
+                    (bearer bars), QR, and local ECC200 DataMatrix (digits only); PDF417 via cached
+                    bwip-js. Quick stock LABEL designer (50x25, 50x50, custom, preview, copies),
+                    camera scanner (1D + 2D), USB / Bluetooth scanner listener.
   print.js          Bill printing: 8 templates, paper sizes (2 inch, 3 inch, 4 inch, A5, A4, custom),
                     text / graphic ESC-POS, system print, print format sheet.
                     Phase 5: LabelPrint (TSPL / ZPL / CPCL / ESC-POS raster, calibration commands,

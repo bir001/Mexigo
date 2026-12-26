@@ -2,9 +2,9 @@
 
    The codecs in this module are the only formats treated as verified by the
    form fit engine. Each encoder is covered by tests against known-valid
-   reference output and validation rules. Data Matrix, PDF417, Aztec and
-   Micro QR are intentionally not implemented here: there is no verified
-   offline encoder/reference in this build, so they are listed as skipped.
+   reference output and validation rules. Data Matrix (ECC200, digits only,
+   square 10x10 to 16x16) is implemented locally. PDF417, Aztec and Micro QR
+   are intentionally not implemented here and remain listed as skipped.
 
    Works as window.MX_LABEL_CODECS in the browser and via require() in Node. */
 (function (root, factory) {
@@ -28,7 +28,8 @@
     Object.freeze({ id: 'itf14', name: 'ITF-14', kind: '1d', sample: '18901234567897', quietModulesEach: 10 }),
     Object.freeze({ id: 'codabar', name: 'Codabar', kind: '1d', sample: 'A123456B', quietModulesEach: 10 }),
     Object.freeze({ id: 'msi', name: 'MSI (Mod 10)', kind: '1d', sample: '1234567', quietModulesEach: 10 }),
-    Object.freeze({ id: 'qr', name: 'QR Code', kind: '2d', sample: '001234567897', quietModulesEach: 4 })
+    Object.freeze({ id: 'qr', name: 'QR Code', kind: '2d', sample: '001234567897', quietModulesEach: 4 }),
+    Object.freeze({ id: 'datamatrix', name: 'Data Matrix', kind: '2d', sample: '001234567897', quietModulesEach: 1 })
   ]);
 
   var FORMAT_BY_ID = {};
@@ -36,10 +37,6 @@
   var FORMAT_IDS = Object.freeze(FORMATS.map(function (f) { return f.id; }));
 
   var SKIPPED_FORMATS = Object.freeze([
-    Object.freeze({
-      id: 'datamatrix', name: 'Data Matrix',
-      reason: 'Skipped: no verified offline encoder/reference implementation in this build.'
-    }),
     Object.freeze({
       id: 'pdf417', name: 'PDF417',
       reason: 'Skipped: no verified offline encoder/reference implementation in this build.'
@@ -70,10 +67,11 @@
     'itf14': 'itf14', 'itf-14': 'itf14',
     'codabar': 'codabar',
     'msi': 'msi', 'msi10': 'msi',
-    'qr': 'qr', 'qrcode': 'qr', 'qr-code': 'qr'
+    'qr': 'qr', 'qrcode': 'qr', 'qr-code': 'qr',
+    'datamatrix': 'datamatrix', 'data-matrix': 'datamatrix', 'data_matrix': 'datamatrix',
+    'ecc200': 'datamatrix', 'dm': 'datamatrix'
   };
   var SKIPPED_ALIASES = {
-    'datamatrix': 'datamatrix', 'data-matrix': 'datamatrix', 'data_matrix': 'datamatrix',
     'pdf417': 'pdf417', 'pdf-417': 'pdf417',
     'aztec': 'aztec', 'aztec-code': 'aztec',
     'microqr': 'microqr', 'micro-qr': 'microqr', 'micro_qr': 'microqr'
@@ -1342,6 +1340,444 @@
     });
   }
 
+  /* ---------- Data Matrix ECC200 (digits only, square 10x10 to 16x16) ---------- */
+
+  var DM_SIZES = Object.freeze([
+    Object.freeze({ size: 10, data: 3, ec: 5 }),
+    Object.freeze({ size: 12, data: 5, ec: 7 }),
+    Object.freeze({ size: 14, data: 8, ec: 10 }),
+    Object.freeze({ size: 16, data: 12, ec: 12 })
+  ]);
+
+  function dmSizeSpec(size) {
+    for (var i = 0; i < DM_SIZES.length; i++) {
+      if (DM_SIZES[i].size === size) return DM_SIZES[i];
+    }
+    return null;
+  }
+
+  // GF(256) with primitive polynomial 0x12D (301), as required by ECC200.
+  var DM_EXP = new Array(512), DM_LOG = new Array(256);
+  (function () {
+    var x = 1, i;
+    for (i = 0; i < 255; i++) {
+      DM_EXP[i] = x;
+      DM_LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x12D;
+    }
+    for (i = 255; i < 512; i++) DM_EXP[i] = DM_EXP[i - 255];
+  })();
+
+  function dmGfMul(a, b) {
+    if (!a || !b) return 0;
+    return DM_EXP[DM_LOG[a] + DM_LOG[b]];
+  }
+
+  var DM_GEN_CACHE = {};
+  function dmGenerator(ecCount) {
+    if (DM_GEN_CACHE[ecCount]) return DM_GEN_CACHE[ecCount];
+    var g = [1];
+    for (var i = 1; i <= ecCount; i++) {
+      var next = new Array(g.length + 1);
+      for (var j = 0; j < next.length; j++) next[j] = 0;
+      for (var k = 0; k < g.length; k++) {
+        next[k] ^= g[k];
+        next[k + 1] ^= dmGfMul(g[k], DM_EXP[i]);
+      }
+      g = next;
+    }
+    DM_GEN_CACHE[ecCount] = g;
+    return g;
+  }
+
+  function dmReedSolomon(data, ecCount) {
+    var gen = dmGenerator(ecCount);
+    var res = data.slice();
+    for (var z = 0; z < ecCount; z++) res.push(0);
+    for (var i = 0; i < data.length; i++) {
+      var coef = res[i];
+      if (!coef) continue;
+      for (var j = 0; j < gen.length; j++) {
+        res[i + j] ^= dmGfMul(gen[j], coef);
+      }
+    }
+    return res.slice(data.length);
+  }
+
+  // Standard ECC200 placement map for the inner data region (size - 2 square).
+  // positions[pos * 8 + bit] is the row-major inner cell for codeword bit (MSB first).
+  var DM_PLAN_CACHE = {};
+  function dmPlacementPlan(size) {
+    if (DM_PLAN_CACHE[size]) return DM_PLAN_CACHE[size];
+    var spec = dmSizeSpec(size);
+    if (!spec) throw new Error('Unsupported Data Matrix size ' + size);
+    var inner = size - 2;
+    var totalCodewords = spec.data + spec.ec;
+    var positions = new Array(totalCodewords * 8);
+    var used = new Uint8Array(inner * inner);
+
+    function module(row, col, pos, bit) {
+      if (row < 0) {
+        row += inner;
+        col += 4 - ((inner + 4) % 8);
+      }
+      if (col < 0) {
+        col += inner;
+        row += 4 - ((inner + 4) % 8);
+      }
+      if (row < 0 || row >= inner || col < 0 || col >= inner) {
+        throw new Error('Data Matrix placement out of bounds');
+      }
+      var idx = row * inner + col;
+      if (used[idx]) throw new Error('Data Matrix placement overlap');
+      used[idx] = 1;
+      positions[pos * 8 + (bit - 1)] = idx;
+    }
+
+    function utah(row, col, pos) {
+      module(row - 2, col - 2, pos, 1);
+      module(row - 2, col - 1, pos, 2);
+      module(row - 1, col - 2, pos, 3);
+      module(row - 1, col - 1, pos, 4);
+      module(row - 1, col, pos, 5);
+      module(row, col - 2, pos, 6);
+      module(row, col - 1, pos, 7);
+      module(row, col, pos, 8);
+    }
+
+    function corner1(pos) {
+      module(inner - 1, 0, pos, 1);
+      module(inner - 1, 1, pos, 2);
+      module(inner - 1, 2, pos, 3);
+      module(0, inner - 2, pos, 4);
+      module(0, inner - 1, pos, 5);
+      module(1, inner - 1, pos, 6);
+      module(2, inner - 1, pos, 7);
+      module(3, inner - 1, pos, 8);
+    }
+
+    function corner2(pos) {
+      module(inner - 3, 0, pos, 1);
+      module(inner - 2, 0, pos, 2);
+      module(inner - 1, 0, pos, 3);
+      module(0, inner - 4, pos, 4);
+      module(0, inner - 3, pos, 5);
+      module(0, inner - 2, pos, 6);
+      module(0, inner - 1, pos, 7);
+      module(1, inner - 1, pos, 8);
+    }
+
+    function corner3(pos) {
+      module(inner - 3, 0, pos, 1);
+      module(inner - 2, 0, pos, 2);
+      module(inner - 1, 0, pos, 3);
+      module(0, inner - 2, pos, 4);
+      module(0, inner - 1, pos, 5);
+      module(1, inner - 1, pos, 6);
+      module(2, inner - 1, pos, 7);
+      module(3, inner - 1, pos, 8);
+    }
+
+    function corner4(pos) {
+      module(inner - 1, 0, pos, 1);
+      module(inner - 1, inner - 1, pos, 2);
+      module(0, inner - 3, pos, 3);
+      module(0, inner - 2, pos, 4);
+      module(0, inner - 1, pos, 5);
+      module(1, inner - 3, pos, 6);
+      module(1, inner - 2, pos, 7);
+      module(1, inner - 1, pos, 8);
+    }
+
+    var pos = 0, row = 4, col = 0;
+    do {
+      if (row === inner && col === 0) corner1(pos++);
+      if (row === inner - 2 && col === 0 && (inner % 4 !== 0)) corner2(pos++);
+      if (row === inner - 2 && col === 0 && (inner % 8 === 4)) corner3(pos++);
+      if (row === inner + 4 && col === 2 && (inner % 8 === 0)) corner4(pos++);
+      do {
+        if (row < inner && col >= 0 && !used[row * inner + col]) utah(row, col, pos++);
+        row -= 2;
+        col += 2;
+      } while (row >= 0 && col < inner);
+      row += 1;
+      col += 3;
+      do {
+        if (row >= 0 && col < inner && !used[row * inner + col]) utah(row, col, pos++);
+        row += 2;
+        col -= 2;
+      } while (row < inner && col >= 0);
+      row += 3;
+      col += 1;
+    } while (row < inner || col < inner);
+
+    for (var pi = 0; pi < positions.length; pi++) {
+      if (positions[pi] === undefined) throw new Error('Data Matrix placement incomplete');
+    }
+
+    // For 12x12 and 16x16, the lower-right 2x2 of the data region is fixed:
+    // the diagonal pair is dark, the other two modules stay light.
+    var fixedDark = [];
+    for (var r = 0; r < inner; r++) {
+      for (var c = 0; c < inner; c++) {
+        if (used[r * inner + c]) continue;
+        if (r === inner - 2 && c === inner - 2) fixedDark.push(r * inner + c);
+        else if (r === inner - 1 && c === inner - 1) fixedDark.push(r * inner + c);
+        else if (!((r === inner - 2 && c === inner - 1) || (r === inner - 1 && c === inner - 2))) {
+          throw new Error('Unexpected unassigned Data Matrix module');
+        }
+      }
+    }
+
+    var plan = { inner: inner, positions: positions, fixedDark: fixedDark };
+    DM_PLAN_CACHE[size] = plan;
+    return plan;
+  }
+
+  function dmEncodeCodewords(value) {
+    var raw = String(value == null ? '' : value);
+    if (!raw) return fail('datamatrix', 'Data Matrix value is empty');
+    if (!/^\d+$/.test(raw)) return fail('datamatrix', 'Data Matrix accepts digits 0-9 only');
+    var payload = [];
+    var i;
+    for (i = 0; i + 1 < raw.length; i += 2) {
+      payload.push(130 + parseInt(raw.substr(i, 2), 10));
+    }
+    if (raw.length % 2) {
+      // A single trailing digit uses ASCII encodation: codeword = ASCII + 1.
+      payload.push(49 + (+raw.charAt(raw.length - 1)));
+    }
+    var spec = null;
+    for (i = 0; i < DM_SIZES.length; i++) {
+      if (payload.length <= DM_SIZES[i].data) { spec = DM_SIZES[i]; break; }
+    }
+    if (!spec) return fail('datamatrix', 'Data Matrix supports at most 24 digits in a 16x16 symbol');
+    var data = payload.slice();
+    if (data.length < spec.data) {
+      data.push(129); // first pad codeword
+      while (data.length < spec.data) {
+        var position = data.length + 1; // 1-based position of this pad codeword
+        var pad = 129 + ((position * 149) % 253) + 1;
+        if (pad > 254) pad -= 254;
+        data.push(pad);
+      }
+    }
+    var ec = dmReedSolomon(data, spec.ec);
+    return {
+      ok: true,
+      format: 'datamatrix',
+      raw: raw,
+      spec: spec,
+      payloadCodewords: payload,
+      dataCodewords: data,
+      ecCodewords: ec,
+      codewords: data.concat(ec)
+    };
+  }
+
+  function dmComposeModules(size, encoded) {
+    var inner = size - 2;
+    var plan = dmPlacementPlan(size);
+    var grid = new Uint8Array(inner * inner);
+    for (var pos = 0; pos < encoded.codewords.length; pos++) {
+      var cw = encoded.codewords[pos];
+      for (var bit = 0; bit < 8; bit++) {
+        var idx = plan.positions[pos * 8 + bit];
+        grid[idx] = (cw & (1 << (7 - bit))) ? 1 : 0;
+      }
+    }
+    for (var fi = 0; fi < plan.fixedDark.length; fi++) grid[plan.fixedDark[fi]] = 1;
+
+    var modules = new Array(size);
+    var flat = new Uint8Array(size * size);
+    var rr, cc;
+    for (rr = 0; rr < size; rr++) {
+      modules[rr] = new Array(size);
+      for (cc = 0; cc < size; cc++) modules[rr][cc] = false;
+    }
+    for (rr = 0; rr < size; rr++) {
+      for (cc = 0; cc < size; cc++) {
+        var dark;
+        if (cc === 0) dark = true;                        // solid left finder
+        else if (rr === size - 1) dark = true;            // solid bottom finder
+        else if (rr === 0) dark = (cc % 2 === 0);         // top timing
+        else if (cc === size - 1) dark = (rr % 2 === 1);  // right timing
+        else dark = !!grid[(rr - 1) * inner + (cc - 1)];
+        modules[rr][cc] = dark;
+        flat[rr * size + cc] = dark ? 1 : 0;
+      }
+    }
+    return { modules: modules, flat: flat };
+  }
+
+  function dmReadCell(v) {
+    if (typeof v === 'string') return v === '1' || v === '#' || v === 'X' || v === 'x';
+    return !!v;
+  }
+
+  function datamatrixInfo(value, opts) {
+    var o = opts || {};
+    var raw = String(value == null ? '' : value);
+    var enc = dmEncodeCodewords(raw);
+    if (!enc.ok) return enc;
+    var qzRaw = o.qz === undefined ? 1 : +o.qz;
+    var qz = isFinite(qzRaw) ? Math.max(0, Math.min(8, qzRaw)) : 1;
+    var size = enc.spec.size;
+    return {
+      ok: true,
+      format: 'datamatrix',
+      kind: '2d',
+      name: 'Data Matrix',
+      value: raw,
+      text: raw,
+      digits: raw.length,
+      size: size,
+      n: size,
+      modulesPerSide: size,
+      symbolModules: size,
+      dataCapacity: enc.spec.data,
+      ecCapacity: enc.spec.ec,
+      dataCodewords: enc.dataCodewords.slice(),
+      ecCodewords: enc.ecCodewords.slice(),
+      codewords: enc.codewords.slice(),
+      payloadCodewords: enc.payloadCodewords.slice(),
+      quietModulesEach: qz,
+      quietModules: qz * 2,
+      totalModulesPerSide: size + qz * 2,
+      totalModules: size + qz * 2
+    };
+  }
+
+  function datamatrixMatrix(value, opts) {
+    var info = datamatrixInfo(value, opts);
+    if (!info.ok) return info;
+    var composed = dmComposeModules(info.modulesPerSide, info);
+    var matrix = Object.assign({}, info, {
+      modules: composed.modules,
+      flat: composed.flat,
+      moduleCount: info.modulesPerSide,
+      dark: function (row, col) {
+        if (row < 0 || row >= info.modulesPerSide || col < 0 || col >= info.modulesPerSide) return false;
+        return !!composed.modules[row][col];
+      }
+    });
+    matrix.decode = function () { return datamatrixDecode(matrix); };
+    return matrix;
+  }
+
+  function datamatrixDecode(input, opts) {
+    var o = opts || {};
+    var rows = null, size = 0;
+    if (input && typeof input === 'object' && !Array.isArray(input)) {
+      if (input.ok === false) return fail('datamatrix', input.error || 'Invalid Data Matrix input');
+      if (Array.isArray(input.modules)) {
+        rows = input.modules;
+        size = +(input.modulesPerSide || input.size || input.n || input.moduleCount || rows.length);
+      } else if (input.flat && (input.modulesPerSide || input.size || input.n || input.moduleCount || o.size || o.n)) {
+        size = +(input.modulesPerSide || input.size || input.n || input.moduleCount || o.size || o.n);
+        if (!isFinite(size) || size <= 0) return fail('datamatrix', 'Data Matrix decode needs a valid symbol size');
+        rows = [];
+        for (var r0 = 0; r0 < size; r0++) {
+          var row0 = new Array(size);
+          for (var c0 = 0; c0 < size; c0++) row0[c0] = dmReadCell(input.flat[r0 * size + c0]);
+          rows.push(row0);
+        }
+      }
+    } else if (Array.isArray(input)) {
+      if (input.length && (Array.isArray(input[0]) || typeof input[0] === 'string')) {
+        rows = input.map(function (row) {
+          if (typeof row === 'string') {
+            return row.split('').map(function (ch) { return ch === '1' || ch === '#' || ch === 'X' || ch === 'x'; });
+          }
+          return row.map(dmReadCell);
+        });
+        size = rows.length;
+      } else {
+        size = +(o.size || o.n || o.modulesPerSide || Math.round(Math.sqrt(input.length)));
+        if (!isFinite(size) || size <= 0 || size * size !== input.length) {
+          return fail('datamatrix', 'Flat Data Matrix input needs an explicit symbol size');
+        }
+        rows = [];
+        for (var r1 = 0; r1 < size; r1++) {
+          var row1 = new Array(size);
+          for (var c1 = 0; c1 < size; c1++) row1[c1] = dmReadCell(input[r1 * size + c1]);
+          rows.push(row1);
+        }
+      }
+    }
+    if (!rows) return fail('datamatrix', 'Data Matrix decode needs modules or a flat module array');
+    if (!size || rows.length !== size) return fail('datamatrix', 'Data Matrix module rows do not match the symbol size');
+    for (var rv = 0; rv < size; rv++) {
+      if (!Array.isArray(rows[rv]) || rows[rv].length !== size) return fail('datamatrix', 'Data Matrix modules must form a square grid');
+    }
+    var spec = dmSizeSpec(size);
+    if (!spec) return fail('datamatrix', 'Data Matrix size must be 10x10, 12x12, 14x14 or 16x16');
+    for (var rr = 0; rr < size; rr++) {
+      for (var cc = 0; cc < size; cc++) {
+        rows[rr][cc] = dmReadCell(rows[rr][cc]);
+        if (cc === 0 && !rows[rr][cc]) return fail('datamatrix', 'Data Matrix left finder pattern is invalid');
+        if (rr === size - 1 && !rows[rr][cc]) return fail('datamatrix', 'Data Matrix bottom finder pattern is invalid');
+        if (rr === 0 && rows[rr][cc] !== (cc % 2 === 0)) return fail('datamatrix', 'Data Matrix top timing pattern is invalid');
+        if (cc === size - 1 && rows[rr][cc] !== (rr % 2 === 1)) return fail('datamatrix', 'Data Matrix right timing pattern is invalid');
+      }
+    }
+    var plan = dmPlacementPlan(size);
+    var inner = size - 2;
+    var codewords = new Array(spec.data + spec.ec);
+    for (var pos = 0; pos < codewords.length; pos++) {
+      var value = 0;
+      for (var bit = 0; bit < 8; bit++) {
+        var idx = plan.positions[pos * 8 + bit];
+        var ir = Math.floor(idx / inner) + 1;
+        var ic = (idx % inner) + 1;
+        value = (value << 1) | (rows[ir][ic] ? 1 : 0);
+      }
+      codewords[pos] = value;
+    }
+    var data = codewords.slice(0, spec.data);
+    var ec = codewords.slice(spec.data);
+    var expectedEc = dmReedSolomon(data, spec.ec);
+    var ecValid = true;
+    for (var ei = 0; ei < ec.length; ei++) {
+      if (ec[ei] !== expectedEc[ei]) { ecValid = false; break; }
+    }
+    var payload = [];
+    for (var di = 0; di < data.length; di++) {
+      if (data[di] === 129) break;
+      payload.push(data[di]);
+    }
+    var out = '';
+    for (var pi = 0; pi < payload.length; pi++) {
+      var cw = payload[pi];
+      if (cw >= 130 && cw <= 229) {
+        var num = cw - 130;
+        out += (num < 10 ? '0' : '') + String(num);
+      } else if (cw >= 1 && cw <= 128) {
+        var ch = String.fromCharCode(cw - 1);
+        if (ch < '0' || ch > '9') return fail('datamatrix', 'Data Matrix payload contains a non-digit character');
+        out += ch;
+      } else {
+        return fail('datamatrix', 'Data Matrix contains an invalid data codeword');
+      }
+    }
+    return {
+      ok: true,
+      format: 'datamatrix',
+      kind: '2d',
+      name: 'Data Matrix',
+      value: out,
+      text: out,
+      size: size,
+      modulesPerSide: size,
+      dataCodewords: data,
+      ecCodewords: ec,
+      payloadCodewords: payload,
+      codewords: codewords,
+      ecValid: ecValid
+    };
+  }
+
   /* ---------- Public validation / encoding / metrics ---------- */
 
   function encode1d(format, value, opts) {
@@ -1351,6 +1787,7 @@
       return fail(null, sk ? sk.name + ': ' + sk.reason : 'Unsupported barcode format "' + String(format) + '"', sk ? { skipped: sk } : null);
     }
     if (id === 'qr') return fail('qr', 'QR Code is a 2D format; use qrMatrix()');
+    if (id === 'datamatrix') return fail('datamatrix', 'Data Matrix is a 2D format; use datamatrixMatrix()');
     var o = opts || {};
     if (id === 'code128') return c128Encode(value, o);
     if (id === 'gs1-128') return gs1Encode(value, o);
@@ -1380,6 +1817,11 @@
       if (!info.ok) return { ok: false, value: null, error: info.error, msg: info.error };
       return { ok: true, value: info.value, format: id };
     }
+    if (id === 'datamatrix') {
+      var dminfo = datamatrixInfo(value, opts || {});
+      if (!dminfo.ok) return { ok: false, value: null, error: dminfo.error, msg: dminfo.error };
+      return { ok: true, value: dminfo.value, format: id };
+    }
     var enc = encode1d(id, value, opts || {});
     if (!enc.ok) return { ok: false, value: null, error: enc.error, msg: enc.error };
     return { ok: true, value: enc.text, format: id };
@@ -1392,6 +1834,7 @@
       return fail(null, sk ? sk.name + ': ' + sk.reason : 'Unsupported symbology "' + String(format) + '"', sk ? { skipped: sk } : null);
     }
     if (id === 'qr') return qrInfo(value, opts || {});
+    if (id === 'datamatrix') return datamatrixInfo(value, opts || {});
     return encode1d(id, value, opts || {});
   }
 
@@ -1447,6 +1890,16 @@
     qrInfo: qrInfo,
     qrMatrix: qrMatrix,
     qrCapacityBytes: qrCapacityBytes,
+    datamatrixInfo: datamatrixInfo,
+    datamatrixMatrix: datamatrixMatrix,
+    datamatrixDecode: datamatrixDecode,
+    dmInfo: datamatrixInfo,
+    dmMatrix: datamatrixMatrix,
+    dmDecode: datamatrixDecode,
+    datamatrixCapacity: function (size) {
+      var spec = dmSizeSpec(+size);
+      return spec ? { size: spec.size, dataCodewords: spec.data, ecCodewords: spec.ec, maxDigits: spec.data * 2 } : null;
+    },
     utf8Bytes: function (str) {
       var u = utf8BytesChecked(str);
       if (!u.ok) throw new Error(u.error);

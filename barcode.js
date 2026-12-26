@@ -1,5 +1,6 @@
 /* BARCODE & QR SUITE: verified 1D/2D formats delegate to js/label-codecs.js
-   (no network required); legacy bwip-js DataMatrix/PDF417 paths remain for old labels.
+   (no network required). Data Matrix ECC200 and QR are generated locally;
+   legacy bwip-js PDF417 remains for old labels.
    Also keeps the quick stock-label flow and camera / keyboard scanners. */
 const LIBS={},ZXLIB='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',BWIPLIB='https://cdn.jsdelivr.net/npm/bwip-js@4.4.0/dist/bwip-js-min.js',XLSXLIB='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 function loadLib(u){return LIBS[u]||(LIBS[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{delete LIBS[u];toast('Internet is needed once to load this feature');no(new Error('lib'))};document.head.appendChild(s)}))}
@@ -15,13 +16,15 @@ const code39Map=(()=>{const m={};for(let i=0;i<128;i++){
  else if(i===64)m[i]='%V';else if(i>64&&i<91)m[i]=String.fromCharCode(i);else if(i>90&&i<96)m[i]='%'+String.fromCharCode(64+i-90);
  else if(i===96)m[i]='%W';else if(i>96&&i<123)m[i]='+'+String.fromCharCode(64+i-96);else m[i]='%'+String.fromCharCode(64+i-122);
  }return m})();
-const SYMS=[['code128','Code 128 (A/B/C)'],['gs1-128','GS1-128 (Application Identifiers)'],['code39','Code 39'],['code39ext','Code 39 Extended (legacy)'],['code93','Code 93'],['ean13','EAN-13'],['ean8','EAN-8'],['upca','UPC-A'],['upce','UPC-E'],['itf','ITF (Interleaved 2 of 5)'],['itf14','ITF-14 (bearer bars)'],['codabar','Codabar'],['msi','MSI (Mod 10)'],['qr','QR Code'],['datamatrix','DataMatrix (legacy)'],['pdf417','PDF417 (legacy)']];
+const SYMS=[['code128','Code 128 (A/B/C)'],['gs1-128','GS1-128 (Application Identifiers)'],['code39','Code 39'],['code39ext','Code 39 Extended (legacy)'],['code93','Code 93'],['ean13','EAN-13'],['ean8','EAN-8'],['upca','UPC-A'],['upce','UPC-E'],['itf','ITF (Interleaved 2 of 5)'],['itf14','ITF-14 (bearer bars)'],['codabar','Codabar'],['msi','MSI (Mod 10)'],['qr','QR Code'],['datamatrix','DataMatrix (ECC200)'],['pdf417','PDF417 (legacy)']];
 
 function codecFail(res){const e=new Error(res.error||res.msg||'Invalid barcode value');e.code=res.format||null;e.skipped=res.skipped||null;return e}
 
 const Barcode={
  gen(){return 'BL'+String(Math.floor(Math.random()*1e8)).padStart(8,'0')},
- is2D(sym){const s=String(sym||'').toLowerCase();return s==='qr'||Codecs.normalizeFormat(s)==='qr'||s==='datamatrix'||s==='pdf417'},
+ is2D(sym){const s=String(sym||'').toLowerCase();return this.isQr(s)||this.isDatamatrix(s)||s==='pdf417'},
+ isQr(sym){const s=String(sym||'').toLowerCase();return s==='qr'||Codecs.normalizeFormat(s)==='qr'},
+ isDatamatrix(sym){return Codecs.normalizeFormat(String(sym||''))==='datamatrix'},
  syms:SYMS,
  /* ---------- Code 128 (delegates to verified codec) ---------- */
  c128Codes(txt,opt={}){try{return Codecs.c128Codes(String(txt??''),opt)}catch(e){throw codecFail({error:e.message})}},
@@ -47,6 +50,7 @@ const Barcode={
   const id=Codecs.normalizeFormat(raw);
   if(!id){const sk=Codecs.skippedFormat(raw);throw codecFail(sk?{error:sk.name+': '+sk.reason,skipped:sk}:{error:'Unsupported barcode format "'+raw+'"'})}
   if(id==='qr')throw codecFail({error:'QR Code is a 2D format; use Barcode.qr()'});
+  if(id==='datamatrix')throw codecFail({error:'Data Matrix is a 2D format; use Barcode.datamatrix()'});
   const r=Codecs.metrics(id,v,opt);
   if(!r.ok)throw codecFail(r);
   return{mods:r.mods,text:r.text,quiet:r.quietModulesEach,bits:r.bits,format:id,bearer:r.bearer}},
@@ -62,13 +66,18 @@ const Barcode={
  async qr(txt,opt={}){const ec=['L','M','Q','H'].includes(opt.ec)?opt.ec:'M';const r=Codecs.qrMatrix(String(txt??''),{ec});if(!r.ok)throw codecFail(r);return{n:r.n,version:r.version,ec:r.ec,dark:(row,col)=>r.dark(row,col)}},
  async qrSvg(txt){const m=await this.qr(txt);let d='';for(let r=0;r<m.n;r++){let c=0;while(c<m.n){if(m.dark(r,c)){const s=c;while(c<m.n&&m.dark(r,c))c++;d+=`M${s+4} ${r+4}h${c-s}v1h-${c-s}z`}else c++}}
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m.n+8} ${m.n+8}" shape-rendering="crispEdges"><path d="${d}"/></svg>`},
- /* ---------- legacy 2D paths (DataMatrix / PDF417 for old labels) ---------- */
+ /* ---------- Data Matrix ECC200 (verified local codec, no CDN) ---------- */
+ datamatrix(txt,opt={}){const r=Codecs.datamatrixMatrix(String(txt??''),opt);if(!r.ok)throw codecFail(r);return r},
+ datamatrixSvg(txt,opt={}){const m=this.datamatrix(txt,opt),qz=m.quietModulesEach,tot=m.totalModulesPerSide;let d='';for(let r=0;r<m.n;r++){let c=0;while(c<m.n){if(m.dark(r,c)){const s=c;while(c<m.n&&m.dark(r,c))c++;d+=`M${s+qz} ${r+qz}h${c-s}v1h-${c-s}z`}else c++}}
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tot} ${tot}" shape-rendering="crispEdges"><path d="${d}"/></svg>`},
+ /* ---------- legacy PDF417 path for old labels ---------- */
  async bwip(){if(!window.bwipjs)await loadLib(BWIPLIB);return window.bwipjs},
- bwipOpts(sym,val,opt={}){const s=String(sym).toLowerCase(),o={bcid:s==='datamatrix'?'datamatrix':s==='qr'?'qrcode':'pdf417',text:String(val??''),scale:Math.max(1,+opt.scale||2),includetext:!!opt.show};
+ bwipOpts(sym,val,opt={}){const s=String(sym).toLowerCase(),o={bcid:s==='qr'?'qrcode':'pdf417',text:String(val??''),scale:Math.max(1,+opt.scale||2),includetext:!!opt.show};
   if(s==='pdf417'){o.height=Math.max(3,+opt.height||10);o.columns=Math.max(0,+opt.columns||0)}return o},
- async svg2d(sym,val,opt={}){try{const b=await this.bwip();return b.toSVG(this.bwipOpts(sym,val,opt))}catch(e){return ''}},
- async imageDataUrl(sym,val,opt={}){const raw=String(sym||'').toLowerCase();if(raw==='qr'||Codecs.normalizeFormat(raw)==='qr'){
+ async svg2d(sym,val,opt={}){const raw=String(sym||'').toLowerCase();if(this.isQr(raw)){try{return await this.qrSvg(val)}catch(e){return ''}}if(this.isDatamatrix(raw)){try{return this.datamatrixSvg(val,opt)}catch(e){return ''}}try{const b=await this.bwip();return b.toSVG(this.bwipOpts(raw,val,opt))}catch(e){return ''}},
+ async imageDataUrl(sym,val,opt={}){const raw=String(sym||'').toLowerCase();if(this.isQr(raw)){
    try{const m=await this.qr(val,opt),cv=document.createElement('canvas'),z=6,pad=4;cv.width=cv.height=(m.n+pad*2)*z;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#000';for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)if(m.dark(r,k))c.fillRect((k+pad)*z,(r+pad)*z,z,z);return cv.toDataURL('image/png')}catch(e){return null}}
+  if(this.isDatamatrix(raw)){try{const m=this.datamatrix(val,opt),z=Math.max(1,Math.round(+opt.scale||6)),tot=m.totalModulesPerSide,q=m.quietModulesEach,cv=document.createElement('canvas');cv.width=cv.height=tot*z;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#000';for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)if(m.dark(r,k))c.fillRect((k+q)*z,(r+q)*z,z,z);return cv.toDataURL('image/png')}catch(e){return null}}
   if(!this.is2D(raw))return null;
   try{const b=await this.bwip(),cv=document.createElement('canvas');b.toCanvas(cv,this.bwipOpts(raw,val,opt));return cv.toDataURL('image/png')}catch(e){return null}},
  /* ---------- check digits (legacy label formulas) ---------- */
@@ -83,10 +92,11 @@ const Barcode={
   return r.ok?{ok:true,value:r.value,format:r.format}:{ok:false,msg:r.msg||r.error,error:r.error,format:r.format||null,skipped:r.skipped||undefined}},
  sample(sym){const raw=String(sym||'code128'),s=raw.toLowerCase();
   if(s==='code39ext')return 'Item #42';
-  const sk=Codecs.skippedFormat(raw);
-  if(sk)return sk.id==='datamatrix'?'MX-DM-2026':sk.id==='pdf417'?'MX-PDF417':Codecs.sample('code128');
   const id=Codecs.normalizeFormat(raw);
-  return id?Codecs.sample(id):'BL12345678'}
+  if(id)return Codecs.sample(id);
+  const sk=Codecs.skippedFormat(raw);
+  if(sk)return sk.id==='pdf417'?'MX-PDF417':Codecs.sample('code128');
+  return 'BL12345678'}
 };
 
 /* ---------- quick stock labels (kept backward compatible) ---------- */

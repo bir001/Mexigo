@@ -261,6 +261,30 @@ test('printedWidths reports 203 dpi Code 128 and QR widths including quiet zones
   assert.ok(close(w203.qr.sideMm, 10.8857142857, 1e-6));
   assert.ok(close(w203.qr.quietZoneEachMm, 12 * 25.4 / 203));
 
+  assert.equal(w203.datamatrix.ok, true);
+  assert.equal(w203.datamatrix.format, 'datamatrix');
+  assert.equal(w203.datamatrix.value, '001234567897');
+  assert.equal(w203.datamatrix.modulesPerSide, 14);
+  assert.equal(w203.datamatrix.symbolModules, 14);
+  assert.equal(w203.datamatrix.quietModulesEach, 1);
+  assert.equal(w203.datamatrix.totalModulesPerSide, 16);
+  assert.equal(w203.datamatrix.totalModules, 16);
+  assert.equal(w203.datamatrix.minDotsPerModule, 2);
+  assert.equal(w203.datamatrix.preferredDotsPerModule, 3);
+  assert.equal(w203.datamatrix.minSideDots, 32);
+  assert.equal(w203.datamatrix.preferredSideDots, 48);
+  assert.equal(w203.datamatrix.moduleDots, 3);
+  assert.equal(w203.datamatrix.sideDots, 48);
+  assert.equal(w203.datamatrix.widthMm, w203.datamatrix.heightMm);
+  assert.ok(close(w203.datamatrix.minModuleMm, 2 * 25.4 / 203));
+  assert.ok(close(w203.datamatrix.preferredModuleMm, 3 * 25.4 / 203));
+  assert.ok(close(w203.datamatrix.minSideMm, 32 * 25.4 / 203));
+  assert.ok(close(w203.datamatrix.preferredSideMm, 48 * 25.4 / 203));
+  assert.ok(close(w203.datamatrix.sideMm, 48 * 25.4 / 203));
+  assert.ok(close(w203.datamatrix.sideMm, 6.0059113300, 1e-6));
+  assert.ok(close(w203.datamatrix.minQuietZoneEachMm, 1 * 2 * 25.4 / 203));
+  assert.ok(close(w203.datamatrix.preferredQuietZoneEachMm, 1 * 3 * 25.4 / 203));
+
   const w300 = Fit.printedWidths({ dpi: 300, code: CODE });
   assert.equal(w300.code128.minDotsPerModule, 3);
   assert.equal(w300.code128.preferredDotsPerModule, 4);
@@ -269,6 +293,11 @@ test('printedWidths reports 203 dpi Code 128 and QR widths including quiet zones
   assert.equal(w300.qr.moduleDots, 4);
   assert.equal(w300.qr.sideDots, 116);
   assert.ok(close(w300.qr.sideMm, 116 * 25.4 / 300));
+  assert.equal(w300.datamatrix.minDotsPerModule, 3);
+  assert.equal(w300.datamatrix.preferredDotsPerModule, 4);
+  assert.equal(w300.datamatrix.minSideDots, 48);
+  assert.equal(w300.datamatrix.preferredSideDots, 64);
+  assert.ok(close(w300.datamatrix.preferredSideMm, 64 * 25.4 / 300));
 });
 
 test('tagCapabilities reports which of the 10 stock sizes hold each code at 203 dpi', () => {
@@ -316,6 +345,28 @@ test('tagCapabilities reports which of the 10 stock sizes hold each code at 203 
   for (const tag of ['50x50', '50x25', '38x25']) {
     assert.equal(byTag[tag].qr.fits, true, tag + ' QR must fit');
     assert.ok(close(byTag[tag].qr.widthMm, 87 * 25.4 / 203));
+  }
+
+  const allTags = cap.tags.map(t => t.tag);
+  assert.equal(cap.datamatrix.ok, true);
+  assert.equal(cap.datamatrix.format, 'datamatrix');
+  assert.deepEqual(cap.datamatrix.fitsTags, allTags);
+  assert.deepEqual(cap.datamatrix.preferredTags, allTags);
+  assert.deepEqual(cap.formats.datamatrix.testFirstTags, allTags);
+  assert.deepEqual(cap.formats.datamatrix.scanOkTags, []);
+  assert.deepEqual(cap.formats.datamatrix.mayNotScanTags, []);
+  for (const tag of allTags) {
+    const dm = byTag[tag].formats.datamatrix;
+    assert.equal(dm.fits, true, tag + ' Data Matrix must fit');
+    assert.equal(dm.level, 'preferred');
+    assert.equal(dm.preferred, true);
+    assert.equal(dm.moduleTier, 'preferred');
+    assert.equal(dm.moduleDots, 3);
+    assert.equal(dm.grade, 'Test first');
+    assert.match(dm.gradeReason, /Test first/);
+    assert.match(dm.gradeReason, /real scan/);
+    assert.ok(close(dm.widthMm, 16 * 3 * 25.4 / 203));
+    assert.ok(close(dm.widthMm, dm.heightMm));
   }
 });
 
@@ -501,10 +552,10 @@ test('missing required values, code, or logo return explicit blockers', () => {
   assert.equal(badSize.ok, false);
   assert.equal(badSize.blockers[0].type, 'invalid-size');
 
-  const badSym = Fit.fitLayout({ size: [50, 25], fields: {}, code: CODE, symbology: 'datamatrix' });
+  const badSym = Fit.fitLayout({ size: [50, 25], fields: {}, code: CODE, symbology: 'pdf417' });
   assert.equal(badSym.ok, false);
   assert.equal(badSym.blockers[0].type, 'unsupported-symbology');
-  assert.match(badSym.blockers[0].message, /Data Matrix.*Skipped/);
+  assert.match(badSym.blockers[0].message, /PDF417.*Skipped/);
 
   const badArr = Fit.fitLayout({ size: [50, 25], fields: {}, code: CODE, arrangement: 'grid' });
   assert.equal(badArr.ok, false);
@@ -916,17 +967,17 @@ test('input parsing keeps leading zeros, accepts size strings, and defaults requ
 });
 
 
-test('all 13 verified formats are offered and graded on every stock tag size', () => {
+test('all 14 verified formats are offered and graded on every stock tag size', () => {
   const C = require('../js/label-codecs.js');
   const cap = Fit.tagCapabilities({ dpi: 203 });
   const ids = C.FORMAT_IDS.slice();
   assert.deepEqual(ids.slice().sort(), [
-    'codabar', 'code128', 'code39', 'code93', 'ean13', 'ean8', 'gs1-128',
-    'itf', 'itf14', 'msi', 'qr', 'upca', 'upce'
+    'codabar', 'code128', 'code39', 'code93', 'datamatrix', 'ean13', 'ean8',
+    'gs1-128', 'itf', 'itf14', 'msi', 'qr', 'upca', 'upce'
   ]);
   assert.equal(cap.ok, true);
   assert.deepEqual(Object.keys(cap.formats).sort(), ids.slice().sort());
-  assert.deepEqual(cap.skippedFormats.map(s => s.id), ['datamatrix', 'pdf417', 'aztec', 'microqr']);
+  assert.deepEqual(cap.skippedFormats.map(s => s.id), ['pdf417', 'aztec', 'microqr']);
   for (const s of cap.skippedFormats) assert.match(s.reason, /^Skipped:/);
 
   const allowed = new Set(['Scan OK', 'Test first', 'May not scan']);
@@ -944,6 +995,7 @@ test('all 13 verified formats are offered and graded on every stock tag size', (
     assert.deepEqual(Object.keys(t.formats).sort(), ids.slice().sort());
     assert.deepEqual(t.code128, t.formats.code128);
     assert.deepEqual(t.qr, t.formats.qr);
+    assert.deepEqual(t.datamatrix, t.formats.datamatrix);
     for (const id of ids) {
       const f = t.formats[id];
       assert.equal(f.format, id);
@@ -978,6 +1030,8 @@ test('all 13 verified formats are offered and graded on every stock tag size', (
   assert.equal(byTag['38x25'].formats.ean8.grade, 'Scan OK');
   assert.equal(byTag['38x25'].formats.code128.grade, 'Test first');
   assert.equal(byTag['100x12'].formats.qr.grade, 'May not scan');
+  assert.equal(byTag['100x15'].formats.datamatrix.grade, 'Test first');
+  assert.equal(byTag['38x25'].formats.datamatrix.grade, 'Test first');
 });
 
 test('fitLayout compiles every verified format with canonical codec output and grades', () => {
@@ -995,7 +1049,8 @@ test('fitLayout compiles every verified format with canonical codec output and g
     itf14: '18901234567897',
     codabar: 'A123456B',
     msi: '12345674',
-    qr: '001234567897'
+    qr: '001234567897',
+    datamatrix: '001234567897'
   };
   for (const id of C.FORMAT_IDS) {
     const code = C.sample(id);
@@ -1031,6 +1086,24 @@ test('fitLayout compiles every verified format with canonical codec output and g
       assert.ok(r.code.quietModulesEach > 0);
       assert.ok(r.code.w > 0 && r.code.h > 0);
       assert.ok(close(r.code.w, r.code.totalModules * r.code.moduleMm));
+      if (id === 'datamatrix') {
+        assert.equal(r.grade, 'Test first');
+        assert.match(r.gradeReason, /Test first/);
+        assert.match(r.gradeReason, /real scan/);
+        assert.equal(r.moduleTier, 'preferred');
+        assert.equal(r.code.sym, 'datamatrix');
+        assert.equal(r.code.qz, 1);
+        assert.equal(r.code.quietModulesEach, 1);
+        assert.equal(r.code.quietModules, 2);
+        assert.equal(r.code.modulesPerSide, 14);
+        assert.equal(r.code.symbolModules, 14);
+        assert.equal(r.code.totalModulesPerSide, 16);
+        assert.equal(r.code.totalModules, 16);
+        assert.equal(r.code.moduleDots, 3);
+        assert.ok(close(r.code.moduleMm, 3 * 25.4 / 203));
+        assert.ok(close(r.code.w, 48 * 25.4 / 203));
+        assert.ok(close(r.code.w, r.code.h));
+      }
       if (id === 'itf14') assert.equal(r.code.bearer, true);
       if (id === 'msi') {
         assert.equal(Fit.fitLayout({
@@ -1107,6 +1180,8 @@ test('grading explains hard floors, failures, invalid payloads, and skipped form
     ['itf14', '18901234567898', 'invalid-barcode'],
     ['codabar', 'A1A56B', 'invalid-barcode'],
     ['msi', '1234567A', 'invalid-barcode'],
+    ['datamatrix', 'MX', 'invalid-barcode'],
+    ['datamatrix', '1'.repeat(25), 'invalid-barcode'],
     ['qr', 'a'.repeat(2332), 'invalid-qr']
   ];
   for (const [format, code, type] of bad) {
@@ -1122,8 +1197,6 @@ test('grading explains hard floors, failures, invalid payloads, and skipped form
   }
 
   const skipped = [
-    ['datamatrix', 'datamatrix', 'Data Matrix'],
-    ['Data Matrix', 'datamatrix', 'Data Matrix'],
     ['pdf417', 'pdf417', 'PDF417'],
     ['aztec', 'aztec', 'Aztec'],
     ['micro-qr', 'microqr', 'Micro QR']
@@ -1165,6 +1238,123 @@ test('grading explains hard floors, failures, invalid payloads, and skipped form
   assert.equal(byCodeType.code.text, '04252614');
 });
 
+test('Data Matrix fits 12x12/14x14 at preferred dots, falls back to 2-dot floor, validates, and renders locally', async () => {
+  const eight = Fit.fitLayout({
+    size: [50, 25], format: 'datamatrix', code: '00123456',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(eight.ok, true, eight.reason || '');
+  assert.equal(eight.format, 'datamatrix');
+  assert.equal(eight.symbology, 'barcode');
+  assert.equal(eight.grade, 'Test first');
+  assert.match(eight.gradeReason, /Test first/);
+  assert.equal(eight.moduleTier, 'preferred');
+  const code8 = eight.els.find(e => e.type === 'barcode');
+  assert.equal(code8.sym, 'datamatrix');
+  assert.equal(code8.modulesPerSide, 12);
+  assert.equal(code8.totalModulesPerSide, 14);
+  assert.equal(code8.quietModulesEach, 1);
+  assert.equal(code8.moduleDots, 3);
+  assert.ok(close(code8.w, 14 * 3 * 25.4 / 203));
+  assert.ok(close(code8.w, code8.h));
+  assert.equal(Fit.preflight(eight.label).ok, true);
+
+  const twelve = Fit.fitLayout({
+    size: [50, 25], format: 'datamatrix', code: '001234567897',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(twelve.ok, true, twelve.reason || '');
+  assert.equal(twelve.code.modulesPerSide, 14);
+  assert.equal(twelve.code.totalModulesPerSide, 16);
+  assert.ok(close(twelve.code.w, 16 * 3 * 25.4 / 203));
+  assert.ok(close(twelve.code.w, twelve.code.h));
+  assert.equal(twelve.grade, 'Test first');
+  assert.match(twelve.gradeReason, /capped at Test first/);
+
+  const floor = Fit.fitLayout({
+    size: [6, 6], format: 'datamatrix', code: '00123456',
+    fields: {}, required: []
+  });
+  assert.equal(floor.ok, true, floor.reason || '');
+  assert.equal(floor.moduleTier, 'floor');
+  const fc = floor.els.find(e => e.type === 'barcode');
+  assert.equal(fc.moduleTier, 'floor');
+  assert.equal(fc.moduleDots, 2);
+  assert.ok(close(fc.moduleMm, 2 * 25.4 / 203));
+  assert.ok(close(fc.w, 14 * 2 * 25.4 / 203));
+  assert.equal(floor.grade, 'Test first');
+  assert.match(floor.gradeReason, /hard floor/);
+  assert.match(floor.gradeReason, /Test first/);
+  assert.equal(Fit.preflight(floor.label).ok, true);
+
+  // Data Matrix preflight rejects quiet zone, square, module size, dots, and data errors.
+  const base = twelve.label;
+  let l = cloneLabel(base);
+  let el = l.els.find(e => e.type === 'barcode');
+  el.qz = 0;
+  let pf = Fit.preflight(l);
+  assert.equal(pf.ok, false);
+  assert.ok(types(pf.issues).includes('datamatrix-quiet-zone'));
+
+  l = cloneLabel(base);
+  el = l.els.find(e => e.type === 'barcode');
+  el.qz = 1.5;
+  pf = Fit.preflight(l);
+  assert.equal(pf.ok, false);
+  assert.ok(types(pf.issues).includes('datamatrix-quiet-zone'));
+
+  l = cloneLabel(base);
+  el = l.els.find(e => e.type === 'barcode');
+  el.w = 5;
+  pf = Fit.preflight(l);
+  assert.equal(pf.ok, false);
+  assert.ok(types(pf.issues).includes('datamatrix-square'));
+
+  l = cloneLabel(base);
+  el = l.els.find(e => e.type === 'barcode');
+  el.w = el.h = 3.5;
+  pf = Fit.preflight(l);
+  assert.equal(pf.ok, false);
+  assert.ok(types(pf.issues).includes('datamatrix-module-size'));
+  assert.ok(types(pf.issues).includes('datamatrix-dots'));
+
+  l = cloneLabel(base);
+  el = l.els.find(e => e.type === 'barcode');
+  el.text = 'MX';
+  pf = Fit.preflight(l);
+  assert.equal(pf.ok, false);
+  assert.ok(types(pf.issues).includes('invalid-barcode'));
+
+  // The real local renderer preloads and draws the Data Matrix grid with a quiet zone.
+  RENDER.LD.DMC = {};
+  const cv = await RENDER.LD.bitmap(base, {}, 203);
+  assert.ok(RENDER.LD.DMC['datamatrix|001234567897']);
+  assert.equal(RENDER.LD.DMC['datamatrix|001234567897'].modulesPerSide, 14);
+  const dmScale = 203 / 25.4;
+  const box = Fit.bbox(twelve.els.find(e => e.type === 'barcode'));
+  const x0 = Math.floor(box.x * dmScale), y0 = Math.floor(box.y * dmScale);
+  const x1 = Math.ceil((box.x + box.w) * dmScale), y1 = Math.ceil((box.y + box.h) * dmScale);
+  const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  let darkPx = 0, minX = cv.width, minY = cv.height, maxX = -1, maxY = -1;
+  for (let y = y0; y < y1; y++) {
+    for (let x = x0; x < x1; x++) {
+      const i = (y * cv.width + x) * 4;
+      if (px[i] < 128 && px[i + 1] < 128 && px[i + 2] < 128) {
+        darkPx++;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+  }
+  assert.ok(darkPx > 200, 'Data Matrix must render real dark modules');
+  assert.ok(minX > x0, 'left quiet zone must stay white');
+  assert.ok(minY > y0, 'top quiet zone must stay white');
+  assert.ok(maxX < x1 - 1, 'right quiet zone must stay white');
+  assert.ok(maxY < y1 - 1, 'bottom quiet zone must stay white');
+});
+
 test('printedWidths exposes all verified formats and skips unsupported ones', () => {
   const C = require('../js/label-codecs.js');
   const w = Fit.printedWidths({ dpi: 203 });
@@ -1182,7 +1372,12 @@ test('printedWidths exposes all verified formats and skips unsupported ones', ()
   assert.equal(w.formats.itf.totalModules, 71);
   assert.equal(w.formats.itf14.totalModules, 127);
   assert.equal(w.formats.msi.text, '12345674');
-  assert.equal(w.formats.datamatrix, undefined);
+  assert.equal(w.formats.datamatrix.ok, true);
+  assert.equal(w.formats.datamatrix.modulesPerSide, 14);
+  assert.equal(w.formats.datamatrix.quietModulesEach, 1);
+  assert.equal(w.formats.datamatrix.totalModulesPerSide, 16);
+  assert.equal(w.formats.datamatrix.sideDots, 48);
+  assert.equal(w.datamatrix.format, 'datamatrix');
   const override = Fit.printedWidths({ dpi: 203, payloads: { ean8: '9638507' } });
   assert.equal(override.formats.ean8.text, '96385074');
   assert.equal(override.formats.ean8.symbolModules, 67);
@@ -1193,7 +1388,7 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   const B = RENDER.Barcode;
   const w = Fit.printedWidths({ dpi: 203 });
   for (const id of C.FORMAT_IDS) {
-    if (id === 'qr') continue;
+    if (id === 'qr' || id === 'datamatrix') continue;
     const sample = C.sample(id);
     const info = w.formats[id];
     const v = B.validate(id, sample);
@@ -1214,11 +1409,16 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   assert.equal(B.validate('code128', ' AB ').value, ' AB ');
   assert.equal(B.validate('ean8', '9638507').value, '96385074');
   assert.equal(B.validate('datamatrix', 'MX').ok, false);
-  assert.match(B.validate('datamatrix', 'MX').msg, /Data Matrix.*Skipped/);
-  assert.throws(() => B.bars('datamatrix', 'MX'), /Data Matrix/);
-  assert.equal(B.is2D('datamatrix'), true, 'legacy DataMatrix rendering path remains');
+  assert.match(B.validate('datamatrix', 'MX').msg, /Data Matrix.*digits 0-9 only/);
+  assert.equal(B.validate('datamatrix', '00123456').ok, true);
+  assert.throws(() => B.bars('datamatrix', '00123456'), /Data Matrix/);
+  assert.equal(B.is2D('datamatrix'), true);
+  assert.equal(B.isDatamatrix('datamatrix'), true);
+  assert.equal(B.isDatamatrix('data-matrix'), true);
   assert.equal(B.is2D('qr'), true);
   assert.equal(B.is2D('ean13'), false);
+  assert.equal(B.sample('datamatrix'), '001234567897');
+  assert.equal(B.sample('pdf417'), 'MX-PDF417');
   assert.equal(B.ean13('400638133393').text, '4006381333931');
   assert.equal(B.ean8('9638507').text, '96385074');
   assert.equal(B.sample('gs1-128'), '(10)AB123');
@@ -1243,4 +1443,21 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   const png = await B.imageDataUrl('qr', CODE);
   assert.ok(png && png.startsWith('data:image/png'));
   await assert.rejects(() => B.qr(''), /QR/);
+
+  // Data Matrix is generated locally (no network/CDN), and svg/png output is real.
+  const dm = B.datamatrix('00123456');
+  assert.equal(dm.ok, true);
+  assert.equal(dm.modulesPerSide, 12);
+  assert.equal(dm.dark(0, 0), true);
+  assert.equal(dm.decode().value, '00123456');
+  assert.equal(dm.decode().ecValid, true);
+  const dmSvg = B.datamatrixSvg('00123456');
+  assert.match(dmSvg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.ok(dmSvg.includes('viewBox="0 0 14 14"'));
+  assert.ok(dmSvg.includes('<path d="M1 1h'));
+  const dmPng = await B.imageDataUrl('datamatrix', '00123456');
+  assert.ok(dmPng && dmPng.startsWith('data:image/png'));
+  const dmSvg2d = await B.svg2d('datamatrix', '00123456');
+  assert.ok(dmSvg2d.includes('viewBox="0 0 14 14"'));
+  assert.throws(() => B.datamatrix('MX'), /Data Matrix/);
 });

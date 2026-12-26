@@ -53,6 +53,13 @@
       quietModulesEach: 4,
       ec: 'M'
     }),
+    datamatrix: Object.freeze({
+      minModuleMm: 0.25,
+      minDots: 2,
+      preferredModuleMm: 0.33,
+      preferredDots: 3,
+      quietModulesEach: 1
+    }),
     logo: Object.freeze({ minWmm: 4, minHmm: 4 })
   });
 
@@ -103,7 +110,7 @@
       name: 'Stacked form label',
       family: 'stack',
       slots: Object.freeze(['shopName', 'logo', 'fields', 'code']),
-      symbologies: Object.freeze(['barcode', 'qr']),
+      symbologies: Object.freeze(['barcode', 'qr', 'datamatrix']),
       arrangements: Object.freeze(['side', 'stack']),
       textSizes: TEXT_SIZES,
       spacing: LAYOUT_SPACING,
@@ -367,6 +374,7 @@
     }
     const dpi = finitePositive(o.dpi) || 203;
     if (id === 'qr') return qrMetrics(value, Object.assign({}, o, { dpi: dpi }));
+    if (id === 'datamatrix') return datamatrixMetrics(value, Object.assign({}, o, { dpi: dpi }));
     const info = Codecs.metrics(id, value, o);
     if (!info.ok) return info;
     const min = dotThreshold(dpi, FLOORS.barcode.minModuleMm, FLOORS.barcode.minDots);
@@ -414,6 +422,55 @@
     });
   }
 
+  /* ---------- Data Matrix metadata (ECC200, digits only, 10x10 to 16x16) ---------- */
+
+  function datamatrixInfo(value, opts) {
+    const o = opts || {};
+    const qz = o.qz === undefined ? FLOORS.datamatrix.quietModulesEach : o.qz;
+    const info = Codecs.datamatrixInfo(value, { qz: qz });
+    if (!info.ok) return info;
+    return info;
+  }
+
+  function datamatrixMetrics(value, opts) {
+    const o = opts || {};
+    const dpi = finitePositive(o.dpi) || 203;
+    const qz = o.qz === undefined ? FLOORS.datamatrix.quietModulesEach : o.qz;
+    const info = datamatrixInfo(value, { qz: qz });
+    if (!info.ok) return info;
+    const min = dotThreshold(dpi, FLOORS.datamatrix.minModuleMm, FLOORS.datamatrix.minDots);
+    const pref = dotThreshold(dpi, FLOORS.datamatrix.preferredModuleMm, FLOORS.datamatrix.preferredDots);
+    const total = info.totalModulesPerSide;
+    return Object.assign({}, info, {
+      dpi: dpi,
+      minDotsPerModule: min.dots,
+      preferredDotsPerModule: pref.dots,
+      minModuleMm: min.mm,
+      preferredModuleMm: pref.mm,
+      minSideDots: total * min.dots,
+      preferredSideDots: total * pref.dots,
+      minSideMm: total * min.mm,
+      preferredSideMm: total * pref.mm,
+      minWidthDots: total * min.dots,
+      preferredWidthDots: total * pref.dots,
+      minWidthMm: total * min.mm,
+      preferredWidthMm: total * pref.mm,
+      minHeightDots: total * min.dots,
+      preferredHeightDots: total * pref.dots,
+      minHeightMm: total * min.mm,
+      preferredHeightMm: total * pref.mm,
+      moduleDots: pref.dots,
+      moduleMm: pref.mm,
+      sideDots: total * pref.dots,
+      sideMm: total * pref.mm,
+      widthMm: total * pref.mm,
+      heightMm: total * pref.mm,
+      minQuietZoneEachMm: info.quietModulesEach * min.mm,
+      preferredQuietZoneEachMm: info.quietModulesEach * pref.mm,
+      quietZoneEachMm: info.quietModulesEach * pref.mm
+    });
+  }
+
   /* ---------- Public width report ---------- */
 
   function resolvePayloads(opts) {
@@ -446,6 +503,11 @@
     Codecs.FORMAT_IDS.forEach(function (id) {
       if (id === 'qr') {
         formats[id] = qrMetrics(payloads[id], { dpi: dpi, ec: 'M', qz: 4 });
+      } else if (id === 'datamatrix') {
+        formats[id] = datamatrixMetrics(payloads[id], {
+          dpi: dpi,
+          qz: FLOORS.datamatrix.quietModulesEach
+        });
       } else {
         formats[id] = formatMetrics(id, payloads[id], {
           dpi: dpi,
@@ -457,6 +519,7 @@
       dpi: dpi,
       code128: formats.code128,
       qr: formats.qr,
+      datamatrix: formats.datamatrix,
       formats: formats
     };
   }
@@ -621,6 +684,10 @@
       });
       return;
     }
+    if (target.format === 'datamatrix') {
+      checkDatamatrixBarcodeElement(e, dpi, add);
+      return;
+    }
     const format = target.format;
     const w = +e.w;
     const h = +e.h;
@@ -662,6 +729,40 @@
       add('barcode-quiet-zone',
         (info.name || format) + ' quiet zone is below ' + requiredQuiet + ' modules each side',
         { elementId: e.id, format: format, actual: info.quietModulesEach, minimum: requiredQuiet });
+    }
+  }
+
+  function checkDatamatrixBarcodeElement(e, dpi, add) {
+    const qzRaw = e.qz === undefined ? 1 : +e.qz;
+    const qz = isFinite(qzRaw) ? qzRaw : 1;
+    if (qz + FLOOR_EPS < FLOORS.datamatrix.quietModulesEach) {
+      add('datamatrix-quiet-zone', 'Data Matrix quiet zone is ' + qz + ' modules; minimum is 1 module each side', { elementId: e.id });
+    }
+    if (qz > 8 + FLOOR_EPS || Math.abs(qz - Math.round(qz)) > 1e-6) {
+      add('datamatrix-quiet-zone', 'Data Matrix quiet zone must be an integer from 1 to 8 modules', { elementId: e.id });
+    }
+    const info = datamatrixInfo(e.text, { qz: qz });
+    if (!info.ok) {
+      add('invalid-barcode', info.error, { elementId: e.id, format: 'datamatrix' });
+      return;
+    }
+    const w = +e.w;
+    const h = +e.h;
+    if (!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h)) {
+      add('barcode-size', 'Data Matrix has invalid dimensions', { elementId: e.id, format: 'datamatrix' });
+      return;
+    }
+    if (Math.abs(w - h) > 1e-3) {
+      add('datamatrix-square', 'Data Matrix must be square (got ' + round3(w) + ' x ' + round3(h) + ' mm)', { elementId: e.id });
+    }
+    const side = Math.min(w, h);
+    const module = side / info.totalModulesPerSide;
+    const minModule = Math.max(FLOORS.datamatrix.minModuleMm, FLOORS.datamatrix.minDots * 25.4 / dpi);
+    if (module + FLOOR_EPS < minModule) {
+      add('datamatrix-module-size', 'Data Matrix module is ' + round3(module) + ' mm (' + (module * dpi / 25.4).toFixed(2) + ' dots); minimum is ' + round3(minModule) + ' mm and 2 dots', { elementId: e.id, actual: module, minimum: minModule });
+    }
+    if (module * dpi / 25.4 + FLOOR_EPS < FLOORS.datamatrix.minDots) {
+      add('datamatrix-dots', 'Data Matrix module is below 2 printer dots at ' + dpi + ' dpi', { elementId: e.id });
     }
   }
 
@@ -997,6 +1098,46 @@
     };
   }
 
+  function makeDatamatrixElement(payload, dpi, moduleTier, opts) {
+    const o = opts || {};
+    const qz = o.qz === undefined ? FLOORS.datamatrix.quietModulesEach : +o.qz;
+    const dm = datamatrixMetrics(payload, { dpi: dpi, qz: qz });
+    if (!dm.ok) {
+      return { ok: false, blockers: makeBlockers('invalid-barcode', dm.error, { required: true, format: 'datamatrix' }) };
+    }
+    const preferred = moduleTier === 'preferred';
+    const moduleMm = preferred ? dm.preferredModuleMm : dm.minModuleMm;
+    const moduleDots = preferred ? dm.preferredDotsPerModule : dm.minDotsPerModule;
+    const sideMm = dm.totalModulesPerSide * moduleMm;
+    return {
+      ok: true,
+      format: 'datamatrix',
+      widthMm: sideMm,
+      heightMm: sideMm,
+      metrics: Object.assign({}, dm, {
+        moduleTier: moduleTier,
+        chosenModuleDots: moduleDots,
+        chosenModuleMm: moduleMm,
+        chosenWidthMm: sideMm,
+        chosenBarHeightMm: null
+      }),
+      create: function (x, y) {
+        return {
+          id: 'code', type: 'barcode', sym: 'datamatrix', x: x, y: y, w: sideMm, h: sideMm,
+          text: payload, qz: qz, show: 0, set: 'auto', fs: 0, rot: 0,
+          role: 'code', required: true, fit: 0,
+          moduleTier: moduleTier, moduleDots: moduleDots, moduleMm: moduleMm,
+          modulesPerSide: dm.modulesPerSide,
+          symbolModules: dm.modulesPerSide,
+          quietModulesEach: dm.quietModulesEach,
+          quietModules: dm.quietModules,
+          totalModulesPerSide: dm.totalModulesPerSide,
+          totalModules: dm.totalModulesPerSide
+        };
+      }
+    };
+  }
+
   function attemptLayout(params) {
     const region = params.region;
     const dpi = params.dpi;
@@ -1009,34 +1150,41 @@
     const fields = params.fields;
     const requiredSet = params.requiredSet;
 
-    let code = format === 'qr'
-      ? makeQrElement(payload, dpi)
-      : make1dElement(format, payload, dpi, params.moduleTier, params.barHeight, { set: params.set });
+    let code;
+    if (format === 'qr') code = makeQrElement(payload, dpi);
+    else if (format === 'datamatrix') code = makeDatamatrixElement(payload, dpi, params.moduleTier, { qz: FLOORS.datamatrix.quietModulesEach });
+    else code = make1dElement(format, payload, dpi, params.moduleTier, params.barHeight, { set: params.set });
     if (!code.ok) return code;
 
     const cw = code.widthMm;
     const ch = code.heightMm;
     if (cw > region.w + GEO_EPS) {
       let msg;
-      if (format !== 'qr') {
+      if (format === 'qr') {
+        const qm = code.metrics;
+        msg = 'QR code (version ' + qm.version + ', ' + qm.totalModulesPerSide + ' modules including quiet zones) needs ' + round3(cw) + ' mm width, but the printable area is only ' + round3(region.w) + ' mm wide';
+      } else if (format === 'datamatrix') {
+        const dm = code.metrics;
+        msg = 'Data Matrix (' + dm.modulesPerSide + 'x' + dm.modulesPerSide + ' symbol, ' + dm.totalModulesPerSide + ' modules including quiet zone) needs ' + round3(cw) + ' mm width, but the printable area is only ' + round3(region.w) + ' mm wide';
+      } else {
         const bm = code.metrics;
         const name = format === 'code128' ? 'Code 128' : (bm.name || format);
         msg = name + ' needs ' + round3(bm.preferredWidthMm) + ' mm width at the preferred 3-dot module (minimum ' + round3(bm.minWidthMm) + ' mm at 2 dots), but the printable area is only ' + round3(region.w) + ' mm wide';
-      } else {
-        const qm = code.metrics;
-        msg = 'QR code (version ' + qm.version + ', ' + qm.totalModulesPerSide + ' modules including quiet zones) needs ' + round3(cw) + ' mm width, but the printable area is only ' + round3(region.w) + ' mm wide';
       }
       return { ok: false, blockers: makeBlockers('code-too-wide', msg, { required: true, format: format, needed: cw, available: region.w }) };
     }
     if (ch > region.h + GEO_EPS) {
       let msg;
-      if (format !== 'qr') {
+      if (format === 'qr') {
+        const qm = code.metrics;
+        msg = 'QR code (version ' + qm.version + ', ' + qm.totalModulesPerSide + ' modules including quiet zones) needs a ' + round3(ch) + ' mm side, but the printable area is only ' + round3(region.h) + ' mm high';
+      } else if (format === 'datamatrix') {
+        const dm = code.metrics;
+        msg = 'Data Matrix (' + dm.modulesPerSide + 'x' + dm.modulesPerSide + ' symbol, ' + dm.totalModulesPerSide + ' modules including quiet zone) needs a ' + round3(ch) + ' mm side, but the printable area is only ' + round3(region.h) + ' mm high';
+      } else {
         const bm = code.metrics;
         const name = format === 'code128' ? 'Code 128' : (bm.name || format);
         msg = name + ' needs ' + round3(ch) + ' mm bar height, but the printable area is only ' + round3(region.h) + ' mm high';
-      } else {
-        const qm = code.metrics;
-        msg = 'QR code (version ' + qm.version + ', ' + qm.totalModulesPerSide + ' modules including quiet zones) needs a ' + round3(ch) + ' mm side, but the printable area is only ' + round3(region.h) + ' mm high';
       }
       return { ok: false, blockers: makeBlockers('code-too-tall', msg, { required: true, format: format, needed: ch, available: region.h }) };
     }
@@ -1320,12 +1468,22 @@
     }
 
     // Module/dot and bar-height preference before optional richness.
-    const tiers = format !== 'qr' ? [
-      { moduleTier: 'preferred', barHeight: FLOORS.barcode.preferredBarHeightMm },
-      { moduleTier: 'preferred', barHeight: FLOORS.barcode.minBarHeightMm },
-      { moduleTier: 'floor', barHeight: FLOORS.barcode.preferredBarHeightMm },
-      { moduleTier: 'floor', barHeight: FLOORS.barcode.minBarHeightMm }
-    ] : [{ moduleTier: 'minimum', barHeight: null }];
+    let tiers;
+    if (format === 'qr') {
+      tiers = [{ moduleTier: 'minimum', barHeight: null }];
+    } else if (format === 'datamatrix') {
+      tiers = [
+        { moduleTier: 'preferred', barHeight: null },
+        { moduleTier: 'floor', barHeight: null }
+      ];
+    } else {
+      tiers = [
+        { moduleTier: 'preferred', barHeight: FLOORS.barcode.preferredBarHeightMm },
+        { moduleTier: 'preferred', barHeight: FLOORS.barcode.minBarHeightMm },
+        { moduleTier: 'floor', barHeight: FLOORS.barcode.preferredBarHeightMm },
+        { moduleTier: 'floor', barHeight: FLOORS.barcode.minBarHeightMm }
+      ];
+    }
 
     const allKeys = FIELD_ORDER.filter(function (k) { return fieldValueText(fields, k) !== ''; });
     const requiredActive = allKeys.filter(function (k) { return requiredSet.has(k); });
@@ -1480,6 +1638,18 @@
         gradeReason: 'QR fits at the 3-dot/0.33 mm module floor with a 4-module quiet zone and ECC M'
       };
     }
+    if (result.format === 'datamatrix') {
+      if (result.moduleTier === 'preferred') {
+        return {
+          grade: GRADE_TEST_FIRST,
+          gradeReason: 'Fits at the preferred 3-dot/0.33 mm module with a 1-module quiet zone; grade is capped at Test first until a real scan is confirmed'
+        };
+      }
+      return {
+        grade: GRADE_TEST_FIRST,
+        gradeReason: 'Fits only with the hard floor (2-dot/0.25 mm module); grade is capped at Test first until a real scan is confirmed'
+      };
+    }
     const preferredModule = result.moduleTier === 'preferred';
     const preferredHeight = +result.barHeight >= FLOORS.barcode.preferredBarHeightMm - FLOOR_EPS;
     if (preferredModule && preferredHeight) {
@@ -1510,6 +1680,7 @@
     const widths = printedWidths(Object.assign({}, o, { dpi: dpi }));
     const bm = widths.code128;
     const qm = widths.qr;
+    const dm = widths.datamatrix;
     const common = {};
     if (o.fields !== undefined) common.fields = o.fields;
     if (o.required !== undefined) common.required = o.required;
@@ -1520,6 +1691,7 @@
 
     function summarize(run, format) {
       const isQr = format === 'qr';
+      const is2d = isQr || format === 'datamatrix';
       if (!run.ok) {
         return {
           format: format,
@@ -1543,7 +1715,7 @@
         moduleMm: run.code ? run.code.moduleMm : null,
         widthMm: run.code ? run.code.w : null,
         heightMm: run.code ? run.code.h : null,
-        barHeightMm: isQr ? (run.code ? run.code.h : null) : run.barHeight,
+        barHeightMm: is2d ? (run.code ? run.code.h : null) : run.barHeight,
         arrangement: run.arrangement,
         grade: run.grade,
         gradeReason: run.gradeReason,
@@ -1576,7 +1748,8 @@
         printable: region ? { region: region.id, x: region.x, y: region.y, w: region.w, h: region.h } : null,
         formats: formats,
         code128: Object.assign({}, formats.code128),
-        qr: Object.assign({}, formats.qr)
+        qr: Object.assign({}, formats.qr),
+        datamatrix: Object.assign({}, formats.datamatrix)
       };
     });
 
@@ -1617,6 +1790,8 @@
     const codeFits = tags.filter(function (t) { return t.code128.fits; }).map(function (t) { return t.tag; });
     const codePreferred = tags.filter(function (t) { return t.code128.fits && t.code128.preferred; }).map(function (t) { return t.tag; });
     const qrFits = tags.filter(function (t) { return t.qr.fits; }).map(function (t) { return t.tag; });
+    const dmFits = tags.filter(function (t) { return t.datamatrix.fits; }).map(function (t) { return t.tag; });
+    const dmPreferred = tags.filter(function (t) { return t.datamatrix.fits && t.datamatrix.preferred; }).map(function (t) { return t.tag; });
 
     const gradeTable = tags.map(function (t) {
       const row = { tag: t.tag, size: t.size.slice(), grades: {}, reasons: {} };
@@ -1628,7 +1803,7 @@
     });
 
     return {
-      ok: !!(bm.ok && qm.ok),
+      ok: !!(bm.ok && qm.ok && dm.ok),
       dpi: dpi,
       code: payloads.code128,
       code128: Object.assign({}, bm, {
@@ -1637,6 +1812,10 @@
       }),
       qr: Object.assign({}, qm, {
         fitsTags: qrFits
+      }),
+      datamatrix: Object.assign({}, dm, {
+        fitsTags: dmFits,
+        preferredTags: dmPreferred
       }),
       widths: widths,
       formats: formats,
@@ -1672,6 +1851,8 @@
     barcodeMetrics: barcodeMetrics,
     qrInfo: qrInfo,
     qrMetrics: qrMetrics,
+    datamatrixInfo: datamatrixInfo,
+    datamatrixMetrics: datamatrixMetrics,
     printedWidths: printedWidths,
     logoGeometry: logoGeometry,
     preflight: preflight,

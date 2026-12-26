@@ -141,24 +141,26 @@ const QR_ROWS_V6 = [
   '11111110110001001111101011000000110011110'
 ];
 
-test('codec inventory lists 13 verified formats and 4 skipped formats', () => {
+test('codec inventory lists 14 verified formats and 3 skipped formats', () => {
   assert.deepEqual(C.FORMAT_IDS.slice().sort(), [
-    'codabar', 'code128', 'code39', 'code93', 'ean13', 'ean8', 'gs1-128',
-    'itf', 'itf14', 'msi', 'qr', 'upca', 'upce'
+    'codabar', 'code128', 'code39', 'code93', 'datamatrix', 'ean13', 'ean8',
+    'gs1-128', 'itf', 'itf14', 'msi', 'qr', 'upca', 'upce'
   ]);
-  assert.equal(C.FORMATS.length, 13);
-  assert.deepEqual(C.SKIPPED_FORMATS.map(f => f.id), ['datamatrix', 'pdf417', 'aztec', 'microqr']);
+  assert.equal(C.FORMATS.length, 14);
+  assert.deepEqual(C.SKIPPED_FORMATS.map(f => f.id), ['pdf417', 'aztec', 'microqr']);
   for (const f of C.SKIPPED_FORMATS) assert.match(f.reason, /Skipped:|verified offline/);
   assert.equal(C.normalizeFormat('EAN-13'), 'ean13');
   assert.equal(C.normalizeFormat('upc_a'), 'upca');
   assert.equal(C.normalizeFormat('qr-code'), 'qr');
   assert.equal(C.normalizeFormat('code-39'), 'code39');
-  assert.equal(C.normalizeFormat('data-matrix'), null);
-  assert.equal(C.skippedFormat('Data Matrix').id, 'datamatrix');
+  assert.equal(C.normalizeFormat('data-matrix'), 'datamatrix');
+  assert.equal(C.normalizeFormat('Data Matrix'), 'datamatrix');
+  assert.equal(C.normalizeFormat('ecc200'), 'datamatrix');
+  assert.equal(C.skippedFormat('Data Matrix'), null);
   assert.equal(C.skippedFormat('micro-qr').id, 'microqr');
   assert.equal(C.formatMeta('ean8').sample, '96385074');
   assert.equal(C.sample('itf'), '123456');
-  assert.equal(C.sample('datamatrix'), '');
+  assert.equal(C.sample('datamatrix'), '001234567897');
   for (const id of C.FORMAT_IDS) {
     const r = C.metrics(id, C.sample(id));
     assert.equal(r.ok, true, id + ': ' + r.error);
@@ -400,6 +402,198 @@ test('Code 39, Code 93 and Codabar enforce character sets and canonical forms', 
   assert.equal(C.metrics('codabar', '').ok, false);
 });
 
+const DM_ROWS_123456 = [
+  '#.#.#.#.#.',
+  '##..#.##.#',
+  '##.....#..',
+  '##...###.#',
+  '##....#...',
+  '#.....####',
+  '###.##....',
+  '####.##..#',
+  '#..###.#..',
+  '##########'
+];
+
+const DM_ROWS_00123456 = [
+  '#.#.#.#.#.#.',
+  '##.#..####.#',
+  '#..##..#....',
+  '###.......##',
+  '#.....#.##..',
+  '#.##.#.##..#',
+  '#..#.#....#.',
+  '###.#...####',
+  '##..#.####..',
+  '##...#...#.#',
+  '##..#..#..#.',
+  '############'
+];
+
+const DM_ROWS_001234567897 = [
+  '#.#.#.#.#.#.#.',
+  '##.#..########',
+  '#..###.#..#...',
+  '###..#.#.#.#.#',
+  '#.##...#...#..',
+  '#.#....#######',
+  '#..###.###....',
+  '#..#.#..#..#.#',
+  '#.####.#..#...',
+  '####..###.#.##',
+  '#.##.#.##...#.',
+  '####.#.#.....#',
+  '#..#..##..#...',
+  '##############'
+];
+
+function dmRows(m) {
+  const rows = [];
+  for (let r = 0; r < m.n; r++) {
+    let line = '';
+    for (let c = 0; c < m.n; c++) line += m.dark(r, c) ? '#' : '.';
+    rows.push(line);
+  }
+  return rows;
+}
+
+test('Data Matrix ECC200 matches exact codewords, placement matrices, and sizing', () => {
+  assert.equal(C.datamatrixCapacity(10).dataCodewords, 3);
+  assert.equal(C.datamatrixCapacity(10).ecCodewords, 5);
+  assert.equal(C.datamatrixCapacity(12).dataCodewords, 5);
+  assert.equal(C.datamatrixCapacity(12).ecCodewords, 7);
+  assert.equal(C.datamatrixCapacity(14).dataCodewords, 8);
+  assert.equal(C.datamatrixCapacity(14).ecCodewords, 10);
+  assert.equal(C.datamatrixCapacity(16).dataCodewords, 12);
+  assert.equal(C.datamatrixCapacity(16).ecCodewords, 12);
+  assert.equal(C.datamatrixCapacity(8), null);
+
+  const m123456 = C.datamatrixMatrix('123456');
+  assert.equal(m123456.ok, true, m123456.error);
+  assert.equal(m123456.modulesPerSide, 10);
+  assert.deepEqual(m123456.dataCodewords, [142, 164, 186]);
+  assert.deepEqual(m123456.ecCodewords, [114, 25, 5, 88, 102]);
+  assert.deepEqual(m123456.codewords, [142, 164, 186, 114, 25, 5, 88, 102]);
+  assert.deepEqual(dmRows(m123456), DM_ROWS_123456);
+
+  const m00123456 = C.datamatrixMatrix('00123456');
+  assert.equal(m00123456.ok, true, m00123456.error);
+  assert.equal(m00123456.modulesPerSide, 12);
+  assert.deepEqual(m00123456.dataCodewords, [130, 142, 164, 186, 129]);
+  assert.equal(m00123456.dataCodewords.length, 5);
+  assert.equal(m00123456.ecCodewords.length, 7);
+  assert.deepEqual(dmRows(m00123456), DM_ROWS_00123456);
+
+  const m001234567897 = C.datamatrixMatrix('001234567897');
+  assert.equal(m001234567897.ok, true, m001234567897.error);
+  assert.equal(m001234567897.modulesPerSide, 14);
+  assert.deepEqual(m001234567897.dataCodewords, [130, 142, 164, 186, 208, 227, 129, 56]);
+  assert.equal(m001234567897.dataCodewords.length, 8);
+  assert.equal(m001234567897.ecCodewords.length, 10);
+  assert.deepEqual(dmRows(m001234567897), DM_ROWS_001234567897);
+
+  // Size selection: 1-6 digits 10x10, 7-10 digits 12x12, 11-16 digits 14x14, 17-24 digits 16x16.
+  assert.equal(C.datamatrixInfo('1').modulesPerSide, 10);
+  assert.equal(C.datamatrixInfo('123456').modulesPerSide, 10);
+  assert.equal(C.datamatrixInfo('1234567').modulesPerSide, 12);
+  assert.equal(C.datamatrixInfo('12345678').modulesPerSide, 12);
+  assert.equal(C.datamatrixInfo('12345678').dataCodewords[4], 129);
+  assert.equal(C.datamatrixInfo('12345678901').modulesPerSide, 14);
+  assert.equal(C.datamatrixInfo('123456789012').modulesPerSide, 14);
+  assert.equal(C.datamatrixInfo('1'.repeat(17)).modulesPerSide, 16);
+  assert.equal(C.datamatrixInfo('1'.repeat(24)).modulesPerSide, 16);
+
+  // Odd trailing digit uses ASCII encodation (49 + digit) and still decodes.
+  const odd = C.datamatrixMatrix('12345');
+  assert.equal(odd.ok, true, odd.error);
+  assert.deepEqual(odd.payloadCodewords, [142, 164, 54]);
+  assert.equal(odd.decode().ok, true);
+  assert.equal(odd.decode().value, '12345');
+  assert.equal(odd.decode().ecValid, true);
+
+  // Padding: first pad 129, then the ECC200 randomized pad codeword for position 3.
+  const padded = C.datamatrixInfo('1');
+  assert.deepEqual(padded.payloadCodewords, [50]);
+  assert.deepEqual(padded.dataCodewords, [50, 129, 70]);
+  assert.equal(C.datamatrixMatrix('1').decode().value, '1');
+});
+
+test('Data Matrix finder/timing patterns, fixed corner modules, and round-trip decode', () => {
+  for (const value of ['123456', '00123456', '001234567897', '1'.repeat(17)]) {
+    const m = C.datamatrixMatrix(value);
+    assert.equal(m.ok, true, value + ': ' + m.error);
+    const n = m.n;
+    for (let i = 0; i < n; i++) {
+      assert.equal(m.dark(i, 0), true, value + ' left finder row ' + i);
+      assert.equal(m.dark(n - 1, i), true, value + ' bottom finder col ' + i);
+      assert.equal(m.dark(0, i), i % 2 === 0, value + ' top timing col ' + i);
+      assert.equal(m.dark(i, n - 1), i % 2 === 1, value + ' right timing row ' + i);
+    }
+    const inner = n - 2;
+    if (n === 12 || n === 16) {
+      const r0 = inner - 2 + 1, c0 = inner - 2 + 1;
+      assert.equal(m.dark(r0, c0), true, value + ' fixed corner diagonal 1');
+      assert.equal(m.dark(r0 + 1, c0 + 1), true, value + ' fixed corner diagonal 2');
+      assert.equal(m.dark(r0, c0 + 1), false, value + ' fixed corner off-diagonal 1');
+      assert.equal(m.dark(r0 + 1, c0), false, value + ' fixed corner off-diagonal 2');
+    }
+
+    const dec = m.decode();
+    assert.equal(dec.ok, true, value + ': ' + dec.error);
+    assert.equal(dec.value, value);
+    assert.equal(dec.ecValid, true);
+    assert.deepEqual(dec.dataCodewords, m.dataCodewords);
+    assert.deepEqual(dec.ecCodewords, m.ecCodewords);
+    assert.deepEqual(dec.codewords, m.codewords);
+
+    // Decode the placed module rows as strings and as a flat array with explicit size.
+    const rowStrings = dmRows(m).map(row => row.replace(/#/g, '1').replace(/\./g, '0'));
+    assert.equal(C.datamatrixDecode(rowStrings).value, value);
+    assert.equal(C.datamatrixDecode(Array.from(m.flat), { size: n }).value, value);
+    assert.equal(C.dmDecode(m.modules).value, value);
+  }
+
+  // Finder/timing damage and wrong sizes are rejected.
+  const bad = C.datamatrixMatrix('00123456');
+  bad.modules[0][1] = true;
+  assert.equal(C.datamatrixDecode(bad).ok, false);
+  assert.match(C.datamatrixDecode(bad).error, /top timing/);
+  const badFinder = C.datamatrixMatrix('00123456');
+  badFinder.modules[3][0] = false;
+  assert.equal(C.datamatrixDecode(badFinder).ok, false);
+  assert.match(C.datamatrixDecode(badFinder).error, /left finder/);
+  assert.equal(C.datamatrixDecode([[false, true], [true, false]]).ok, false);
+
+  // Error-correction corruption is reported by ecValid, not hidden.
+  let sawBadEc = false;
+  for (let r = 1; r < 11 && !sawBadEc; r++) {
+    for (let c = 1; c < 11 && !sawBadEc; c++) {
+      const corrupted = C.datamatrixMatrix('00123456');
+      corrupted.modules[r][c] = !corrupted.modules[r][c];
+      const dec = corrupted.decode();
+      if (dec.ok && dec.value === '00123456' && dec.ecValid === false) sawBadEc = true;
+    }
+  }
+  assert.equal(sawBadEc, true, 'corrupting an EC module must fail ecValid');
+});
+
+test('Data Matrix accepts digits only at 24-digit capacity and exposes aliases', () => {
+  assert.equal(C.validate('datamatrix', '00123456').ok, true);
+  assert.equal(C.validate('datamatrix', '00123456').value, '00123456');
+  assert.equal(C.validate('datamatrix', 'MX').ok, false);
+  assert.match(C.validate('datamatrix', 'MX').error, /digits 0-9 only/);
+  assert.equal(C.validate('datamatrix', '').ok, false);
+  assert.equal(C.validate('datamatrix', '00123456 ').ok, false);
+  assert.equal(C.datamatrixInfo('MX').ok, false);
+  assert.equal(C.datamatrixInfo('').ok, false);
+  assert.equal(C.datamatrixInfo('1'.repeat(25)).ok, false);
+  assert.match(C.datamatrixInfo('1'.repeat(25)).error, /at most 24 digits/);
+  assert.equal(C.datamatrixMatrix('1'.repeat(25)).ok, false);
+  assert.equal(C.dmInfo('00123456').modulesPerSide, 12);
+  assert.equal(C.dmMatrix('00123456').ok, true);
+  assert.equal(C.dmDecode(C.dmMatrix('00123456')).value, '00123456');
+});
+
 test('validate and skipped/unknown format reporting stay explicit', () => {
   for (const v of VECTORS) {
     const r = C.validate(v.id, v.sample);
@@ -411,14 +605,17 @@ test('validate and skipped/unknown format reporting stay explicit', () => {
   assert.equal(C.validate('qr', '').ok, false);
   const dm = C.validate('datamatrix', 'MX');
   assert.equal(dm.ok, false);
-  assert.equal(dm.skipped.id, 'datamatrix');
-  assert.match(dm.msg, /Data Matrix.*Skipped/);
+  assert.equal(dm.skipped, undefined);
+  assert.match(dm.msg, /Data Matrix.*digits 0-9 only/);
+  assert.equal(C.validate('datamatrix', '00123456').ok, true);
   const skipped = C.metrics('pdf417', 'MX');
   assert.equal(skipped.ok, false);
   assert.equal(skipped.skipped.id, 'pdf417');
   const unknown = C.metrics('madeup', 'MX');
   assert.equal(unknown.ok, false);
   assert.match(unknown.error, /Unsupported symbology/);
-  assert.equal(C.encode('datamatrix', 'MX').skipped.id, 'datamatrix');
+  const encDm = C.encode('datamatrix', '00123456');
+  assert.equal(encDm.ok, false);
+  assert.match(encDm.error, /2D format/);
   assert.equal(C.encode('qr', 'MX').ok, false);
 });
