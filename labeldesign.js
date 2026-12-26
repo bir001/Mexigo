@@ -1427,10 +1427,17 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  autoGenerate(){const gv=id=>{const e=$('#'+id);return e?String(e.value||'').trim():''},size=gv('ag_size')||'90x12',[w,h]=size.split('x').map(Number),v=this.sampleVars();
   const a={shop:gv('ag_shop')||v.shop,item:gv('ag_item')||v.name,purity:gv('ag_purity')||v.purity,gross:gv('ag_gross')||v.gross,net:gv('ag_net')||v.net,price:gv('ag_price')||v.price,code:gv('ag_code')||v.code};
   this._auto={w,h,v:a,list:this.autoDesigns(w,h,a)};const grid=$('#agGrid');if(!grid)return;
-  grid.innerHTML=`<div class="agt">Pick one <span>${w}×${h} mm • 6 layouts</span></div><div class="agrid">`+this._auto.list.map((d,i)=>`<div class="acard"><div class="athumb"><canvas id="agc_${i}"></canvas></div><b>${esc(d.name)}</b><small>${w}×${h} mm • Rat-tail</small><div class="acts"><button class="btn o sm" onclick="LD.autoPick(${i},0)">Use</button><button class="btn b sm" onclick="LD.autoPick(${i},1)">${I('printer',15)} Print</button></div></div>`).join('')+`</div>`;
+  grid.innerHTML=`<div class="agt">Pick one <span>${w}×${h} mm • 6 layouts</span></div><div class="agrid">`+this._auto.list.map((d,i)=>`<div class="acard"><div class="athumb"><canvas id="agc_${i}"></canvas></div><b>${esc(d.name)}</b><small>${w}×${h} mm • Rat-tail</small>${d.warning?`<small class="agwarn" role="status">${esc(d.warning)}</small>`:''}<div class="acts"><button class="btn o sm" onclick="LD.autoPick(${i},0)">Use</button><button class="btn b sm" onclick="LD.autoPick(${i},1)">${I('printer',15)} Print</button></div></div>`).join('')+`</div>`;
   setTimeout(()=>this.autoThumbs(),30)},
- autoT(a,i){const d=a.list[i],g=this.geomFor(a.w,a.h);return{id:'auto_'+Date.now()+'_'+i,name:d.name,w:a.w,h:a.h,cat:'jewellery',rattail:g,isPaid:false,preset:false,mode:'auto',paper:'gap',gap:3,dir:0,tear:'off',dpi:203,unit:'mm',snap:1,shape:'rect',els:JSON.parse(JSON.stringify(d.els))}},
- async autoThumbs(){const a=this._auto;if(!a)return;for(let i=0;i<a.list.length;i++){const cv=$('#agc_'+i);if(!cv)continue;try{const T=this.autoT(a,i),A=this.getPrintArea(T),b=await this.bitmap(T,a.v,200);let sw=b.width,sh=b.height;if(A.rat&&A.tail>0){const ppm=b.width/Math.max(1,T.w),tailShow=Math.min(A.tail,Math.max(2,Math.min(4,A.printW*.06)));sw=Math.min(b.width,Math.max(1,Math.round((A.tailStart+tailShow)*ppm)))}cv.width=sw;cv.height=sh;cv.style.width='100%';cv.style.height='auto';cv.getContext('2d').drawImage(b,0,0,sw,sh,0,0,sw,sh)}catch(e){}}},
+ autoNoCodeWarn:'Warning: no scannable code fits — printed as text',
+ autoFloors(dpi){const f=(typeof MX_LABEL_FIT!=='undefined'&&MX_LABEL_FIT&&MX_LABEL_FIT.floors)||null,d=+dpi>0?+dpi:203,b=f&&f.barcode?f.barcode:{minModuleMm:.25,minDots:2,preferredModuleMm:.33,preferredDots:3,minBarHeightMm:6},dm=f&&f.datamatrix?f.datamatrix:{minModuleMm:.25,minDots:2,preferredModuleMm:.33,preferredDots:3,quietModulesEach:1},dot=(mm,dots)=>Math.max(+mm||0,(+dots||0)*25.4/d);return{dpi:d,bcMinMm:dot(b.minModuleMm,b.minDots),bcPrefMm:dot(b.preferredModuleMm,b.preferredDots),bcMinBarMm:+b.minBarHeightMm||6,dmMinMm:dot(dm.minModuleMm,dm.minDots),dmPrefMm:dot(dm.preferredModuleMm,dm.preferredDots),dmQuiet:Math.max(0,Math.min(8,+dm.quietModulesEach||0))}},
+ autoCodeFit(e,val,F){const sym=String(e.sym||'code128');if(Barcode.is2D(sym))return false;let b;try{b=Barcode.bars(sym,val,{set:e.set})}catch(x){return false}const w=+e.w||0,h=+e.h||0,total=b.mods.reduce((a,m)=>a+m[1],0)+(+b.quiet||0)*2;if(!(w>0&&h>0)||w+1e-6<total*F.bcMinMm)return false;const fs=+e.fs||2.2,th=e.show?Math.min(h*.3,fs):0,barH=h-(th?th+.4:0);if(barH+1e-6<F.bcMinBarMm)return false;if(e.show&&fs+1e-6<1.8)return false;return{total,minW:total*F.bcMinMm,prefW:total*F.bcPrefMm,barH}},
+ autoDmFit(e,val,F){let m;try{m=Barcode.datamatrix(val,{qz:F.dmQuiet})}catch(x){return null}if(!m||!m.ok)return null;const side=Math.min(+e.w||0,+e.h||0),total=+m.totalModulesPerSide||((+m.modulesPerSide||0)+2*F.dmQuiet),minSide=total*F.dmMinMm,prefSide=total*F.dmPrefMm;if(!(side>0)||side+1e-6<minSide)return null;return{m,total,side,minSide,prefSide,moduleTier:side+1e-6>=prefSide?'preferred':'floor'}},
+ autoDmEl(e,val,F,fit){const side=+fit.side.toFixed(3),x=+(e.x+((+e.w||0)-side)/2).toFixed(2),y=+(e.y+((+e.h||0)-side)/2).toFixed(2),o={type:'barcode',x,y,w:side,h:side,text:String(val??''),sym:'datamatrix',qz:F.dmQuiet,show:0,set:'auto',fs:0,moduleTier:fit.moduleTier,totalModules:fit.total,moduleDots:+(side/fit.total*F.dpi/25.4).toFixed(2)};if(e.rot)o.rot=+e.rot;return o},
+ autoCodeText(e,val){const o={type:'text',x:+(+e.x||0).toFixed(2),y:+(+e.y||0).toFixed(2),w:+(+e.w||0).toFixed(2),h:+(+e.h||0).toFixed(2),text:String(val==null||val===''?'No code value':val),fs:2.2,b:1,al:'c',fit:1,lsp:1.1};if(e.rot)o.rot=+e.rot;return o},
+ autoThumbFail(cv,msg){try{cv.width=320;cv.height=90;if(cv.style){cv.style.width='100%';cv.style.height='auto'}const c=cv.getContext('2d');if(!c)return;c.fillStyle='#fff';c.fillRect(0,0,320,90);c.strokeStyle='#c9d3e6';c.lineWidth=1;c.strokeRect(.5,.5,319,89);c.fillStyle='#111';c.font='600 13px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(msg||'Preview unavailable — tap Generate to retry',160,45)}catch(x){}},
+ autoT(a,i){const d=a.list[i],g=this.geomFor(a.w,a.h);return{id:'auto_'+Date.now()+'_'+i,name:d.name,w:a.w,h:a.h,cat:'jewellery',rattail:g,isPaid:false,preset:false,mode:'auto',paper:'gap',gap:3,dir:0,tear:'off',dpi:203,unit:'mm',snap:1,shape:'rect',warning:d.warning||'',codeFormat:d.codeFormat||'',codeFallback:!!d.codeFallback,codeOmitted:!!d.codeOmitted,els:JSON.parse(JSON.stringify(d.els))}},
+ async autoThumbs(){const a=this._auto;if(!a)return;for(let i=0;i<a.list.length;i++){const cv=$('#agc_'+i);if(!cv)continue;try{const T=this.autoT(a,i),A=this.getPrintArea(T),b=await this.bitmap(T,a.v,200);let sw=b.width,sh=b.height;if(A.rat&&A.tail>0){const ppm=b.width/Math.max(1,T.w),tailShow=Math.min(A.tail,Math.max(2,Math.min(4,A.printW*.06)));sw=Math.min(b.width,Math.max(1,Math.round((A.tailStart+tailShow)*ppm)))}cv.width=sw;cv.height=sh;if(cv.style){cv.style.width='100%';cv.style.height='auto'}const c=cv.getContext('2d');if(!c)throw new Error('no canvas');c.fillStyle='#fff';c.fillRect(0,0,sw,sh);c.drawImage(b,0,0,sw,sh,0,0,sw,sh);const px=c.getImageData(0,0,sw,sh).data;let ink=false;for(let k=0;k<px.length;k+=4){if(px[k]<245||px[k+1]<245||px[k+2]<245){ink=true;break}}if(!ink)throw new Error('blank preview')}catch(e){this.autoThumbFail(cv,'Preview unavailable — tap Generate to retry')}}},
  autoPick(i,print){const a=this._auto;if(!a||!a.list[i])return;const T=this.autoT(a,i);T.id=uid();T.name=`${a.list[i].name} ${a.w}×${a.h}`;DB.d.labels.push(T);DB.save();this.T=T;closeAll();this.open();toast('Design added to My labels');if(print)setTimeout(()=>{if(this.T&&!$('#prv'))this.printSheet()},160)},
  autoDesigns(w,h,v){const g=this.geomFor(w,h),rat=!!g,pw=rat?+g.printW:+w,fold=rat?+g.fold:+w/2,M=1.5,GAP=1,r=n=>+n.toFixed(2);
   const shop=String(v.shop||''),item=String(v.item||''),purity=String(v.purity||''),price=String(v.price||''),gross=String(v.gross||''),code=String(v.code||'');
@@ -1466,7 +1473,27 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   out.push({name:'Compact Duo',els:[...stack(L,[row(item,sec,'l'),row(pLine(L),pf(L),'l')]),...stack(R,[row(price,hero,'l'),bcRow(r(Math.max(3,Math.min(6,R.h-lh(hero)-GAP))))])]});
   out.push({name:'Scan First',els:[...stack(L,[bcRow(r(Math.min(L.h,Math.max(3.8,L.h*.52)))),row(item,sec,'l'),row(pLine(L),pf(L),'l',false)]),...stack(R,[row(price,hero,'l'),shopRow(R,'l',false)])]});
   out.push({name:'Shop Banner',els:[...stack(L,[shopRow(L,'c',false),sepRow(.5,'c'),row(item,hero,'c'),row(price,sec,'c')]),...stack(R,[row(pLine(R),pf(R),'c')])]});
-  return out.map(d=>({name:d.name,els:d.els.map(e=>{this.clampEl({w,h,rattail:g||null},e);return e})}))},
+  const F=this.autoFloors(203);
+  return out.map(d=>{
+    let warning='',codeFormat='',codeFallback=false,codeOmitted=false;
+    const els=d.els.map(raw=>{
+      const e=Object.assign({},raw);
+      this.clampEl({w,h,rattail:g||null},e);
+      if(e.type!=='barcode')return e;
+      const sym=String(e.sym||'code128'),val=this.val(e,v);
+      if(Barcode.isDatamatrix(sym)){
+        if(this.autoDmFit(e,val,F)){codeFormat='datamatrix';return e}
+      } else if(!Barcode.is2D(sym)&&this.autoCodeFit(e,val,F)){
+        codeFormat=sym;return e
+      }
+      if(!Barcode.isDatamatrix(sym)){
+        const dm=this.autoDmFit(e,val,F);
+        if(dm){codeFormat='datamatrix';codeFallback=true;return this.autoDmEl(e,val,F,dm)}
+      }
+      warning=this.autoNoCodeWarn;codeOmitted=true;codeFallback=true;codeFormat='';return this.autoCodeText(e,val);
+    });
+    return{name:d.name,els,warning,codeFormat,codeFallback,codeOmitted};
+  })},
  /* ---------- library UI ---------- */
  catChips(){return `<div class="ldchips ldcats"><button class="${this.filterCat==='all'?'on':''}" onclick="LD.setFilter('all')">All</button>${CATS.map(c=>`<button class="${this.filterCat===c.id?'on':''}" style="--cc:${c.color}" onclick="LD.setFilter('${c.id}')"><i class="catdot"></i>${c.name}</button>`).join('')}</div>`},
  setFilter(id){this.filterCat=id;render()},

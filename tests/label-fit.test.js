@@ -109,8 +109,28 @@ function createMockCanvas() {
       const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
       rect(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys), white(this.fillStyle));
     },
-    drawImage(src, dx, dy) {
-      if (src && src._buf && src._pw === w && src._ph === h && arguments.length === 3) buf.set(src._buf);
+    drawImage(src, sx, sy, ssw, ssh, dx, dy, dw, dh) {
+      if (!src || !src._buf || !src._pw || !src._ph) return;
+      let SX = 0, SY = 0, SW = src._pw, SH = src._ph, DX = 0, DY = 0, DW = w, DH = h;
+      if (arguments.length === 3) { DX = sx; DY = sy; }
+      else if (arguments.length === 5) { DX = sx; DY = sy; DW = ssw; DH = ssh; }
+      else if (arguments.length === 9) { SX = sx; SY = sy; SW = ssw; SH = ssh; DX = dx; DY = dy; DW = dw; DH = dh; }
+      else return;
+      const sBuf = src._buf, sW = src._pw, sH = src._ph;
+      const x0 = Math.floor(DX), y0 = Math.floor(DY);
+      const x1 = Math.min(w, Math.ceil(DX + DW)), y1 = Math.min(h, Math.ceil(DY + DH));
+      for (let yy = Math.max(0, y0); yy < y1; yy++) {
+        const v = Math.floor((yy - DY + 0.5) / DH * SH) + SY;
+        if (v < 0 || v >= sH) continue;
+        for (let xx = Math.max(0, x0); xx < x1; xx++) {
+          const u = Math.floor((xx - DX + 0.5) / DW * SW) + SX;
+          if (u < 0 || u >= sW) continue;
+          const si = (v * sW + u) * 4, di = (yy * w + xx) * 4;
+          if (si + 3 < sBuf.length && di + 3 < buf.length) {
+            buf[di] = sBuf[si]; buf[di + 1] = sBuf[si + 1]; buf[di + 2] = sBuf[si + 2]; buf[di + 3] = sBuf[si + 3];
+          }
+        }
+      }
     },
     getImageData(x, y, sw, sh) {
       const data = new Uint8ClampedArray(sw * sh * 4);
@@ -137,7 +157,7 @@ function createMockCanvas() {
     },
     createImageData(sw, sh) { return { width: sw, height: sh, data: new Uint8ClampedArray(sw * sh * 4) }; }
   };
-  const canvas = { getContext: () => ctx, toDataURL: () => 'data:image/png;base64,' };
+  const canvas = { getContext: () => ctx, toDataURL: () => 'data:image/png;base64,', style: {} };
   Object.defineProperties(canvas, {
     width: { get: () => w, set: v => { w = Math.max(0, Math.round(+v || 0)); reset(); } },
     height: { get: () => h, set: v => { h = Math.max(0, Math.round(+v || 0)); reset(); } },
@@ -150,6 +170,7 @@ function createMockCanvas() {
 
 function loadRenderer() {
   const noop = () => {};
+  let uidSeq = 0;
   const el = {
     addEventListener: noop, removeEventListener: noop, style: {},
     classList: { add: noop, remove: noop, toggle: noop },
@@ -173,6 +194,7 @@ function loadRenderer() {
     window: { addEventListener: noop, removeEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop }), devicePixelRatio: 1 },
     AFTER: {}, DB: { d: { set: {}, labels: [] }, save: noop },
     toast: noop, render: noop, closeAll: noop, openSheet: noop,
+    uid: () => 'uid' + (++uidSeq),
     esc: s => String(s), I: () => '', icon: () => '', $: () => null, confirm: () => true, V: {}
   };
   sb.window.document = doc;
@@ -180,6 +202,7 @@ function loadRenderer() {
   sb.globalThis = sb;
   vm.createContext(sb);
   const src = fs.readFileSync(path.join(ROOT, 'js/label-codecs.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'js/label-fit.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8') +
     '\n;globalThis.__LD=LD;globalThis.__Barcode=Barcode;';
@@ -1458,4 +1481,190 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   const dmSvg2d = await B.svg2d('datamatrix', '00123456');
   assert.ok(dmSvg2d.includes('viewBox="0 0 14 14"'));
   assert.throws(() => B.datamatrix('MX'), /Data Matrix/);
+});
+
+/* ---------- Auto-Generate Designs: all 6 layouts on all 7 jewel sizes ---------- */
+
+const AUTO_LAYOUTS = ['Classic Split', 'Price Focus', 'Tag Stack', 'Compact Duo', 'Scan First', 'Shop Banner'];
+const AUTO_SIZES = [[100, 15], [100, 12], [92, 15], [92, 12], [90, 15], [90, 12], [63, 11]];
+const AUTO_CODE = '8901234567890';
+
+function autoValues(extra) {
+  return Object.assign({
+    shop: 'My Shop',
+    item: 'Text here',
+    purity: '22K 916',
+    gross: '8.420 g',
+    net: '7.950 g',
+    price: '₹2,450',
+    code: AUTO_CODE
+  }, extra || {});
+}
+
+function autoDarkPixels(cv) {
+  const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  let dark = 0;
+  for (let k = 0; k < px.length; k += 4) {
+    if (px[k] < 128 && px[k + 1] < 128 && px[k + 2] < 128) dark++;
+  }
+  return dark;
+}
+
+test('Auto-Generate resolves all 6 layouts on all 7 rat-tail sizes with nonblank previews', async () => {
+  const LD = RENDER.LD;
+  const dm = Fit.datamatrixMetrics(AUTO_CODE, { dpi: 203, qz: 1 });
+  assert.equal(dm.ok, true);
+  assert.equal(dm.modulesPerSide, 14);
+  assert.equal(dm.totalModulesPerSide, 16);
+
+  for (const [w, h] of AUTO_SIZES) {
+    const v = autoValues();
+    const list = LD.autoDesigns(w, h, v);
+    assert.deepEqual(plain(list.map(d => d.name)), AUTO_LAYOUTS, w + 'x' + h + ' layouts');
+
+    for (let i = 0; i < list.length; i++) {
+      const d = list[i];
+      const T = LD.autoT({ w, h, v, list }, i);
+      assert.equal(T.w, w);
+      assert.equal(T.h, h);
+      assert.deepEqual(plain(T.els), plain(d.els), d.name + ' Use/Print elements match preview');
+      assert.equal(T.warning, d.warning);
+      assert.equal(T.codeFormat, d.codeFormat);
+      assert.equal(T.codeFallback, d.codeFallback);
+      assert.equal(T.codeOmitted, d.codeOmitted);
+      assert.ok(d.els.length > 0);
+      assert.ok(d.els.some(e => e.type === 'text'), d.name + ' must contain readable text');
+
+      const bcs = d.els.filter(e => e.type === 'barcode');
+      if (d.name === 'Shop Banner') {
+        assert.equal(bcs.length, 0);
+        assert.equal(d.warning, '');
+        assert.equal(d.codeOmitted, false);
+        assert.equal(d.codeFallback, false);
+        assert.equal(d.codeFormat, '');
+      } else if (bcs.length === 0) {
+        assert.equal(d.codeOmitted, true, w + 'x' + h + ' ' + d.name + ' should omit code');
+        assert.equal(d.codeFallback, true);
+        assert.equal(d.codeFormat, '');
+        assert.equal(d.warning, LD.autoNoCodeWarn);
+        assert.match(d.warning, /no scannable code/i);
+        assert.ok(d.els.some(e => e.type === 'text' && e.text === AUTO_CODE), 'fallback must print the code value as text');
+        assert.ok(d.els.some(e => e.type === 'text' && e.text !== AUTO_CODE), 'other text elements must be preserved');
+      } else {
+        assert.equal(bcs.length, 1, w + 'x' + h + ' ' + d.name + ' has one symbol');
+        const bc = bcs[0];
+        assert.equal(bc.sym, 'datamatrix', w + 'x' + h + ' ' + d.name + ' falls back to Data Matrix');
+        assert.equal(d.codeFormat, 'datamatrix');
+        assert.equal(d.codeFallback, true);
+        assert.equal(d.codeOmitted, false);
+        assert.equal(d.warning, '');
+        assert.equal(bc.qz, 1);
+        assert.equal(bc.show, 0);
+        assert.equal(bc.text, AUTO_CODE);
+        assert.ok(Math.abs(bc.w - bc.h) < 1e-9, 'Data Matrix box must be square');
+        assert.ok(bc.w + 1e-6 >= dm.minSideMm, w + 'x' + h + ' ' + d.name + ' meets Data Matrix module floor');
+        assert.equal(bc.moduleTier, bc.w + 1e-6 >= dm.preferredSideMm ? 'preferred' : 'floor');
+        const geo = Fit.geomFor(w, h);
+        assert.ok(bc.x >= -1e-6 && bc.x + bc.w <= geo.printW + 1e-6, d.name + ' stays inside printable width');
+        assert.ok(bc.y >= -1e-6 && bc.y + bc.h <= h + 1e-6, d.name + ' stays inside label height');
+      }
+
+      const bmp = await LD.bitmap(T, v, 200);
+      assert.ok(bmp.width > 0 && bmp.height > 0);
+      assert.ok(autoDarkPixels(bmp) > 50, w + 'x' + h + ' ' + d.name + ' preview must never be blank');
+    }
+  }
+});
+
+test('Auto-Generate uses preferred and floor Data Matrix tiers and warns when no code fits', () => {
+  const LD = RENDER.LD;
+  const bySize = {};
+  for (const [w, h] of [[90, 12], [63, 11]]) {
+    const list = LD.autoDesigns(w, h, autoValues());
+    bySize[w + 'x' + h] = Object.fromEntries(list.map(d => [d.name, d]));
+  }
+
+  const s90 = bySize['90x12'];
+  assert.equal(s90['Classic Split'].els.find(e => e.type === 'barcode').moduleTier, 'preferred');
+  assert.equal(s90['Price Focus'].els.find(e => e.type === 'barcode').moduleTier, 'preferred');
+  assert.equal(s90['Tag Stack'].els.find(e => e.type === 'barcode'), undefined);
+  assert.equal(s90['Tag Stack'].warning, LD.autoNoCodeWarn);
+  assert.equal(s90['Tag Stack'].codeOmitted, true);
+  assert.equal(s90['Compact Duo'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
+  assert.equal(s90['Scan First'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
+  assert.equal(s90['Shop Banner'].warning, '');
+
+  const s63 = bySize['63x11'];
+  assert.equal(s63['Classic Split'].els.find(e => e.type === 'barcode').moduleTier, 'preferred');
+  assert.equal(s63['Price Focus'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
+  assert.equal(s63['Tag Stack'].warning, LD.autoNoCodeWarn);
+  assert.equal(s63['Compact Duo'].warning, LD.autoNoCodeWarn);
+  assert.equal(s63['Scan First'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
+});
+
+test('Auto-Generate keeps Code 128 when it actually fits', async () => {
+  const LD = RENDER.LD;
+  const v = autoValues({ code: '12' });
+  const list = LD.autoDesigns(100, 15, v);
+  const d = list.find(x => x.name === 'Classic Split');
+  assert.equal(d.codeFormat, 'code128');
+  assert.equal(d.codeFallback, false);
+  assert.equal(d.codeOmitted, false);
+  assert.equal(d.warning, '');
+  const bc = d.els.find(e => e.type === 'barcode');
+  assert.ok(bc);
+  assert.equal(bc.sym, 'code128');
+  assert.equal(bc.text, '12');
+  assert.equal(bc.show, 1);
+  assert.equal(LD.autoCodeFit(bc, '12', LD.autoFloors(203)).total, 77);
+  const T = LD.autoT({ w: 100, h: 15, v, list }, list.indexOf(d));
+  const bmp = await LD.bitmap(T, v, 200);
+  assert.ok(autoDarkPixels(bmp) > 50);
+});
+
+test('Auto-Generate Use and Print paths share the resolved preview elements', async () => {
+  const LD = RENDER.LD;
+  const w = 90, h = 12, v = autoValues();
+  const list = LD.autoDesigns(w, h, v);
+  LD._auto = { w, h, v, list };
+  const oldOpen = LD.open, oldPrint = LD.printSheet;
+  let printed = null;
+  try {
+    LD.open = () => {};
+    LD.printSheet = function () { printed = this.T; };
+
+    for (const idx of [0, 2]) {
+      const preview = LD.autoT(LD._auto, idx);
+      LD.autoPick(idx, 0);
+      const used = LD.T;
+      assert.deepEqual(plain(used.els), plain(preview.els), 'Use must match preview elements');
+      assert.equal(used.warning, preview.warning);
+      assert.equal(used.codeFormat, preview.codeFormat);
+      assert.equal(used.codeOmitted, preview.codeOmitted);
+    }
+
+    const preview = LD.autoT(LD._auto, 2);
+    LD.autoPick(2, 1);
+    await new Promise(r => setTimeout(r, 220));
+    assert.ok(printed, 'Print action must open the print sheet');
+    assert.deepEqual(plain(printed.els), plain(preview.els), 'Print must match preview elements');
+    assert.equal(printed.warning, preview.warning);
+    assert.equal(printed.codeOmitted, true);
+    assert.equal(printed.els.some(e => e.type === 'barcode'), false);
+  } finally {
+    LD.open = oldOpen;
+    LD.printSheet = oldPrint;
+  }
+});
+
+test('Auto-Generate preview failure fallback draws a visible message instead of a blank canvas', () => {
+  const LD = RENDER.LD;
+  const cv = createMockCanvas();
+  LD.autoThumbFail(cv, 'Preview unavailable — tap Generate to retry');
+  assert.equal(cv.width, 320);
+  assert.equal(cv.height, 90);
+  const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
+  let dark = 0;
+  for (let k = 0; k < px.length; k += 4) if (px[k] < 100) dark++;
+  assert.ok(dark > 20, 'fallback message must render visible text');
 });
