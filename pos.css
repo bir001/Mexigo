@@ -1035,6 +1035,11 @@ body.calcmode{padding-bottom:0}
 .ldpb button.done svg{color:#fff}
 .ldhint{grid-column:1/-1;text-align:center;color:var(--mut);font-size:10.5px;padding:1px 4px 3px;line-height:1.4}
 .agrid{display:grid;grid-template-columns:1fr;gap:12px;margin-top:10px}
+.aglogo{align-items:center;gap:8px;margin-bottom:6px}.aglogo input[type=file]{flex:1;min-width:0}
+.aglogo-prev{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mut);margin:0 0 8px;min-height:34px}
+.aglogo-prev img{max-height:34px;max-width:110px;object-fit:contain;border:1px solid var(--ln);border-radius:6px;background:#fff;padding:2px}
+.agswitch{display:inline-flex;align-items:center;gap:8px;min-height:38px;font-size:13px;font-weight:600;color:var(--ink);cursor:pointer}
+.agswitch input{width:18px;height:18px;margin:0;accent-color:var(--b)}
 .acard{border:1.5px solid var(--ln);border-radius:16px;padding:12px;background:var(--sf);display:flex;flex-direction:column;gap:8px;min-width:0;overflow:hidden}
 .acard .athumb{background:#fff;border:1px solid var(--ln);border-radius:12px;padding:10px 8px;min-height:78px;display:grid;place-items:center;overflow:hidden}
 .acard canvas{width:100%;max-width:100%;height:auto;display:block;border-radius:4px;box-shadow:none}

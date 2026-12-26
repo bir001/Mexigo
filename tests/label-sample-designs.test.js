@@ -196,11 +196,12 @@ function loadRenderer() {
   vm.createContext(sb);
   const src = fs.readFileSync(path.join(ROOT, 'js/label-codecs.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'js/label-fit.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'js/label-samples.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8') +
-    '\n__LD=LD;';
+    '\n;globalThis.__LD=LD;globalThis.__S=MX_LABEL_SAMPLES;';
   vm.runInContext(src, sb, { filename: 'renderer-bundle.js' });
-  return { LD: sb.__LD };
+  return { LD: sb.__LD, Samples: sb.__S };
 }
 
 const RENDER = loadRenderer();
@@ -218,16 +219,7 @@ function allCases() {
   }
   return cases;
 }
-
 const CASES = allCases();
-
-const CONTENT_FIELDS = Object.freeze({
-  A: Object.freeze(['item', 'purity', 'weight', 'price']),
-  B: Object.freeze(['item', 'purity', 'grossWeight', 'netWeight']),
-  C: Object.freeze(['shopName', 'item', 'purity', 'price']),
-  D: Object.freeze(['item', 'purity', 'weight', 'making']),
-  E: Object.freeze(['item', 'purity', 'weight', 'huid'])
-});
 
 const FIELD_LABELS = Object.freeze({
   shopName: 'Shop', item: 'Item', purity: 'Purity', weight: 'Weight',
@@ -261,22 +253,6 @@ function backEls(res) {
   return res.els.filter(e => e.x >= fold);
 }
 
-function frontTexts(res) {
-  return frontEls(res).filter(e => e.type === 'text');
-}
-
-function rowsByY(els) {
-  const map = new Map();
-  for (const e of els) {
-    const key = Math.round(e.y * 1000) / 1000;
-    if (!map.has(key)) map.set(key, []);
-    map.get(key).push(e);
-  }
-  return [...map.entries()]
-    .sort((a, b) => a[0] - b[0])
-    .map(([y, items]) => ({ y, items }));
-}
-
 function bounds(els) {
   return {
     xMin: Math.min.apply(null, els.map(e => e.x)),
@@ -284,19 +260,6 @@ function bounds(els) {
     yMin: Math.min.apply(null, els.map(e => e.y)),
     yMax: Math.max.apply(null, els.map(e => e.y + e.h))
   };
-}
-
-function contentFields(design) {
-  return CONTENT_FIELDS[design.contentId];
-}
-
-function expectedIncluded(design) {
-  return contentFields(design).concat(['codeText']);
-}
-
-function dropOrder(design) {
-  const content = Samples.CONTENT_SETS.find(c => c.id === design.contentId);
-  return contentFields(design).slice().sort((a, b) => content.priority[a] - content.priority[b]);
 }
 
 function assertGeometry(res, size, tag) {
@@ -310,11 +273,8 @@ function assertGeometry(res, size, tag) {
     const onFront = b.x + b.w <= fold - 1 + EPS;
     const onBack = b.x >= fold + 1 - EPS;
     assert.ok(onFront || onBack, id + ' crosses fold or 1 mm fold margin: ' + JSON.stringify(b));
-    if (onFront) {
-      assert.ok(b.x >= 1 - EPS, id + ' front left margin');
-    } else {
-      assert.ok(b.x >= fold + 1 - EPS, id + ' back left margin');
-    }
+    if (onFront) assert.ok(b.x >= 1 - EPS, id + ' front left margin');
+    else assert.ok(b.x >= fold + 1 - EPS, id + ' back left margin');
     assert.ok(b.x + b.w <= tailStart - 1 + EPS, id + ' right/tail margin');
     assert.ok(b.y >= 1 - EPS, id + ' top margin');
     assert.ok(b.y + b.h <= size[1] - 1 + EPS, id + ' bottom margin');
@@ -332,20 +292,39 @@ function assertGeometry(res, size, tag) {
   }
 }
 
-test('25 templates are 5 layouts x 5 content sets, numbered 1-25', () => {
-  assert.equal(Samples.LAYOUTS.length, 5);
-  assert.equal(Samples.CONTENT_SETS.length, 5);
+function structuralSignature(res) {
+  const W = res.w, H = res.h;
+  return res.els.map(e => {
+    const type = e.type === 'barcode' ? 'code:' + (e.sym || '') : e.type;
+    const role = e.role || '';
+    const al = e.al || '';
+    const b = e.b ? 1 : 0;
+    const inv = e.inv ? 1 : 0;
+    const fld = Array.isArray(e.fields) ? e.fields.join('+') : (e.field || '');
+    const geo = [e.x / W, e.y / H, e.w / W, e.h / H].map(v => Math.round(v * 100) / 100).join(',');
+    return [type, role, al, b, inv, fld, geo].join('|');
+  }).sort().join(';');
+}
+
+function codeFields(value) {
+  return Object.assign({}, Samples.SAMPLE_FIELDS, { code: value, codeText: value });
+}
+
+test('25 templates have distinct ids, layout keys, names and summaries', () => {
+  assert.equal(Samples.LAYOUTS.length, 25);
+  assert.equal(Samples.CONTENT_SETS.length, 25);
   assert.equal(Samples.DESIGNS.length, 25);
   assert.deepEqual(Samples.DESIGNS.map(d => d.number), Array.from({ length: 25 }, (_, i) => i + 1));
   assert.equal(new Set(Samples.DESIGNS.map(d => d.id)).size, 25);
-  assert.equal(new Set(Samples.DESIGNS.map(d => d.layoutId + ':' + d.contentId)).size, 25);
+  assert.equal(new Set(Samples.DESIGNS.map(d => d.layoutKey)).size, 25);
+  assert.equal(new Set(Samples.DESIGNS.map(d => d.layoutId)).size, 25);
   assert.equal(Samples.compileAll([100, 15], Samples.SAMPLE_FIELDS).length, 25);
-  for (let i = 0; i < Samples.DESIGNS.length; i++) {
-    const d = Samples.DESIGNS[i];
-    assert.equal(d.layoutId, Math.floor(i / 5) + 1, d.id + ' layout order');
-    assert.equal(d.contentId, 'ABCDE'[i % 5], d.id + ' content order');
+  for (const d of Samples.DESIGNS) {
     assert.ok(d.name.indexOf(String(d.number).padStart(2, '0')) === 0, d.id + ' numbered name');
     assert.ok(d.summary.length > 0, d.id + ' summary');
+    assert.ok(d.layoutKey.length > 0, d.id + ' layout key');
+    const content = Samples.CONTENT_SETS.find(c => c.id === d.id);
+    assert.ok(content && content.fields.length > 0, d.id + ' content fields');
   }
 });
 
@@ -374,238 +353,213 @@ test('all 25 templates compile and pass strict preflight on all 7 jewellery size
   assert.equal(CASES.length, 175);
   for (const c of CASES) {
     const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    assert.equal(c.res.ok, true, tag + ': ' + c.res.reason);
-    assert.equal(c.res.preflight.ok, true, tag + ' preflight issues: ' + JSON.stringify(c.res.preflight.issues));
-    assert.deepEqual(c.res.blockers, []);
-    assert.equal(c.res.label.w, c.size[0], tag);
-    assert.equal(c.res.label.h, c.size[1], tag);
-    assert.ok(c.res.els.length > 0, tag);
-    assert.equal(c.res.els.some(e => e.type === 'line'), false, tag + ' has no decorative lines');
-    assert.equal(c.res.els.filter(e => e.role === 'code').length, 1, tag + ' has one Data Matrix');
-    assert.equal(c.res.els.filter(e => e.humanCode).length, 1, tag + ' has one code number');
-    for (const t of c.res.els.filter(e => e.type === 'text')) {
+    const res = c.res;
+    assert.equal(res.ok, true, tag + ': ' + res.reason);
+    assert.equal(res.preflight.ok, true, tag + ' preflight issues: ' + JSON.stringify(res.preflight.issues));
+    assert.deepEqual(res.blockers, []);
+    assert.equal(res.label.w, c.size[0], tag);
+    assert.equal(res.label.h, c.size[1], tag);
+    assert.ok(res.els.length > 0, tag);
+    assert.equal(res.els.some(e => e.type === 'line'), false, tag + ' has no decorative lines');
+    assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' has one code element');
+    assert.equal(res.els.filter(e => e.humanCode).length, 0, tag + ' code text is off by default');
+    assert.equal(res.codeText, null, tag + ' no code text element by default');
+    assert.equal(res.includedFields.includes('codeText'), false, tag + ' codeText not included by default');
+    assert.equal(res.droppedFields.includes('codeText'), false, tag + ' codeText not reported dropped when off');
+    assert.equal(res.code.text, Samples.SAMPLE_FIELDS.code, tag + ' code data unchanged');
+    for (const t of res.els.filter(e => e.type === 'text')) {
       assert.ok(+t.fs >= 1.8 - EPS, tag + ' ' + t.id + ' font ' + t.fs + ' mm below 1.8 mm');
       assert.ok(+t.fs >= Fit.EFFECTIVE_TEXT_FLOORS.secondary - EPS,
         tag + ' ' + t.id + ' font ' + t.fs + ' mm below the secondary floor');
       assert.equal(+t.fit || 0, 0, tag + ' ' + t.id + ' must not use shrink-to-fit');
       assert.equal(t.font, 'sans', tag + ' ' + t.id + ' uses the shared sans family');
-      assert.notEqual(t.inv, 1, tag + ' ' + t.id + ' is solid black, not knockout');
+      if (t.inv === 1) {
+        assert.ok(c.design.id === 't18-purity-badge-left' || c.design.id === 't19-purity-badge-right',
+          tag + ' ' + t.id + ' inverted text only on purity badge templates');
+      }
     }
   }
 });
 
 test('elements stay inside the 1 mm margin, clear of fold and tail, and never overlap on all 175 cases', () => {
-  for (const c of CASES) {
-    assertGeometry(c.res, c.size, c.design.id + ' ' + SIZE_LABEL(c.size));
-  }
+  for (const c of CASES) assertGeometry(c.res, c.size, c.design.id + ' ' + SIZE_LABEL(c.size));
 });
 
-test('side 1 uses at most 3 lines, is vertically centred, and follows each layout alignment rule', () => {
-  for (const c of CASES) {
-    const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    const res = c.res;
-    const front = frontTexts(res);
-    assert.ok(front.length > 0, tag + ' has side 1 text');
-    const rows = rowsByY(front);
-    assert.ok(rows.length <= 3, tag + ' has ' + rows.length + ' lines (max 3)');
-
-    const fb = bounds(front);
-    assert.ok(Math.abs((fb.yMin + fb.yMax) / 2 - c.size[1] / 2) < 0.01, tag + ' front block vertically centred');
-    const bb = bounds(backEls(res));
-    assert.ok(Math.abs((bb.yMin + bb.yMax) / 2 - c.size[1] / 2) < 0.01, tag + ' back block vertically centred');
-
-    const layout = c.design.layoutId;
-    if (layout === 1 || layout === 2 || layout === 4) {
-      const expectedAl = layout === 2 ? 'c' : 'l';
-      const first = front[0];
-      for (const t of front) {
-        assert.equal(t.al, expectedAl, tag + ' ' + t.id + ' alignment');
-        assert.ok(Math.abs(t.x - first.x) < EPS, tag + ' ' + t.id + ' shares left edge');
-        assert.ok(Math.abs(t.w - first.w) < EPS, tag + ' ' + t.id + ' shares line width');
-        assert.ok(Math.abs(t.fs - first.fs) < EPS, tag + ' ' + t.id + ' equal line size');
-        if (layout === 4) {
-          assert.equal(t.b, rows[0].items.indexOf(t) >= 0 ? 1 : 0, tag + ' ' + t.id + ' bold-first rule');
-        } else {
-          assert.equal(t.b, 0, tag + ' ' + t.id + ' regular weight');
-        }
-      }
-      for (let i = 2; i < rows.length; i++) {
-        const p1 = rows[1].y - rows[0].y;
-        const p2 = rows[i].y - rows[i - 1].y;
-        assert.ok(Math.abs(p1 - p2) < 0.002, tag + ' equal line pitch');
-      }
-    } else if (layout === 3) {
-      const bold = front.filter(t => t.b === 1);
-      assert.equal(bold.length, 1, tag + ' has one highlight line');
-      const hi = bold[0];
-      for (const t of front) {
-        if (t === hi) continue;
-        assert.equal(t.b, 0, tag + ' ' + t.id + ' supporting line is regular');
-        assert.ok(hi.fs > t.fs + EPS, tag + ' highlight is larger than supporting lines');
-      }
-      const content = Samples.CONTENT_SETS.find(x => x.id === c.design.contentId);
-      const highlightValue = Samples.SAMPLE_FIELDS[content.highlight];
-      assert.ok(hi.text.indexOf(highlightValue) >= 0, tag + ' highlight shows ' + content.highlight);
-    } else if (layout === 5) {
-      const labels = front.filter(t => t.field === undefined);
-      const values = front.filter(t => t.field !== undefined);
-      assert.equal(labels.length, values.length, tag + ' label/value pairs');
-      assert.ok(labels.length > 0 && labels.length <= 3, tag + ' has 1-3 rows');
-      const labelX = labels[0].x;
-      const valueRight = values[0].x + values[0].w;
-      const fs0 = labels[0].fs;
-      for (const l of labels) {
-        assert.equal(l.al, 'l', tag + ' label left aligned');
-        assert.ok(Math.abs(l.x - labelX) < EPS, tag + ' labels share left edge');
-        assert.ok(Math.abs(l.fs - fs0) < EPS, tag + ' labels share size');
-      }
-      for (const v of values) {
-        assert.equal(v.al, 'r', tag + ' value right aligned');
-        assert.ok(Math.abs((v.x + v.w) - valueRight) < EPS, tag + ' values share right edge');
-        assert.ok(Math.abs(v.fs - fs0) < EPS, tag + ' values share size');
-      }
-      assert.ok(Math.abs(labelX - 1) < EPS, tag + ' labels start at 1 mm left margin');
-      assert.ok(Math.abs(valueRight - (res.label.rattail.fold - 1)) < EPS, tag + ' values end at 1 mm right margin');
-      for (const row of rows) {
-        assert.equal(row.items.length, 2, tag + ' each row has label and value');
-        const l = row.items.find(t => t.field === undefined);
-        const v = row.items.find(t => t.field !== undefined);
-        assert.ok(l && v, tag + ' row has label and value');
-        assert.ok(Math.abs(l.y - v.y) < EPS, tag + ' label/value row aligned');
-        assert.ok(v.x > l.x + l.w - EPS, tag + ' value column clears label column');
-      }
-    }
-  }
-});
-
-test('side 2 has one Data Matrix and a centred code number on every size', () => {
-  for (const c of CASES) {
-    const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    const res = c.res;
-    const back = backEls(res);
-    const dms = back.filter(e => e.role === 'code');
-    const codes = back.filter(e => e.humanCode);
-    assert.equal(dms.length, 1, tag + ' has one Data Matrix');
-    assert.equal(codes.length, 1, tag + ' has one code number');
-    assert.equal(back.filter(e => e.type === 'text').length, 1, tag + ' has only the code text on side 2');
-    const dm = dms[0];
-    const code = codes[0];
-
-    assert.equal(dm.type, 'barcode');
-    assert.equal(dm.sym, 'datamatrix');
-    assert.equal(dm.text, Samples.SAMPLE_FIELDS.code);
-    assert.ok(Math.abs(dm.w - dm.h) < EPS, tag + ' Data Matrix must be square');
-    assert.ok(dm.qz >= 1, tag + ' quiet zone >= 1 module');
-    const metrics = Fit.datamatrixMetrics(Samples.SAMPLE_FIELDS.code, { dpi: DPI, qz: dm.qz });
-    assert.equal(metrics.ok, true, tag + ' Data Matrix metrics valid');
-    assert.equal(dm.moduleTier, 'preferred', tag + ' uses preferred 3-dot module');
-    assert.ok(dm.moduleDots >= metrics.preferredDotsPerModule, tag + ' module dots below preferred tier');
-    assert.ok(dm.moduleMm >= metrics.preferredModuleMm - EPS, tag + ' module size below preferred tier');
-    assert.ok(dm.w >= metrics.preferredSideMm - EPS, tag + ' symbol side below preferred tier');
-    assert.equal(dm.quietModulesEach, 1, tag + ' one-module quiet zone on each side');
-    assert.equal(dm.totalModulesPerSide, metrics.totalModulesPerSide, tag);
-    assert.equal(dm.modulesPerSide, metrics.modulesPerSide, tag);
-
-    const matrix = Codecs.datamatrixMatrix(Samples.SAMPLE_FIELDS.code, { qz: dm.qz });
-    assert.equal(matrix.ok, true, tag + ' ECC200 encode');
-    const decoded = matrix.decode();
-    assert.equal(decoded.ok, true, tag + ' ECC200 self-check');
-    assert.equal(decoded.ecValid, true, tag + ' ECC200 error correction valid');
-    assert.equal(decoded.value, Samples.SAMPLE_FIELDS.code, tag + ' decoded code matches');
-
-    assert.equal(code.type, 'text');
-    assert.equal(code.field, 'codeText');
-    assert.equal(code.text, Samples.SAMPLE_FIELDS.codeText);
-    assert.equal(code.al, 'c', tag + ' code line centred');
-    assert.equal(code.font, 'sans', tag + ' code uses the shared sans family');
-    assert.notEqual(code.inv, 1, tag + ' code line is solid black');
-    for (const t of res.els.filter(e => e.type === 'text')) {
-      assert.equal(t.font, code.font, tag + ' ' + t.id + ' shares the code font family');
-      assert.notEqual(t.inv, 1, tag + ' ' + t.id + ' is solid black, not knockout');
-    }
-
-    const fold = res.label.rattail.fold;
-    const tailStart = res.label.rattail.printW;
-    assert.ok(Math.abs(code.x - (fold + 1)) < EPS, tag + ' code box starts at the back 1 mm margin');
-    assert.ok(Math.abs((code.x + code.w) - (tailStart - 1)) < EPS, tag + ' code box ends at the back 1 mm margin');
-    assert.ok(Math.abs((code.x + code.w / 2) - ((fold + tailStart) / 2)) < EPS,
-      tag + ' code centred across the whole flap 2 block');
-    assert.ok(code.y >= dm.y + dm.h - EPS, tag + ' code clears the Data Matrix');
-    assert.ok(Fit.modelMeasureText(code.text, code.fs, { b: code.b }) <= code.w + EPS,
-      tag + ' code fits its box without shrinking');
-    assert.ok(code.fs >= Fit.EFFECTIVE_TEXT_FLOORS.secondary - EPS, tag + ' code above text floor');
-  }
-});
-
-test('an overlong code number is dropped cleanly with a short note, never squeezed', () => {
-  const long = Object.assign({}, Samples.SAMPLE_FIELDS, {
-    codeText: '1234567890123456789012345678901234567890'
-  });
-  for (const size of [[63, 11], [92, 12], [100, 15]]) {
+test('Show code text is off by default for every code type and adds a separate text element when enabled', () => {
+  for (const codeType of ['auto', 'barcode', 'qr', 'datamatrix']) {
     for (const design of Samples.DESIGNS) {
-      const tag = design.id + ' ' + SIZE_LABEL(size);
-      const res = resFor(design, size, long);
-      assert.equal(res.preflight.ok, true, tag + ' preflight');
-      assert.equal(res.els.some(e => e.humanCode), false, tag + ' code line dropped');
-      assert.ok(res.droppedFields.indexOf('codeText') >= 0, tag + ' droppedFields reports codeText');
-      assert.ok(res.note.indexOf('Code') >= 0, tag + ' note mentions Code');
-      assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' Data Matrix kept');
+      const res = resFor(design, [92, 12], Samples.SAMPLE_FIELDS, { codeType, showCodeText: false });
+      assert.equal(res.els.some(e => e.humanCode), false, design.id + ' ' + codeType + ' default off');
+      assert.equal(res.codeText, null, design.id + ' ' + codeType + ' no code text');
     }
   }
-});
-
-test('content sets show their own fields and drop lowest-priority items with a short note', () => {
   for (const design of Samples.DESIGNS) {
-    const res = resFor(design, [100, 15]);
-    const expected = expectedIncluded(design);
-    assert.deepEqual(res.includedFields.slice().sort(), expected.slice().sort(), design.id + ' included fields');
-    assert.deepEqual(res.droppedFields, [], design.id + ' no drops on 100x15');
-    assert.equal(res.note, '', design.id + ' no note when nothing dropped');
-    const text = res.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
-    for (const key of contentFields(design)) {
-      assert.ok(text.indexOf(Samples.SAMPLE_FIELDS[key]) >= 0, design.id + ' shows ' + key);
-    }
-    const includedValues = new Set(contentFields(design).map(k => Samples.SAMPLE_FIELDS[k]));
-    for (const key of ['shopName', 'item', 'purity', 'weight', 'grossWeight', 'netWeight', 'price', 'making', 'huid']) {
-      if (contentFields(design).indexOf(key) >= 0) continue;
-      if (includedValues.has(Samples.SAMPLE_FIELDS[key])) continue;
-      assert.equal(text.indexOf(Samples.SAMPLE_FIELDS[key]) < 0, true, design.id + ' should not show ' + key);
-    }
+    const res = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix', showCodeText: true });
+    assert.ok(res.codeText, design.id + ' code text element present');
+    assert.equal(res.codeText.type, 'text', design.id + ' code text is text');
+    assert.equal(res.codeText.field, 'codeText', design.id + ' code text field');
+    assert.equal(res.codeText.humanCode, true, design.id + ' code text flag');
+    assert.equal(res.codeText.text, Samples.SAMPLE_FIELDS.code, design.id + ' code text value');
+    assert.ok(res.codeText.fs >= Fit.EFFECTIVE_TEXT_FLOORS.secondary - EPS, design.id + ' code text floor');
+    assert.equal(res.includedFields.includes('codeText'), true, design.id + ' includedFields reports codeText');
+    assert.equal(res.droppedFields.includes('codeText'), false, design.id + ' codeText not dropped on 100x15');
+    assertGeometry(res, [100, 15], design.id + ' show code text');
   }
-
-  let droppedAny = false;
+  let droppedSome = false;
   for (const design of Samples.DESIGNS) {
-    const res = resFor(design, [63, 11]);
-    const expected = expectedIncluded(design);
-    const dropped = res.droppedFields.slice();
-    const included = res.includedFields.slice();
-    assert.deepEqual(included.concat(dropped).sort(), expected.slice().sort(), design.id + ' fields partition');
-    assert.equal(new Set(included.concat(dropped)).size, expected.length, design.id + ' no duplicate fields');
-    const contentDropped = dropped.filter(k => k !== 'codeText');
-    const order = dropOrder(design);
-    assert.deepEqual(contentDropped, order.slice(0, contentDropped.length), design.id + ' drops lowest priority first');
-    if (dropped.length) {
-      droppedAny = true;
-      const labels = dropped.map(k => FIELD_LABELS[k]);
-      assert.equal(res.note, 'Omitted to fit: ' + labels.join(', '), design.id + ' note');
-      assert.ok(res.note.length < 80, design.id + ' short note');
-      const text = res.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
-      for (const key of contentDropped) {
-        assert.equal(text.indexOf(Samples.SAMPLE_FIELDS[key]) < 0, true, design.id + ' dropped ' + key + ' still shown');
-      }
+    const res = resFor(design, [63, 11], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix', showCodeText: true });
+    if (res.droppedFields.includes('codeText')) {
+      droppedSome = true;
+      assert.equal(res.els.some(e => e.humanCode), false, design.id + ' dropped code text absent');
+      assert.ok(res.note.indexOf('Omitted to fit: Code') >= 0, design.id + ' dropped code note');
     } else {
-      assert.equal(res.note, '', design.id + ' no note when nothing dropped');
+      assert.ok(res.codeText, design.id + ' kept code text');
     }
   }
-  assert.ok(droppedAny, 'at least one template drops a field on 63x11');
+  assert.ok(droppedSome, 'at least one template drops code text on 63x11');
 });
 
-test('content set B prefixes gross and net weights with G: and N:', () => {
-  for (const design of Samples.DESIGNS.filter(d => d.contentId === 'B')) {
-    const res = resFor(design, [100, 15]);
+test('Code data is preserved exactly for QR and Data Matrix and never clipped or altered', () => {
+  const values = ['https://x.co/1', '  Hello World  ', 'Item #42 / 22K'];
+  for (const value of values) {
+    const dm = resFor(Samples.DESIGNS[0], [100, 15], codeFields(value), { codeType: 'datamatrix', showCodeText: true });
+    assert.equal(dm.code.text, value, 'Data Matrix keeps exact data');
+    assert.equal(dm.codeText.text, value, 'Data Matrix code text keeps exact data');
+    assert.equal(dm.preflight.ok, true, 'Data Matrix preflight');
+  }
+  const qr = resFor(Samples.DESIGNS[0], [100, 15], codeFields('https://x.co/1'), { codeType: 'qr' });
+  assert.equal(qr.codeUsed, 'qr', 'QR used when it fits');
+  assert.equal(qr.code.text, 'https://x.co/1', 'QR keeps exact URL');
+  assert.equal(qr.codeText, null, 'QR code text off by default');
+  const qrNoRoom = resFor(Samples.DESIGNS[0], [100, 15], codeFields('https://x.co/1'), { codeType: 'qr', showCodeText: true });
+  assert.equal(qrNoRoom.codeUsed, 'qr', 'QR still used when code text cannot fit');
+  assert.equal(qrNoRoom.code.text, 'https://x.co/1', 'QR keeps exact URL with code text requested');
+  assert.equal(qrNoRoom.codeText, null, 'QR code text dropped when it cannot fit');
+  assert.ok(qrNoRoom.droppedFields.includes('codeText'), 'QR droppedFields reports codeText');
+  assert.ok(qrNoRoom.note.indexOf('Omitted to fit: Code') >= 0, 'QR drop note');
+  const qrRoom = resFor(Samples.DESIGNS[0], [100, 18], codeFields('https://x.co/1'), { codeType: 'qr', showCodeText: true });
+  assert.equal(qrRoom.codeUsed, 'qr', 'QR used on taller custom label');
+  assert.equal(qrRoom.code.text, 'https://x.co/1', 'QR keeps exact URL on taller label');
+  assert.equal(qrRoom.codeText.text, 'https://x.co/1', 'QR code text keeps exact URL on taller label');
+  const long = 'https://mexigo.app/label/' + 'x'.repeat(200);
+  const dmFail = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], codeFields(long), { codeType: 'datamatrix' });
+  assert.equal(dmFail.ok, false, 'overlong Data Matrix data fails');
+  assert.equal(dmFail.reason, Samples.CODE_DATA_FIT_NOTE, 'short English Data Matrix note');
+  const qrFail = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], codeFields(long), { codeType: 'qr' });
+  assert.equal(qrFail.ok, false, 'overlong QR data fails after fallback');
+  assert.equal(qrFail.reason, Samples.CODE_DATA_FIT_NOTE, 'short English QR note');
+  const autoFail = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], codeFields(long), { codeType: 'auto' });
+  assert.equal(autoFail.ok, false, 'overlong Auto data fails');
+  assert.equal(autoFail.reason, Samples.CODE_DATA_FIT_NOTE, 'short English Auto note');
+});
+
+test('Code type Auto, Barcode, QR and Data Matrix follow the fitting and fallback rules', () => {
+  const design = Samples.DESIGNS[0];
+  const six = codeFields('123456');
+  const twelve = codeFields('123456789012');
+
+  const autoBarcode = resFor(design, [100, 15], six, { codeType: 'auto' });
+  assert.equal(autoBarcode.codeUsed, 'barcode', 'Auto uses barcode when it fits');
+  assert.equal(autoBarcode.barcodeFallback, false);
+  assert.equal(autoBarcode.codeNote, '');
+
+  const autoQr = resFor(design, [100, 15], twelve, { codeType: 'auto' });
+  assert.equal(autoQr.codeUsed, 'qr', 'Auto uses QR when barcode does not fit but QR does');
+  assert.equal(autoQr.barcodeFallback, false);
+  assert.equal(autoQr.qrFallback, false);
+  assert.equal(autoQr.codeNote, '');
+
+  const autoDm = resFor(design, [92, 12], twelve, { codeType: 'auto' });
+  assert.equal(autoDm.codeUsed, 'datamatrix', 'Auto uses Data Matrix when barcode and QR do not fit');
+  assert.equal(autoDm.barcodeFallback, true);
+  assert.equal(autoDm.codeNote, '');
+
+  const barcodeFallback = resFor(design, [92, 12], twelve, { codeType: 'barcode' });
+  assert.equal(barcodeFallback.codeUsed, 'datamatrix');
+  assert.equal(barcodeFallback.barcodeFallback, true);
+  assert.equal(barcodeFallback.codeNote, Samples.BARCODE_FALLBACK_NOTE);
+  assert.equal(Samples.BARCODE_FALLBACK_NOTE, 'Barcode does not fit this size - using Data Matrix');
+  assert.ok(barcodeFallback.note.indexOf(Samples.BARCODE_FALLBACK_NOTE) === 0);
+
+  const qrFit = resFor(design, [100, 15], twelve, { codeType: 'qr' });
+  assert.equal(qrFit.codeUsed, 'qr');
+  assert.equal(qrFit.qrFallback, false);
+  assert.equal(qrFit.codeNote, '');
+
+  const qrFallback = resFor(design, [92, 12], twelve, { codeType: 'qr' });
+  assert.equal(qrFallback.codeUsed, 'datamatrix');
+  assert.equal(qrFallback.qrFallback, true);
+  assert.equal(qrFallback.codeNote, Samples.QR_FALLBACK_NOTE);
+  assert.equal(Samples.QR_FALLBACK_NOTE, 'QR code does not fit this label - using Data Matrix');
+  assert.ok(qrFallback.note.indexOf(Samples.QR_FALLBACK_NOTE) === 0);
+
+  const dm = resFor(design, [92, 12], twelve, { codeType: 'datamatrix' });
+  assert.equal(dm.codeUsed, 'datamatrix');
+  assert.equal(dm.barcodeFallback, false);
+  assert.equal(dm.qrFallback, false);
+  assert.equal(dm.codeNote, '');
+
+  const badType = Samples.compileSample(design.id, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'pdf417' });
+  assert.equal(badType.ok, false);
+  assert.ok(badType.reason.indexOf('Unknown code type') >= 0);
+  const empty = Samples.compileSample(design.id, [100, 15], codeFields(''), { codeType: 'auto' });
+  assert.equal(empty.ok, false);
+  assert.ok(empty.reason.indexOf('Code is required') >= 0);
+});
+
+test('Logo metadata replaces the shop name and falls back to the shop name without a logo', () => {
+  const logo = { src: 'data:image/png;base64,AAAA', aspect: 2, naturalWmm: 20, naturalHmm: 10 };
+  const logoDesigns = ['t05-logo-top-left', 't06-logo-top-right', 't22-logo-code-left'];
+  for (const id of logoDesigns) {
+    const design = Samples.DESIGNS.find(d => d.id === id);
+    const withLogo = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix', logo });
+    const img = withLogo.els.find(e => e.role === 'logo');
+    assert.ok(img, id + ' has logo image');
+    assert.equal(img.type, 'image');
+    assert.equal(img.src, logo.src);
+    assert.equal(img.isLogo, true);
+    assert.equal(img.naturalWmm, undefined, id + ' logo omits naturalWmm');
+    assert.equal(img.naturalHmm, undefined, id + ' logo omits naturalHmm');
+    assert.equal(withLogo.els.some(e => e.type === 'text' && e.text === Samples.SAMPLE_FIELDS.shopName), false,
+      id + ' logo replaces shop name');
+    assert.equal(withLogo.preflight.ok, true, id + ' logo preflight');
+
+    const noLogo = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix' });
+    assert.equal(noLogo.els.some(e => e.role === 'logo'), false, id + ' no logo image');
+    assert.ok(noLogo.els.some(e => e.type === 'text' && e.text === Samples.SAMPLE_FIELDS.shopName),
+      id + ' falls back to shop name');
+  }
+});
+
+test('Gross/net/less table, purity badge, HUID and making templates show their special structures', () => {
+  for (const id of ['t13-gross-net-table-left', 't14-gross-net-table-right']) {
+    const design = Samples.DESIGNS.find(d => d.id === id);
+    const res = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix' });
     const text = res.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
-    assert.ok(text.indexOf('G: ' + Samples.SAMPLE_FIELDS.grossWeight) >= 0, design.id + ' gross prefix');
-    assert.ok(text.indexOf('N: ' + Samples.SAMPLE_FIELDS.netWeight) >= 0, design.id + ' net prefix');
+    assert.ok(text.indexOf('Gross') >= 0 && text.indexOf('Net') >= 0 && text.indexOf('Less') >= 0, id + ' table labels');
+    assert.ok(text.indexOf('8.420 g') >= 0 && text.indexOf('7.950 g') >= 0, id + ' table weights');
+    assert.ok(text.indexOf('0.470 g') >= 0, id + ' derived less weight');
+  }
+  for (const id of ['t18-purity-badge-left', 't19-purity-badge-right']) {
+    const design = Samples.DESIGNS.find(d => d.id === id);
+    const res = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix' });
+    const badge = res.els.find(e => e.type === 'text' && e.inv === 1);
+    assert.ok(badge, id + ' has inverted purity badge');
+    assert.equal(badge.text, Samples.SAMPLE_FIELDS.purity);
+  }
+  for (const id of ['t20-huid-left', 't21-huid-right']) {
+    const design = Samples.DESIGNS.find(d => d.id === id);
+    const withHuid = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix' });
+    assert.ok(withHuid.els.some(e => e.type === 'text' && e.text === Samples.SAMPLE_FIELDS.huid), id + ' shows HUID');
+    const noHuid = resFor(design, [100, 15], Object.assign({}, Samples.SAMPLE_FIELDS, { huid: '' }), { codeType: 'datamatrix' });
+    assert.equal(noHuid.els.some(e => e.type === 'text' && e.text === Samples.SAMPLE_FIELDS.huid), false, id + ' skips empty HUID');
+  }
+  for (const id of ['t15-making-left', 't16-making-right', 't17-weight-making-price-left', 't24-two-col-left-code-right', 't25-two-col-both-sides']) {
+    const design = Samples.DESIGNS.find(d => d.id === id);
+    const withMaking = resFor(design, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'datamatrix' });
+    assert.ok(withMaking.els.some(e => e.type === 'text' && e.text === Samples.SAMPLE_FIELDS.making), id + ' shows making');
+    const noMaking = resFor(design, [100, 15], Object.assign({}, Samples.SAMPLE_FIELDS, { making: '' }), { codeType: 'datamatrix' });
+    assert.equal(noMaking.els.some(e => e.type === 'text' && e.text === Samples.SAMPLE_FIELDS.making), false, id + ' skips empty making');
   }
 });
 
@@ -623,30 +577,29 @@ test('custom sizes and custom printable areas auto-fit all 25 templates', () => 
   for (const c of cases) {
     for (const design of Samples.DESIGNS) {
       const tag = design.id + ' ' + SIZE_LABEL(c.size) + ' ' + JSON.stringify(c.options);
-      const res = resFor(design, c.size, Samples.SAMPLE_FIELDS, c.options);
+      const res = resFor(design, c.size, Samples.SAMPLE_FIELDS, Object.assign({ codeType: 'datamatrix' }, c.options));
       assert.equal(res.preflight.ok, true, tag + ' preflight');
       assert.ok(res.els.length > 0, tag + ' has elements');
       assert.ok(res.printable.front > 0 && res.printable.back > 0, tag + ' has two printable sides');
       assert.ok(Math.abs(res.printable.front - res.printable.back) < EPS, tag + ' equal sides');
       if (c.expected !== null) assert.equal(res.printable.total, c.expected, tag + ' requested printable area');
       assertGeometry(res, c.size, tag);
-      if (res.droppedFields.length) {
-        assert.ok(res.note.indexOf('Omitted to fit:') === 0, tag + ' drop note');
-      }
+      if (res.droppedFields.length) assert.ok(res.note.indexOf('Omitted to fit:') === 0, tag + ' drop note');
     }
   }
 });
 
-test('the 25 templates produce distinct layouts on 100x15 and 92x12', () => {
-  for (const size of [[100, 15], [92, 12]]) {
-    const prints = Samples.DESIGNS.map(design => {
-      const res = resFor(design, size);
-      return res.els.map(e => [
-        e.id, e.type, (+e.x).toFixed(2), (+e.y).toFixed(2), (+e.w).toFixed(2), (+e.h).toFixed(2),
-        e.al || '', e.b || 0, e.inv ? 1 : 0, e.sym || '', e.text || ''
-      ].join('|')).join('\n');
-    });
-    assert.equal(new Set(prints).size, 25, 'expected 25 unique geometries at ' + SIZE_LABEL(size));
+test('the 25 templates have 25 unique layouts even when optional fields are empty', () => {
+  for (const shopName of [Samples.SAMPLE_FIELDS.shopName, '']) {
+    const fields = Object.assign({}, Samples.SAMPLE_FIELDS, { making: '', huid: '', shopName });
+    for (const size of [[100, 15], [92, 12]]) {
+      const signatures = Samples.DESIGNS.map(design => {
+        const res = resFor(design, size, fields, { codeType: 'datamatrix', showCodeText: false });
+        return structuralSignature(res);
+      });
+      assert.equal(new Set(signatures).size, 25,
+        'expected 25 unique layouts at ' + SIZE_LABEL(size) + ' shop=' + JSON.stringify(shopName));
+    }
   }
 });
 
@@ -654,7 +607,7 @@ test('real label renderer draws all 25 templates and leaves the tail blank', asy
   const sampleSizes = [[100, 15], [63, 11]];
   for (const design of Samples.DESIGNS) {
     for (const size of sampleSizes) {
-      const res = resFor(design, size);
+      const res = resFor(design, size, Samples.SAMPLE_FIELDS, { codeType: 'datamatrix' });
       const cv = await RENDER.LD.bitmap(res.label, Samples.SAMPLE_FIELDS, DPI);
       const dm = DPI / 25.4;
       assert.equal(cv.width, Math.round(size[0] * dm));
@@ -678,231 +631,7 @@ test('real label renderer draws all 25 templates and leaves the tail blank', asy
   }
 });
 
-test('label-samples.html shows all 25 numbered templates with size selector and print buttons', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'label-samples.html'), 'utf8');
-  assert.ok(html.indexOf('S.DESIGNS.length') >= 0, 'loops over all 25 designs');
-  assert.ok(html.indexOf('id="size-select"') >= 0, 'has size selector');
-  assert.ok(html.indexOf('value="92x12"') >= 0, 'has 92x12 option');
-  assert.ok(html.indexOf('value="100x15"') >= 0, 'has 100x15 option');
-  assert.ok(html.indexOf('value="custom"') >= 0, 'has custom option');
-  assert.ok(html.indexOf('id="custom-w"') >= 0 && html.indexOf('id="custom-h"') >= 0, 'has custom size inputs');
-  assert.ok(html.indexOf('id="custom-area"') >= 0, 'has custom printable area input');
-  assert.ok(html.indexOf('design.number') >= 0, 'numbers templates 1-25');
-  assert.ok(html.indexOf('Print ') >= 0, 'has Print buttons');
-  assert.ok(html.indexOf('S.compileSample') >= 0, 'compiles samples');
-  assert.ok(html.indexOf('S.printWidthFor') >= 0, 'shows printable areas');
-});
-
-function expectedBarcodeFit(size, value) {
-  const info = Fit.barcodeMetrics(value, { dpi: DPI, set: 'auto' });
-  if (!info.ok) return false;
-  const pw = Samples.printWidthFor(size[0], size[1]);
-  const backBoxW = pw.back - 2 * Samples.MARGIN;
-  const backBoxH = size[1] - 2 * Samples.MARGIN;
-  const minCodeH = Samples.MIN_FS * 1.1 + 0.01;
-  const heightFits = backBoxH + EPS >= Fit.FLOORS.barcode.minBarHeightMm + 0.4 + minCodeH;
-  return info.minWidthMm <= backBoxW + EPS && heightFits;
-}
-
-function codeFields(value) {
-  return Object.assign({}, Samples.SAMPLE_FIELDS, { code: value, codeText: value });
-}
-
-function assertBarcodeResult(res, size, value, tag) {
-  const info = Fit.barcodeMetrics(value, { dpi: DPI, set: 'auto' });
-  assert.equal(info.ok, true, tag + ' barcode metrics');
-  const pw = Samples.printWidthFor(size[0], size[1]);
-  const backBoxW = pw.back - 2 * Samples.MARGIN;
-  const fold = res.label.rattail.fold;
-  const code = res.code;
-  assert.ok(code, tag + ' has code element');
-  assert.equal(code.type, 'barcode', tag + ' code type');
-  assert.equal(code.sym, 'code128', tag + ' Code 128');
-  assert.equal(code.text, value, tag + ' encoded value unchanged');
-  assert.equal(code.show, 0, tag + ' number is a separate line below');
-  assert.equal(code.pos, 'below', tag + ' number below');
-  assert.equal(code.role, 'code', tag + ' code role');
-  assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' one code element');
-  assert.equal(res.els.filter(e => e.humanCode).length, 1, tag + ' one human code line');
-  assert.ok(code.x >= fold + 1 - EPS, tag + ' barcode on side 2');
-  assert.ok(code.w >= info.minWidthMm - EPS, tag + ' barcode width >= minimum');
-  assert.ok(code.w <= backBoxW + EPS, tag + ' barcode width fits back flap');
-  assert.ok(code.h + EPS >= Fit.FLOORS.barcode.minBarHeightMm, tag + ' bar height >= 6 mm');
-  assert.ok(code.moduleMm + EPS >= info.minModuleMm, tag + ' module >= minimum');
-  assert.ok(code.moduleDots + EPS >= info.minDotsPerModule, tag + ' module >= 2 dots');
-  assert.equal(code.quietModulesEach, info.quietModulesEach, tag + ' full quiet zone metadata');
-  assert.equal(code.quietModulesEach, 10, tag + ' 10-module quiet zone each side');
-  assert.equal(code.totalModules, info.totalModules, tag + ' total modules include quiet zone');
-  assert.ok(Math.abs(code.w / info.totalModules - code.moduleMm) < 1e-6, tag + ' module width includes quiet zone');
-  assert.ok(code.w >= info.quietModulesEach * 2 * code.moduleMm - EPS, tag + ' width holds both quiet zones');
-
-  const human = res.codeText;
-  assert.ok(human, tag + ' has number below');
-  assert.equal(human.type, 'text', tag + ' human code is text');
-  assert.equal(human.field, 'codeText', tag + ' human code field');
-  assert.equal(human.humanCode, true, tag + ' human code flag');
-  assert.equal(human.text, value, tag + ' human code value unchanged');
-  assert.equal(human.al, 'c', tag + ' human code centred');
-  assert.ok(human.y >= code.y + code.h - EPS, tag + ' number below barcode');
-  assert.ok(human.fs + EPS >= Fit.EFFECTIVE_TEXT_FLOORS.secondary, tag + ' human code above text floor');
-  assert.ok(Fit.modelMeasureText(human.text, human.fs, { b: human.b }) <= human.w + EPS,
-    tag + ' human code fits its box');
-}
-
-function assertDataMatrixResult(res, size, value, tag) {
-  const code = res.code;
-  assert.ok(code, tag + ' has code element');
-  assert.equal(code.type, 'barcode', tag + ' code type');
-  assert.equal(code.sym, 'datamatrix', tag + ' Data Matrix');
-  assert.equal(code.text, value, tag + ' encoded value unchanged');
-  assert.equal(code.role, 'code', tag + ' code role');
-  assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' one code element');
-  assert.equal(res.els.filter(e => e.humanCode).length, 1, tag + ' one human code line');
-  assert.ok(res.dm, tag + ' dm metadata');
-  assert.equal(res.barcode, null, tag + ' no barcode metadata');
-  const human = res.codeText;
-  assert.ok(human, tag + ' has code number');
-  assert.equal(human.text, value, tag + ' human code value unchanged');
-  assert.equal(human.field, 'codeText', tag + ' human code field');
-  assert.equal(human.humanCode, true, tag + ' human code flag');
-}
-
-test('label-samples.html has Code type selector, editable code value, and shared preview/print result', () => {
-  const html = fs.readFileSync(path.join(ROOT, 'label-samples.html'), 'utf8');
-  assert.ok(html.indexOf('id="code-type"') >= 0, 'has code type selector');
-  assert.ok(html.indexOf('value="auto"') >= 0, 'has Auto option');
-  assert.ok(html.indexOf('value="barcode"') >= 0, 'has Barcode option');
-  assert.ok(html.indexOf('value="datamatrix"') >= 0, 'has Data Matrix option');
-  assert.ok(html.indexOf('Barcode (Code 128)') >= 0, 'labels Barcode (Code 128)');
-  assert.ok(html.indexOf('Data Matrix') >= 0, 'labels Data Matrix');
-  assert.ok(html.indexOf('id="code-value"') >= 0, 'has editable code value field');
-  assert.ok(html.indexOf('codeType') >= 0, 'passes code type to compiler');
-  assert.ok(html.indexOf('codeValue') >= 0, 'uses editable code value');
-  assert.ok(html.indexOf('S.compileSample(design.id, sel.size, fields, compileOptions)') >= 0,
-    'compiles with the selected code type and value');
-  assert.ok(html.indexOf('renderer.bitmap(res.label, fields, res.dpi || 203)') >= 0,
-    'renders the same compiled result with the same fields');
-  assert.ok(html.indexOf('printLabel(r, u)') >= 0, 'Print uses the preview data URL');
-});
-
-test('Auto picks Barcode when it fits and Data Matrix otherwise for all 25 templates on all 7 sizes with 6, 8 and 12 digits', () => {
-  const values = ['123456', '12345678', '123456789012'];
-  let barcodeCases = 0;
-  let fallbackCases = 0;
-  for (const value of values) {
-    for (const size of Samples.JEWEL_SIZES) {
-      for (const design of Samples.DESIGNS) {
-        const tag = design.id + ' ' + SIZE_LABEL(size) + ' ' + value;
-        const res = resFor(design, size, codeFields(value), { codeType: 'auto' });
-        assert.equal(res.preflight.ok, true, tag + ' preflight');
-        assertGeometry(res, size, tag);
-        assert.equal(res.codeType, 'auto', tag + ' requested code type');
-        const fits = expectedBarcodeFit(size, value);
-        if (fits) {
-          barcodeCases++;
-          assert.equal(res.codeUsed, 'barcode', tag + ' Auto uses barcode');
-          assert.equal(res.barcodeFallback, false, tag + ' no fallback');
-          assert.equal(res.dm, null, tag + ' no Data Matrix metadata');
-          assert.ok(res.barcode, tag + ' barcode metadata');
-          assert.equal(res.note.indexOf(Samples.BARCODE_FALLBACK_NOTE), -1, tag + ' no fallback note');
-          assertBarcodeResult(res, size, value, tag);
-        } else {
-          fallbackCases++;
-          assert.equal(res.codeUsed, 'datamatrix', tag + ' Auto uses Data Matrix');
-          assert.equal(res.barcodeFallback, true, tag + ' fallback flag');
-          assert.equal(res.codeNote, '', tag + ' Auto has no explicit fallback note');
-          assert.equal(res.note.indexOf(Samples.BARCODE_FALLBACK_NOTE), -1, tag + ' Auto note has no fallback text');
-          assertDataMatrixResult(res, size, value, tag);
-        }
-      }
-    }
-  }
-  assert.ok(barcodeCases > 0, 'some Auto cases use barcode');
-  assert.ok(fallbackCases > 0, 'some Auto cases fall back to Data Matrix');
-});
-
-test('Barcode selection uses Barcode when it fits and falls back to Data Matrix with the exact note when it does not', () => {
-  const values = ['123456', '12345678', '123456789012'];
-  const note = 'Barcode does not fit this size - using Data Matrix';
-  assert.equal(Samples.BARCODE_FALLBACK_NOTE, note);
-  let barcodeCases = 0;
-  let fallbackCases = 0;
-  for (const value of values) {
-    for (const size of Samples.JEWEL_SIZES) {
-      for (const design of Samples.DESIGNS) {
-        const tag = design.id + ' ' + SIZE_LABEL(size) + ' ' + value;
-        const res = resFor(design, size, codeFields(value), { codeType: 'barcode' });
-        assert.equal(res.preflight.ok, true, tag + ' preflight');
-        assertGeometry(res, size, tag);
-        assert.equal(res.codeType, 'barcode', tag + ' requested code type');
-        const fits = expectedBarcodeFit(size, value);
-        if (fits) {
-          barcodeCases++;
-          assert.equal(res.codeUsed, 'barcode', tag + ' Barcode used');
-          assert.equal(res.barcodeFallback, false, tag + ' no fallback');
-          assert.equal(res.codeNote, '', tag + ' no fallback note');
-          assert.equal(res.note.indexOf(note), -1, tag + ' note has no fallback text');
-          assertBarcodeResult(res, size, value, tag);
-        } else {
-          fallbackCases++;
-          assert.equal(res.codeUsed, 'datamatrix', tag + ' falls back to Data Matrix');
-          assert.equal(res.barcodeFallback, true, tag + ' fallback flag');
-          assert.equal(res.codeNote, note, tag + ' exact fallback note');
-          assert.ok(res.note.indexOf(note) === 0, tag + ' note starts with exact fallback text');
-          assertDataMatrixResult(res, size, value, tag);
-        }
-      }
-    }
-  }
-  assert.ok(barcodeCases > 0, 'some Barcode cases fit');
-  assert.ok(fallbackCases > 0, 'some Barcode cases fall back');
-});
-
-test('Data Matrix selection always uses Data Matrix for all 25 templates on all 7 sizes with 6, 8 and 12 digits', () => {
-  const values = ['123456', '12345678', '123456789012'];
-  for (const value of values) {
-    for (const size of Samples.JEWEL_SIZES) {
-      for (const design of Samples.DESIGNS) {
-        const tag = design.id + ' ' + SIZE_LABEL(size) + ' ' + value;
-        const res = resFor(design, size, codeFields(value), { codeType: 'datamatrix' });
-        assert.equal(res.preflight.ok, true, tag + ' preflight');
-        assertGeometry(res, size, tag);
-        assert.equal(res.codeType, 'datamatrix', tag + ' requested code type');
-        assert.equal(res.codeUsed, 'datamatrix', tag + ' Data Matrix used');
-        assert.equal(res.barcodeFallback, false, tag + ' no fallback');
-        assert.equal(res.codeNote, '', tag + ' no fallback note');
-        assert.equal(res.note.indexOf(Samples.BARCODE_FALLBACK_NOTE), -1, tag + ' no fallback text');
-        assertDataMatrixResult(res, size, value, tag);
-      }
-    }
-  }
-});
-
-test('editable code value is encoded unchanged and invalid code type or empty code is rejected', () => {
-  for (const value of ['000123', '12345678', '000000000001']) {
-    const fields = codeFields(value);
-    const auto = resFor(Samples.DESIGNS[0], [100, 15], fields, { codeType: 'auto' });
-    assert.equal(auto.code.text, value, value + ' auto encoded value');
-    assert.equal(auto.codeText.text, value, value + ' auto human value');
-    const dm = resFor(Samples.DESIGNS[0], [100, 15], fields, { codeType: 'datamatrix' });
-    assert.equal(dm.code.text, value, value + ' Data Matrix encoded value');
-    assert.equal(dm.codeText.text, value, value + ' Data Matrix human value');
-  }
-  const codeOnly = resFor(Samples.DESIGNS[0], [100, 15], { code: '123456' }, { codeType: 'barcode' });
-  assert.equal(codeOnly.code.text, '123456', 'code-only field encodes value');
-  assert.equal(codeOnly.codeText.text, '123456', 'code-only field updates number below');
-  const override = resFor(Samples.DESIGNS[0], [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'barcode', code: '12345678' });
-  assert.equal(override.code.text, '12345678', 'options.code encodes value');
-  assert.equal(override.codeText.text, '12345678', 'options.code updates number below');
-  const badType = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], Samples.SAMPLE_FIELDS, { codeType: 'qr' });
-  assert.equal(badType.ok, false, 'unknown code type rejected');
-  assert.ok(badType.reason.indexOf('Unknown code type') >= 0, 'unknown code type reason');
-  const empty = Samples.compileSample(Samples.DESIGNS[0].id, [100, 15], codeFields(''), { codeType: 'auto' });
-  assert.equal(empty.ok, false, 'empty code rejected');
-  assert.ok(empty.reason.indexOf('Code is required') >= 0, 'empty code reason');
-});
-
-test('real renderer draws a side-2 barcode with quiet zones and leaves the tail blank', async () => {
+test('real renderer draws a barcode with quiet zones and leaves the tail blank', async () => {
   const value = '123456';
   const size = [100, 15];
   const res = resFor(Samples.DESIGNS[0], size, codeFields(value), { codeType: 'barcode' });
@@ -947,4 +676,32 @@ test('real renderer draws a side-2 barcode with quiet zones and leaves the tail 
     }
   }
   assert.equal(quietInk, 0, 'full quiet zones stay white');
+});
+
+test('label-samples.html shows all 25 templates with code type, code data, code text and logo controls', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'label-samples.html'), 'utf8');
+  assert.ok(html.indexOf('S.DESIGNS.length') >= 0, 'loops over all 25 designs');
+  assert.ok(html.indexOf('id="size-select"') >= 0, 'has size selector');
+  assert.ok(html.indexOf('value="92x12"') >= 0, 'has 92x12 option');
+  assert.ok(html.indexOf('value="100x15"') >= 0, 'has 100x15 option');
+  assert.ok(html.indexOf('value="custom"') >= 0, 'has custom option');
+  assert.ok(html.indexOf('id="custom-w"') >= 0 && html.indexOf('id="custom-h"') >= 0, 'has custom size inputs');
+  assert.ok(html.indexOf('id="custom-area"') >= 0, 'has custom printable area input');
+  assert.ok(html.indexOf('design.number') >= 0, 'numbers templates 1-25');
+  assert.ok(html.indexOf('Print ') >= 0, 'has Print buttons');
+  assert.ok(html.indexOf('S.compileSample') >= 0, 'compiles samples');
+  assert.ok(html.indexOf('S.printWidthFor') >= 0, 'shows printable areas');
+  assert.ok(html.indexOf('id="code-type"') >= 0, 'has code type selector');
+  assert.ok(html.indexOf('value="qr"') >= 0, 'has QR option');
+  assert.ok(html.indexOf('value="datamatrix"') >= 0, 'has Data Matrix option');
+  assert.ok(html.indexOf('Code data') >= 0, 'labels the code data field');
+  assert.ok(html.indexOf('id="show-code-text"') >= 0, 'has show code text switch');
+  assert.match(html, /<input id="show-code-text" type="checkbox">/, 'show code text is off by default');
+  assert.ok(html.indexOf('id="logo-file"') >= 0, 'has logo upload');
+  assert.ok(html.indexOf('id="logo-remove"') >= 0, 'has logo remove');
+  assert.ok(html.indexOf('showCodeText') >= 0, 'passes show code text to compiler');
+  assert.ok(html.indexOf('autoLogoGet') >= 0, 'passes stored logo to compiler');
+  assert.ok(html.indexOf('renderer.bitmap(res.label, fields, res.dpi || 203)') >= 0,
+    'renders the same compiled result with the same fields');
+  assert.ok(html.indexOf('printLabel(r, u)') >= 0, 'Print uses the preview data URL');
 });

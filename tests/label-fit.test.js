@@ -215,12 +215,19 @@ function loadRenderer() {
 const RENDER = loadRenderer();
 
 // Interactive DOM harness for tests that click the actual Auto-Generate button.
-function loadInteractionRenderer() {
+function loadInteractionRenderer(sharedStorage) {
   const noop = () => {};
   let uidSeq = 0;
   const elements = new Map();
   const buttons = [];
   let context = null;
+  const storageMap = sharedStorage || new Map();
+  const localStorage = {
+    getItem: k => storageMap.has(k) ? storageMap.get(k) : null,
+    setItem: (k, v) => { storageMap.set(k, String(v)); },
+    removeItem: k => { storageMap.delete(k); },
+    clear: () => { storageMap.clear(); }
+  };
   const decode = s => String(s || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
     .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
   function mkEl(id) {
@@ -286,7 +293,11 @@ function loadInteractionRenderer() {
     for (const m of html.matchAll(/<input\b([^>]*)>/g)) {
       const attrs = m[1], id = (/\bid="([^"]+)"/.exec(attrs) || [])[1];
       const val = (/\bvalue="([^"]*)"/.exec(attrs) || [])[1];
-      if (id) mkEl(id).value = decode(val || '');
+      if (id) {
+        const node = mkEl(id);
+        node.value = decode(val || '');
+        node.checked = /\bchecked\b/.test(attrs);
+      }
     }
     for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
       const id = (/\bid="([^"]+)"/.exec(m[1]) || [])[1];
@@ -309,7 +320,7 @@ function loadInteractionRenderer() {
     Uint8Array, Uint8ClampedArray, Float32Array, Float64Array, Uint32Array,
     TextEncoder, URL, Blob,
     location: { hash: '#labels' }, navigator: { onLine: false, userAgent: '' },
-    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    localStorage: localStorage,
     sessionStorage: { getItem: () => null, setItem: noop },
     document: doc,
     window: { addEventListener: noop, removeEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop }), devicePixelRatio: 1 },
@@ -333,6 +344,7 @@ function loadInteractionRenderer() {
   vm.runInContext(src, context, { filename: 'interactive-labeldesign.js' });
   return {
     LD: sb.__LD, Barcode: sb.__Barcode, Samples: sb.MX_LABEL_SAMPLES, DB: sb.DB, doc, grid, buttons,
+    localStorage: localStorage, storageMap: storageMap,
     get sheetHtml() { return sheetHtml; },
     input: id => elements.get(id),
     clickGenerate() {
@@ -1337,8 +1349,7 @@ test('grading explains hard floors, failures, invalid payloads, and skipped form
     ['itf14', '18901234567898', 'invalid-barcode'],
     ['codabar', 'A1A56B', 'invalid-barcode'],
     ['msi', '1234567A', 'invalid-barcode'],
-    ['datamatrix', 'MX', 'invalid-barcode'],
-    ['datamatrix', '1'.repeat(25), 'invalid-barcode'],
+    ['datamatrix', 'a'.repeat(50), 'invalid-barcode'],
     ['qr', 'a'.repeat(2332), 'invalid-qr']
   ];
   for (const [format, code, type] of bad) {
@@ -1477,7 +1488,7 @@ test('Data Matrix fits 12x12/14x14 at preferred dots, falls back to 2-dot floor,
 
   l = cloneLabel(base);
   el = l.els.find(e => e.type === 'barcode');
-  el.text = 'MX';
+  el.text = 'a'.repeat(50);
   pf = Fit.preflight(l);
   assert.equal(pf.ok, false);
   assert.ok(types(pf.issues).includes('invalid-barcode'));
@@ -1565,8 +1576,11 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   assert.equal(B.validate('ean13', ' 4006381333931').ok, false);
   assert.equal(B.validate('code128', ' AB ').value, ' AB ');
   assert.equal(B.validate('ean8', '9638507').value, '96385074');
-  assert.equal(B.validate('datamatrix', 'MX').ok, false);
-  assert.match(B.validate('datamatrix', 'MX').msg, /Data Matrix.*digits 0-9 only/);
+  assert.equal(B.validate('datamatrix', 'MX').ok, true);
+  assert.equal(B.validate('datamatrix', 'MX').value, 'MX');
+  assert.equal(B.validate('datamatrix', 'https://x.co/1').ok, true);
+  assert.equal(B.validate('datamatrix', 'a'.repeat(50)).ok, false);
+  assert.match(B.validate('datamatrix', 'a'.repeat(50)).msg, /Data Matrix.*too long/);
   assert.equal(B.validate('datamatrix', '00123456').ok, true);
   assert.throws(() => B.bars('datamatrix', '00123456'), /Data Matrix/);
   assert.equal(B.is2D('datamatrix'), true);
@@ -1616,7 +1630,10 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   assert.ok(dmPng && dmPng.startsWith('data:image/png'));
   const dmSvg2d = await B.svg2d('datamatrix', '00123456');
   assert.ok(dmSvg2d.includes('viewBox="0 0 14 14"'));
-  assert.throws(() => B.datamatrix('MX'), /Data Matrix/);
+  const dmText = B.datamatrix('MX');
+  assert.equal(dmText.ok, true);
+  assert.equal(dmText.decode().value, 'MX');
+  assert.throws(() => B.datamatrix('a'.repeat(50)), /Data Matrix/);
 });
 
 /* ---------- Auto-Generate Designs: 25 rat-tail templates ---------- */
@@ -1664,16 +1681,24 @@ async function waitFor(fn, ms) {
   assert.fail('Timed out waiting for condition');
 }
 
-test('Auto-Generate sheet has 25-template form with optional Making/HUID and Code type selector', () => {
+test('Auto-Generate sheet has 25-template form with optional Making/HUID, Code type, Code text and logo controls', () => {
   const app = loadInteractionRenderer();
   app.LD.autoSheet();
-  for (const id of ['ag_size', 'ag_shop', 'ag_item', 'ag_purity', 'ag_gross', 'ag_net', 'ag_price', 'ag_making', 'ag_huid', 'ag_code', 'ag_codetype']) {
+  for (const id of ['ag_size', 'ag_shop', 'ag_item', 'ag_purity', 'ag_gross', 'ag_net', 'ag_price', 'ag_making', 'ag_huid', 'ag_code', 'ag_codetype', 'ag_showcodetext', 'ag_logo']) {
     assert.ok(app.input(id), id + ' input must exist after Auto-Generate sheet opens');
   }
   assert.equal(app.input('ag_codetype').value, 'auto');
+  assert.equal(app.input('ag_showcodetext').checked, false, 'Show code text must be off by default');
+  assert.equal(app.input('ag_showcodetext').value, '');
   assert.match(app.sheetHtml, /value="auto">Auto/);
   assert.match(app.sheetHtml, /value="barcode">Barcode \(Code 128\)/);
+  assert.match(app.sheetHtml, /value="qr">QR/);
   assert.match(app.sheetHtml, /value="datamatrix">Data Matrix/);
+  assert.match(app.sheetHtml, /Code data/);
+  assert.match(app.sheetHtml, /Show code text/);
+  assert.match(app.sheetHtml, /<input type="checkbox" id="ag_showcodetext">/);
+  assert.match(app.sheetHtml, /id="ag_logo" type="file" accept="image\/\*"/);
+  assert.match(app.sheetHtml, /Logo saved on this device|No logo — shop name will be shown/);
   assert.match(app.sheetHtml, /Making charges/);
   assert.match(app.sheetHtml, /HUID/);
   assert.match(app.sheetHtml, /Generate 25 designs/);
@@ -1702,12 +1727,14 @@ test('Auto-Generate compiles all 25 templates with entered values and skips empt
   assert.deepEqual(app.grid._canvases, Samples.DESIGNS.map((_, i) => 'agc_' + i));
   assert.equal(app.LD._auto.list.length, 25);
   assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), plain(Samples.DESIGNS.map(d => d.name)));
+  assert.deepEqual(plain(app.LD._auto.list.map(d => d.id)), plain(Samples.DESIGNS.map(d => d.id)));
   assert.equal(app.LD._auto.w, 92);
   assert.equal(app.LD._auto.h, 12);
   assert.equal(app.LD._auto.v.shop, 'Mexigo');
   assert.equal(app.LD._auto.v.item, 'Ring');
   assert.equal(app.LD._auto.v.price, '₹2,450');
   assert.equal(app.LD._auto.v.code, '123456');
+  assert.equal(app.LD._auto.showCodeText, false);
   assert.equal(app.LD._auto.fields.shopName, 'Mexigo');
   assert.equal(app.LD._auto.fields.weight, '8.420 g');
   assert.equal(app.LD._auto.fields.grossWeight, '8.420 g');
@@ -1720,12 +1747,17 @@ test('Auto-Generate compiles all 25 templates with entered values and skips empt
     assert.equal(d.ok, true, d.name + ': ' + d.reason);
     assert.equal(d.printable.total, 50, d.name + ' printable area');
     assert.equal(d.label.rattail.printW, 50, d.name + ' rattail printW');
+    assert.equal(d.codeText, undefined, d.name + ' no codeText property');
+    assert.equal(d.els.some(e => e.humanCode), false, d.name + ' code text off by default');
+    assert.equal(d.includedFields.includes('codeText'), false, d.name + ' codeText not included');
   }
-  const bText = list.find(d => d.contentId === 'B').els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
-  assert.ok(bText.includes('G: 8.420 g'), 'content set B prefixes gross weight');
-  assert.ok(bText.includes('N: 7.950 g'), 'content set B prefixes net weight');
-  assert.ok(list.find(d => d.contentId === 'D').els.some(e => e.type === 'text' && e.text.includes('₹850')));
-  assert.ok(list.find(d => d.contentId === 'E').els.some(e => e.type === 'text' && e.text.includes('AB1234')));
+  const table = list.find(d => d.id === 't13-gross-net-table-left');
+  const tableText = table.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
+  assert.ok(tableText.includes('Gross') && tableText.includes('Net') && tableText.includes('Less'), 'gross/net/less table labels');
+  assert.ok(tableText.includes('0.470 g'), 'derived less weight');
+  assert.ok(list.find(d => d.id === 't15-making-left').els.some(e => e.type === 'text' && e.text.includes('₹850')));
+  assert.ok(list.find(d => d.id === 't20-huid-left').els.some(e => e.type === 'text' && e.text.includes('AB1234')));
+  assert.ok(list.find(d => d.id === 't18-purity-badge-left').els.some(e => e.type === 'text' && e.inv === 1 && e.text === '22K 916'));
 
   app.input('ag_making').value = '';
   app.input('ag_huid').value = '';
@@ -1733,18 +1765,21 @@ test('Auto-Generate compiles all 25 templates with entered values and skips empt
   app.clickGenerate();
   const list2 = app.LD._auto.list;
   assert.equal(list2.length, 25);
-  const d = list2.find(x => x.contentId === 'D');
-  assert.equal(d.includedFields.includes('making'), false);
-  assert.equal(d.els.some(e => e.type === 'text' && e.text.includes('₹850')), false);
-  const e = list2.find(x => x.contentId === 'E');
-  assert.equal(e.includedFields.includes('huid'), false);
-  assert.equal(e.els.some(x => x.type === 'text' && x.text.includes('AB1234')), false);
-  const c = list2.find(x => x.contentId === 'C');
-  assert.equal(c.includedFields.includes('shopName'), false);
-  assert.equal(c.els.some(x => x.type === 'text' && x.text.includes('Mexigo')), false);
+  for (const d of list2) {
+    assert.equal(d.ok, true, d.name + ' with empty optional fields: ' + d.reason);
+    assert.equal(d.els.some(e => e.type === 'text' && e.text.includes('₹850')), false, d.name + ' skips empty making');
+    assert.equal(d.els.some(e => e.type === 'text' && e.text.includes('AB1234')), false, d.name + ' skips empty HUID');
+    assert.equal(d.els.some(e => e.type === 'text' && e.text.includes('Mexigo')), false, d.name + ' skips empty shop');
+  }
+  const making = list2.find(x => x.id === 't15-making-left');
+  assert.equal(making.includedFields.includes('making'), false);
+  const huid = list2.find(x => x.id === 't20-huid-left');
+  assert.equal(huid.includedFields.includes('huid'), false);
+  const shop = list2.find(x => x.id === 't07-shop-header-left');
+  assert.equal(shop.includedFields.includes('shopName'), false);
 });
 
-test('Auto-Generate Code type selector drives Auto, Barcode and Data Matrix results', () => {
+test('Auto-Generate Code type selector drives Auto, Barcode, QR and Data Matrix results', () => {
   const app = loadInteractionRenderer();
   app.LD.autoSheet();
   autoFill(app, {
@@ -1770,6 +1805,13 @@ test('Auto-Generate Code type selector drives Auto, Barcode and Data Matrix resu
   assert.ok(list.every(d => d.warning === Samples.BARCODE_FALLBACK_NOTE));
   assert.match(app.grid.innerHTML, /Barcode does not fit this size - using Data Matrix/);
 
+  app.input('ag_codetype').value = 'qr';
+  app.clickGenerate();
+  list = app.LD._auto.list;
+  assert.ok(list.every(d => d.ok && d.codeUsed === 'datamatrix' && d.qrFallback));
+  assert.ok(list.every(d => d.warning === Samples.QR_FALLBACK_NOTE));
+  assert.match(app.grid.innerHTML, /QR code does not fit this label - using Data Matrix/);
+
   app.input('ag_codetype').value = 'auto';
   app.clickGenerate();
   list = app.LD._auto.list;
@@ -1781,8 +1823,200 @@ test('Auto-Generate Code type selector drives Auto, Barcode and Data Matrix resu
   app.input('ag_codetype').value = 'barcode';
   app.clickGenerate();
   list = app.LD._auto.list;
-  assert.ok(list.every(d => d.ok && d.codeUsed === 'barcode' && !d.codeFallback && !d.warning));
-  assert.ok(list.every(d => d.els.some(e => e.type === 'barcode' && e.sym === 'code128' && e.text === '123456')));
+  assert.ok(list.every(d => d.ok));
+  const barcodeList = list.filter(d => d.codeUsed === 'barcode');
+  const barcodeFallback = list.filter(d => d.codeUsed === 'datamatrix');
+  assert.equal(barcodeList.length, 24, '24 templates fit a 6-digit barcode on 100x15');
+  assert.equal(barcodeFallback.length, 1, 'the narrow code column falls back to Data Matrix');
+  assert.equal(barcodeFallback[0].id, 't25-two-col-both-sides');
+  assert.equal(barcodeFallback[0].codeFallback, true);
+  assert.equal(barcodeFallback[0].warning, Samples.BARCODE_FALLBACK_NOTE);
+  assert.ok(barcodeList.every(d => !d.codeFallback && !d.warning));
+  assert.ok(barcodeList.every(d => d.els.some(e => e.type === 'barcode' && e.sym === 'code128' && e.text === '123456')));
+
+  app.input('ag_code').value = 'https://x.co/1';
+  app.input('ag_codetype').value = 'qr';
+  app.clickGenerate();
+  list = app.LD._auto.list;
+  assert.ok(list.every(d => d.ok));
+  const qrList = list.filter(d => d.codeUsed === 'qr');
+  const qrFallback = list.filter(d => d.codeUsed === 'datamatrix');
+  assert.equal(qrList.length, 23, '23 templates fit a QR code on 100x15');
+  assert.equal(qrFallback.length, 2, 'the two narrow code columns fall back to Data Matrix');
+  assert.deepEqual(plain(qrFallback.map(d => d.id).sort()), ['t22-logo-code-left', 't23-text-left-code-right-text']);
+  assert.ok(qrFallback.every(d => d.qrFallback && d.warning === Samples.QR_FALLBACK_NOTE));
+  assert.ok(qrList.every(d => !d.qrFallback && !d.warning));
+  assert.ok(qrList.every(d => d.els.some(e => e.type === 'qr' && e.text === 'https://x.co/1')));
+  assert.ok(qrFallback.every(d => d.els.some(e => e.type === 'barcode' && e.sym === 'datamatrix' && e.text === 'https://x.co/1')));
+});
+
+test('Auto-Generate Show code text switch is off by default and adds a separate code text element when on', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  autoFill(app, {
+    ag_size: '100x15',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '',
+    ag_huid: '',
+    ag_code: '123456',
+    ag_codetype: 'datamatrix'
+  });
+  app.clickGenerate();
+  assert.equal(app.LD._auto.showCodeText, false);
+  assert.ok(app.LD._auto.list.every(d => d.ok && d.els.some(e => e.role === 'code')));
+  assert.ok(app.LD._auto.list.every(d => !d.els.some(e => e.humanCode)));
+  assert.ok(app.LD._auto.list.every(d => d.includedFields.includes('codeText') === false));
+
+  app.input('ag_showcodetext').checked = true;
+  app.clickGenerate();
+  assert.equal(app.LD._auto.showCodeText, true);
+  const list = app.LD._auto.list;
+  assert.equal(list.length, 25);
+  for (const d of list) {
+    assert.equal(d.ok, true, d.name + ': ' + d.reason);
+    const codeText = d.els.find(e => e.humanCode);
+    assert.ok(codeText, d.name + ' has code text element');
+    assert.equal(codeText.type, 'text', d.name + ' code text is text');
+    assert.equal(codeText.field, 'codeText', d.name + ' code text field');
+    assert.equal(codeText.text, '123456', d.name + ' code text value');
+    assert.equal(d.includedFields.includes('codeText'), true, d.name + ' includedFields reports codeText');
+    assert.equal(d.droppedFields.includes('codeText'), false, d.name + ' codeText not dropped');
+  }
+
+  app.input('ag_showcodetext').checked = false;
+  app.clickGenerate();
+  assert.equal(app.LD._auto.showCodeText, false);
+  assert.ok(app.LD._auto.list.every(d => !d.els.some(e => e.humanCode)));
+});
+
+test('Auto-Generate keeps Code data exactly and reports a short note when it cannot fit', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  autoFill(app, {
+    ag_size: '100x15',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '',
+    ag_huid: '',
+    ag_code: '  Hello World  ',
+    ag_codetype: 'datamatrix'
+  });
+  app.input('ag_showcodetext').checked = true;
+  app.clickGenerate();
+  assert.equal(app.LD._auto.v.code, '  Hello World  ', 'raw code data keeps leading and trailing spaces');
+  assert.equal(app.LD._auto.fields.code, '  Hello World  ', 'fields.code keeps exact data');
+  assert.equal(app.LD._auto.fields.codeText, '  Hello World  ', 'fields.codeText keeps exact data');
+  let keptCodeText = 0;
+  for (const d of app.LD._auto.list) {
+    assert.equal(d.ok, true, d.name + ': ' + d.reason);
+    const code = d.els.find(e => e.role === 'code');
+    assert.equal(code.text, '  Hello World  ', d.name + ' encoded data exact');
+    const codeText = d.els.find(e => e.humanCode);
+    if (codeText) {
+      keptCodeText++;
+      assert.equal(codeText.text, '  Hello World  ', d.name + ' code text exact');
+    } else {
+      assert.ok(d.droppedFields.includes('codeText'), d.name + ' dropped code text is reported');
+      assert.ok(d.warning.indexOf('Omitted to fit: Code') >= 0, d.name + ' dropped code text note');
+    }
+  }
+  assert.ok(keptCodeText >= 20, 'most templates keep the code text');
+
+  app.input('ag_code').value = 'https://mexigo.app/label/' + 'x'.repeat(200);
+  app.input('ag_codetype').value = 'datamatrix';
+  app.clickGenerate();
+  assert.ok(app.LD._auto.list.every(d => !d.ok));
+  assert.ok(app.LD._auto.list.every(d => d.warning === Samples.CODE_DATA_FIT_NOTE));
+  assert.match(app.grid.innerHTML, /Code data does not fit this label/);
+  assert.equal(app.LD._auto.fields.code, 'https://mexigo.app/label/' + 'x'.repeat(200), 'overlong data is not clipped');
+
+  app.input('ag_size').value = '100x15';
+  app.input('ag_code').value = 'https://x.co/1';
+  app.input('ag_codetype').value = 'qr';
+  app.clickGenerate();
+  const qrList = app.LD._auto.list;
+  assert.ok(qrList.every(d => d.ok && (d.codeUsed === 'qr' || d.qrFallback)));
+  assert.ok(qrList.every(d => d.els.find(e => e.role === 'code').text === 'https://x.co/1'));
+  assert.ok(qrList.every(d => d.droppedFields.includes('codeText') && d.warning.indexOf('Omitted to fit: Code') >= 0));
+  assert.ok(qrList.every(d => !d.els.some(e => e.humanCode)));
+});
+
+test('Auto-Generate stores the logo on the device, reuses it across sessions and falls back to the shop name', () => {
+  const shared = new Map();
+  const app = loadInteractionRenderer(shared);
+  assert.equal(app.LD.autoLogoGet(), null);
+  const logo = { src: 'data:image/png;base64,AAAA', aspect: 2, naturalWmm: 20, naturalHmm: 10 };
+  const saved = app.LD.autoLogoSet(logo);
+  assert.deepEqual(plain(saved), logo);
+  assert.deepEqual(JSON.parse(shared.get('mx_auto_logo_v1')), logo);
+  assert.deepEqual(plain(app.LD.autoLogoGet()), logo);
+  app.LD.autoSheet();
+  assert.match(app.sheetHtml, /aglogo-prev/);
+  assert.match(app.sheetHtml, /data:image\/png;base64,AAAA/);
+  assert.match(app.sheetHtml, /Logo saved on this device/);
+
+  autoFill(app, {
+    ag_size: '100x15',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '',
+    ag_huid: '',
+    ag_code: '123456',
+    ag_codetype: 'datamatrix'
+  });
+  app.clickGenerate();
+  for (const id of ['t05-logo-top-left', 't06-logo-top-right', 't22-logo-code-left']) {
+    const d = app.LD._auto.list.find(x => x.id === id);
+    assert.equal(d.ok, true, id + ': ' + d.reason);
+    const img = d.els.find(e => e.role === 'logo');
+    assert.ok(img, id + ' has logo image');
+    assert.equal(img.type, 'image');
+    assert.equal(img.src, logo.src);
+    assert.equal(d.els.some(e => e.type === 'text' && e.text === 'Mexigo'), false, id + ' logo replaces shop name');
+  }
+
+  const app2 = loadInteractionRenderer(shared);
+  assert.deepEqual(plain(app2.LD.autoLogoGet()), logo, 'logo persists on the device across sessions');
+  app2.LD.autoSheet();
+  assert.match(app2.sheetHtml, /data:image\/png;base64,AAAA/);
+  app2.LD.autoLogoClear();
+  assert.equal(app2.LD.autoLogoGet(), null);
+  assert.equal(shared.has('mx_auto_logo_v1'), false);
+  app2.LD.autoSheet();
+  assert.match(app2.sheetHtml, /No logo — shop name will be shown/);
+  autoFill(app2, {
+    ag_size: '100x15',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '',
+    ag_huid: '',
+    ag_code: '123456',
+    ag_codetype: 'datamatrix'
+  });
+  app2.clickGenerate();
+  for (const id of ['t05-logo-top-left', 't06-logo-top-right', 't22-logo-code-left']) {
+    const d = app2.LD._auto.list.find(x => x.id === id);
+    assert.equal(d.ok, true, id + ': ' + d.reason);
+    assert.equal(d.els.some(e => e.role === 'logo'), false, id + ' no logo image');
+    assert.ok(d.els.some(e => e.type === 'text' && e.text === 'Mexigo'), id + ' falls back to shop name');
+  }
 });
 
 test('Auto-Generate uses label-samples printable areas for every stock size', () => {

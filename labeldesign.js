@@ -165,7 +165,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    if(e.type==='barcode'&&Barcode.is2D(e.sym||'code128')&&!Barcode.isDatamatrix(e.sym||'code128')){const val=this.val(e,v)||' ',key=(e.sym||'')+'|'+val;let im=this.BIMG[key];
     if(!im||!im.src){im=this.BIMG[key]=new Image();try{const url=await Barcode.imageDataUrl(e.sym,val,{scale:3});if(url){const done=new Promise(res=>{im.onload=res;im.onerror=res});im.src=url;await done;if($('#ldcv')||$('#prv'))this.draw()}else delete this.BIMG[key]}catch(x){delete this.BIMG[key]}}
     else if(!im.complete)await new Promise(res=>{im.addEventListener('load',res,{once:true});im.addEventListener('error',res,{once:true})})}
-   if(e.type==='image'&&e.src&&!this.IMG[e.src]){const im=this.IMG[e.src]=new Image();await new Promise(res=>{im.onload=()=>{res();if($('#ldcv'))this.draw()};im.onerror=res;im.src=e.src})}
+   if(e.type==='image'&&e.src&&!this.IMG[e.src]){if(typeof Image==='undefined')continue;const im=this.IMG[e.src]=new Image();await new Promise(res=>{im.onload=()=>{res();if($('#ldcv'))this.draw()};im.onerror=res;im.src=e.src})}
    if(e.type==='picture'&&e.src&&e.src.k==='png'&&e.src.d&&!this.IMG[e.src.d]){const im=this.IMG[e.src.d]=new Image();await new Promise(res=>{im.onload=()=>{res();if($('#ldcv'))this.draw()};im.onerror=res;im.src=e.src.d})}
    {const bgs=T.bg&&T.bg.src;if(bgs&&bgs.k==='png'&&bgs.d&&!this.IMG[bgs.d]){const im=this.IMG[bgs.d]=new Image();await new Promise(res=>{im.onload=()=>{res();if($('#ldcv'))this.draw()};im.onerror=res;im.src=bgs.d})}}
    if(e.type==='icon'&&e.iconData&&e.iconData.k==='img'){for(const src of [e.iconData.b,e.iconData.w])if(src&&!this.IMG[src]){const im=this.IMG[src]=new Image();await new Promise(res=>{im.onload=()=>{res();if($('#ldcv'))this.draw()};im.onerror=res;im.src=src})}}}},
@@ -1416,30 +1416,44 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  printPreset(id){const t=this.preset(id);if(!t)return;if(!this.pro())return this.paidPreview(id);this.T=JSON.parse(JSON.stringify(t));this.printSheet()},
  copyPreset(id){this.usePreset(id)},
  /* ---------- auto-generate designs (25 rat-tail templates) ---------- */
+ autoLogoKey(){return 'mx_auto_logo_v1'},
+ autoLogoGet(){try{const o=JSON.parse(localStorage.getItem(this.autoLogoKey())||'null');if(!o||typeof o!=='object'||!o.src)return null;const aspect=+o.aspect>0?+o.aspect:1;return{src:String(o.src),aspect,naturalWmm:+o.naturalWmm>0?+o.naturalWmm:null,naturalHmm:+o.naturalHmm>0?+o.naturalHmm:null}}catch(e){return null}},
+ autoLogoSet(o){try{if(!o||!o.src){localStorage.removeItem(this.autoLogoKey());return null}const meta={src:String(o.src),aspect:+o.aspect>0?+o.aspect:1,naturalWmm:+o.naturalWmm>0?+o.naturalWmm:null,naturalHmm:+o.naturalHmm>0?+o.naturalHmm:null};localStorage.setItem(this.autoLogoKey(),JSON.stringify(meta));return meta}catch(e){return null}},
+ autoLogoClear(){try{localStorage.removeItem(this.autoLogoKey())}catch(e){}},
+ autoLogoHtml(){const l=this.autoLogoGet();return l?`<div class="aglogo-prev"><img src="${esc(l.src)}" alt="Logo preview"><span>Logo saved on this device</span></div>`:`<div class="aglogo-prev empty">No logo — shop name will be shown</div>`},
+ autoLogoRefresh(){const box=$('#ag_logo_prev');if(box)box.innerHTML=this.autoLogoHtml()},
+ autoLogoUpload(input){const f=input&&input.files&&input.files[0];if(!f)return;if(!/^image\//.test(f.type||'')){toast('Choose an image file');return}if(f.size>1048576){toast('Logo must be under 1 MB');return}if(typeof FileReader==='undefined'){toast('Logo upload is not available');return}const r=new FileReader();r.onload=()=>{const src=String(r.result||'');const done=(w,h)=>{const aspect=w>0&&h>0?w/h:1;const meta=this.autoLogoSet({src,aspect,naturalWmm:w>0?w*25.4/96:null,naturalHmm:h>0?h*25.4/96:null});if(!meta){toast('Could not save logo on this device');return}this.autoLogoRefresh();toast('Logo saved on this device')};if(typeof Image==='undefined'){done(0,0);return}const im=new Image();im.onload=()=>done(im.naturalWidth||im.width||0,im.naturalHeight||im.height||0);im.onerror=()=>done(0,0);im.src=src};r.onerror=()=>toast('Could not read logo');r.readAsDataURL(f)},
+ autoLogoRemove(){this.autoLogoClear();this.autoLogoRefresh();toast('Logo removed')},
  autoSheet(){const T=this.T||{},g=this.geomFor(T.w,T.h),cur=g?`${+T.w}x${+T.h}`:'90x12',v=this.sampleVars(),shop=(DB.d.set&&DB.d.set.name)||v.shop;
   openSheet(`<h3>Auto-Generate Designs ✨</h3><p class="mut" style="line-height:1.45;margin-top:-4px">Enter the jewellery details. We create 25 rat-tail templates sized to print inside the two flaps. Empty fields are skipped.</p>
   <label class="lb">Tag size</label><select id="ag_size">${JEWEL_SIZES.map(([w,h])=>`<option value="${w}x${h}" ${cur===`${w}x${h}`?'selected':''}>${w}×${h} mm rat-tail</option>`).join('')}</select>
   <label class="lb">Shop name</label><input id="ag_shop" value="${esc(shop)}">
+  <label class="lb">Logo <span class="mut">(optional, saved on this device)</span></label>
+  <div class="row aglogo"><input id="ag_logo" type="file" accept="image/*" onchange="LD.autoLogoUpload(this)"><button type="button" class="btn o sm" onclick="LD.autoLogoRemove()">Remove</button></div>
+  <div id="ag_logo_prev">${this.autoLogoHtml()}</div>
   <div class="fg"><div><label class="lb">Item</label><input id="ag_item" value="Text here"></div><div><label class="lb">Purity</label><input id="ag_purity" value="22K 916"></div></div>
   <div class="fg"><div><label class="lb">Gross weight</label><input id="ag_gross" value="8.420 g"></div><div><label class="lb">Net weight</label><input id="ag_net" value="7.950 g"></div></div>
   <div class="fg"><div><label class="lb">Price</label><input id="ag_price" value="${esc(v.price)}"></div><div><label class="lb">Making charges <span class="mut">(optional)</span></label><input id="ag_making" value="" placeholder="Optional"></div></div>
-  <div class="fg"><div><label class="lb">HUID <span class="mut">(optional)</span></label><input id="ag_huid" value="" placeholder="Optional"></div><div><label class="lb">Barcode / QR value</label><input id="ag_code" value="${esc(v.code)}"></div></div>
-  <label class="lb">Code type</label><select id="ag_codetype"><option value="auto">Auto</option><option value="barcode">Barcode (Code 128)</option><option value="datamatrix">Data Matrix</option></select>
+  <div class="fg"><div><label class="lb">HUID <span class="mut">(optional)</span></label><input id="ag_huid" value="" placeholder="Optional"></div><div><label class="lb">Code data</label><input id="ag_code" value="${esc(v.code)}"></div></div>
+  <div class="fg"><div><label class="lb">Code type</label><select id="ag_codetype"><option value="auto">Auto</option><option value="barcode">Barcode (Code 128)</option><option value="qr">QR</option><option value="datamatrix">Data Matrix</option></select></div><div><label class="lb">Code text</label><label class="agswitch"><input type="checkbox" id="ag_showcodetext"><span>Show code text</span></label></div></div>
   <button class="btn b w aggen" onclick="LD.autoGenerate()">✨ Generate 25 designs</button><div id="agGrid"></div>`)},
- autoFields(v){const s=v||{},str=k=>s[k]===undefined||s[k]===null?'':String(s[k]).trim();
-  const gross=str('grossWeight')||str('gross'),net=str('netWeight')||str('net'),weight=str('weight')||gross,code=str('code'),codeText=str('codeText')||code;
+ autoFields(v){const s=v||{},raw=k=>s[k]===undefined||s[k]===null?'':String(s[k]),str=k=>raw(k).trim();
+  const gross=str('grossWeight')||str('gross'),net=str('netWeight')||str('net'),weight=str('weight')||gross,code=raw('code'),codeText=raw('codeText')||code;
   return{shopName:str('shopName')||str('shop'),item:str('item'),purity:str('purity'),weight,grossWeight:gross,netWeight:net,price:str('price'),making:str('making'),huid:str('huid'),code,codeText}},
  autoDesigns(w,h,v,opts){const S=(typeof MX_LABEL_SAMPLES!=='undefined'&&MX_LABEL_SAMPLES)||null;if(!S||typeof S.compileAll!=='function')throw new Error('Label sample templates are not loaded');
-  const fields=this.autoFields(v),codeType=(opts&&opts.codeType)||(v&&v.codeType)||'auto';
-  const results=S.compileAll([+w,+h],fields,{codeType});
+  const o=opts||{},fields=this.autoFields(v),codeType=o.codeType||(v&&v.codeType)||'auto';
+  const showCodeText=o.showCodeText!==undefined?!!o.showCodeText:!!(v&&v.showCodeText);
+  const logo=o.logo!==undefined?o.logo:this.autoLogoGet();
+  const results=S.compileAll([+w,+h],fields,{codeType,showCodeText,logo});
   return results.map(res=>{const ok=!!res.ok,codeUsed=ok?res.codeUsed:'',dropped=ok&&Array.isArray(res.droppedFields)?res.droppedFields:[],design=res.design||{};
    return{id:res.designId,number:res.number||design.number,name:res.designName||design.name||res.designId,summary:design.summary||'',layoutId:design.layoutId,contentId:design.contentId,ok,reason:res.reason||'',els:ok?res.els:[],label:ok?res.label:null,result:res,
-    warning:ok?(res.note||''):(res.reason||'No layout fits'),note:ok?(res.note||''):'',codeFormat:codeUsed==='barcode'?'code128':codeUsed==='datamatrix'?'datamatrix':'',codeUsed,codeFallback:!!(ok&&res.barcodeFallback),codeOmitted:dropped.indexOf('codeText')>=0,droppedFields:dropped.slice(),includedFields:ok&&Array.isArray(res.includedFields)?res.includedFields.slice():[],printable:ok?res.printable:null,codeType:res.codeType||codeType}})},
- autoGenerate(){const grid=$('#agGrid'),gv=id=>{const e=$('#'+id);return e?String(e.value||'').trim():''};
+    warning:ok?(res.note||''):(res.reason||'No layout fits'),note:ok?(res.note||''):'',codeFormat:codeUsed==='barcode'?'code128':codeUsed==='qr'?'qr':codeUsed==='datamatrix'?'datamatrix':'',codeUsed,codeFallback:!!(ok&&(res.barcodeFallback||res.qrFallback)),barcodeFallback:!!(ok&&res.barcodeFallback),qrFallback:!!(ok&&res.qrFallback),codeOmitted:dropped.indexOf('codeText')>=0,droppedFields:dropped.slice(),includedFields:ok&&Array.isArray(res.includedFields)?res.includedFields.slice():[],printable:ok?res.printable:null,codeType:res.codeType||codeType}})},
+ autoGenerate(){const grid=$('#agGrid'),gv=id=>{const e=$('#'+id);return e?String(e.value||'').trim():''},gvRaw=id=>{const e=$('#'+id);return e?String(e.value==null?'':e.value):''};
   try{const size=gv('ag_size')||'90x12',[w,h]=size.split('x').map(Number),codeType=gv('ag_codetype')||'auto';
-   const v={shop:gv('ag_shop'),item:gv('ag_item'),purity:gv('ag_purity'),gross:gv('ag_gross'),net:gv('ag_net'),price:gv('ag_price'),making:gv('ag_making'),huid:gv('ag_huid'),code:gv('ag_code'),codeType};
-   const list=this.autoDesigns(w,h,v,{codeType});if(!Array.isArray(list)||!list.length)throw new Error('No designs generated');
-   const token=(this._autoToken=(this._autoToken||0)+1);this._auto={w,h,v,fields:this.autoFields(v),list,codeType,token};if(!grid)return;
+   const cb=$('#ag_showcodetext'),showCodeText=!!(cb&&(cb.checked||cb.value==='1'||cb.value==='true')),logo=this.autoLogoGet();
+   const v={shop:gv('ag_shop'),item:gv('ag_item'),purity:gv('ag_purity'),gross:gv('ag_gross'),net:gv('ag_net'),price:gv('ag_price'),making:gv('ag_making'),huid:gv('ag_huid'),code:gvRaw('ag_code'),codeType,showCodeText,logo};
+   const list=this.autoDesigns(w,h,v,{codeType,showCodeText,logo});if(!Array.isArray(list)||!list.length)throw new Error('No designs generated');
+   const token=(this._autoToken=(this._autoToken||0)+1);this._auto={w,h,v,fields:this.autoFields(v),list,codeType,showCodeText,logo,token};if(!grid)return;
    grid.innerHTML=`<div class="agt">Pick one <span>${w}×${h} mm • ${list.length} templates</span></div><div class="agrid">`+list.map((d,i)=>{
     const warn=d.warning?`<small class="agwarn" role="${d.ok?'status':'alert'}">${esc(d.warning)}</small>`:'';
     const meta=d.ok?`${w}×${h} mm • Rat-tail${d.printable?` • ${d.printable.total} mm printable`:''}`:`${w}×${h} mm • Rat-tail`;
