@@ -212,6 +212,110 @@ function loadRenderer() {
 
 const RENDER = loadRenderer();
 
+// Interactive DOM harness for tests that click the actual Auto-Generate button.
+function loadInteractionRenderer() {
+  const noop = () => {};
+  let uidSeq = 0;
+  const elements = new Map();
+  const buttons = [];
+  let context = null;
+  const decode = s => String(s || '').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  function mkEl(id) {
+    const node = {
+      id: id || '', value: '', _html: '', _onclick: '', textContent: '',
+      style: {}, dataset: {},
+      classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+      addEventListener: noop, removeEventListener: noop, appendChild: noop,
+      getContext: () => null, setAttribute: noop, getAttribute: () => null,
+      click() { if (this._onclick) vm.runInContext(this._onclick, context, { filename: 'labeldesign-click.js' }); },
+      querySelector: () => null,
+      querySelectorAll: sel => sel === '.acard' ? node._cards : []
+    };
+    Object.defineProperty(node, 'innerHTML', {
+      get: () => node._html,
+      set: v => {
+        node._html = String(v);
+        node._cards = (node._html.match(/<div class="acard">/g) || []).map((x, i) => ({ className: 'acard', index: i }));
+        node._canvases = [...node._html.matchAll(/<canvas id="([^"]+)"/g)].map(m => m[1]);
+      }
+    });
+    node._cards = [];
+    node._canvases = [];
+    if (id) elements.set(id, node);
+    return node;
+  }
+  const grid = mkEl('agGrid');
+  const el = mkEl('');
+  const doc = {
+    addEventListener: noop, removeEventListener: noop,
+    createElement: tag => tag === 'canvas' ? createMockCanvas() : Object.assign({}, el),
+    querySelector: sel => sel.startsWith('#') ? (elements.get(sel.slice(1)) || null) : null,
+    querySelectorAll: sel => sel === 'button' ? buttons : [],
+    getElementById: id => elements.get(id) || null,
+    body: el, head: el, documentElement: el, readyState: 'complete'
+  };
+  function openSheet(html) {
+    const body = mkEl('sheet-body');
+    body.innerHTML = html;
+    for (const m of html.matchAll(/<input\b([^>]*)>/g)) {
+      const attrs = m[1], id = (/\bid="([^"]+)"/.exec(attrs) || [])[1];
+      const val = (/\bvalue="([^"]*)"/.exec(attrs) || [])[1];
+      if (id) mkEl(id).value = decode(val || '');
+    }
+    for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/g)) {
+      const id = (/\bid="([^"]+)"/.exec(m[1]) || [])[1];
+      const opts = [...m[2].matchAll(/<option\b([^>]*)>/g)];
+      const pick = opts.find(o => /\bselected\b/.test(o[1])) || opts[0];
+      const val = pick ? (/\bvalue="([^"]*)"/.exec(pick[1]) || [])[1] : '';
+      if (id) mkEl(id).value = decode(val || '');
+    }
+    buttons.length = 0;
+    for (const m of html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+      const b = mkEl('');
+      b._onclick = decode((/\bonclick="([^"]*)"/.exec(m[1]) || [])[1] || '');
+      b.textContent = decode(m[2].replace(/<[^>]*>/g, '')).trim();
+      buttons.push(b);
+    }
+  }
+  const sb = {
+    console, setTimeout, clearTimeout, setInterval, clearInterval,
+    Date, Math, JSON, Promise, Map, Set, WeakMap,
+    Uint8Array, Uint8ClampedArray, Float32Array, Float64Array, Uint32Array,
+    TextEncoder, URL, Blob,
+    location: { hash: '#labels' }, navigator: { onLine: false, userAgent: '' },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    sessionStorage: { getItem: () => null, setItem: noop },
+    document: doc,
+    window: { addEventListener: noop, removeEventListener: noop, matchMedia: () => ({ matches: false, addEventListener: noop }), devicePixelRatio: 1 },
+    AFTER: {},
+    DB: { d: { set: { name: 'Mexigo' }, labels: [{ id: 'saved-old', name: 'Old saved label', w: 90, h: 12, els: [] }] }, save: noop },
+    toast: noop, render: noop, closeAll: noop, openSheet,
+    uid: () => 'uid' + (++uidSeq),
+    esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    I: () => '', icon: () => '', $: doc.querySelector, confirm: () => true, V: {}
+  };
+  sb.window.document = doc;
+  sb.window.localStorage = sb.localStorage;
+  sb.globalThis = sb;
+  context = vm.createContext(sb);
+  const src = fs.readFileSync(path.join(ROOT, 'js/label-codecs.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'js/label-fit.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8') +
+    '\n;globalThis.__LD=LD;globalThis.__Barcode=Barcode;';
+  vm.runInContext(src, context, { filename: 'interactive-labeldesign.js' });
+  return {
+    LD: sb.__LD, Barcode: sb.__Barcode, doc, grid, buttons,
+    input: id => elements.get(id),
+    clickGenerate() {
+      const b = buttons.find(x => /Generate 6 designs/.test(x.textContent));
+      assert.ok(b, 'Generate 6 designs button must be rendered');
+      b.click();
+    }
+  };
+}
+
 function sampleFields(extra) {
   return Object.assign({
     shopName: 'Mexigo Jewellers',
@@ -1667,4 +1771,79 @@ test('Auto-Generate preview failure fallback draws a visible message instead of 
   let dark = 0;
   for (let k = 0; k < px.length; k += 4) if (px[k] < 100) dark++;
   assert.ok(dark > 20, 'fallback message must render visible text');
+});
+
+test('Auto-Generate real click renders 6 cards for the exact entered values with saved data', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  const values = {
+    ag_size: '90x12',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_code: '8901234567890'
+  };
+  for (const [id, val] of Object.entries(values)) {
+    const input = app.input(id);
+    assert.ok(input, id + ' input must exist after Auto-Generate sheet opens');
+    input.value = val;
+  }
+  app.clickGenerate();
+
+  assert.equal(app.grid.querySelectorAll('.acard').length, 6);
+  assert.deepEqual(app.grid._canvases, ['agc_0', 'agc_1', 'agc_2', 'agc_3', 'agc_4', 'agc_5']);
+  assert.equal(app.LD._auto.list.length, 6);
+  assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), AUTO_LAYOUTS);
+  assert.equal(app.LD._auto.w, 90);
+  assert.equal(app.LD._auto.h, 12);
+  assert.equal(app.LD._auto.v.shop, 'Mexigo');
+  assert.equal(app.LD._auto.v.item, 'Ring');
+  assert.equal(app.LD._auto.v.price, '₹2,450');
+  assert.equal(app.LD._auto.v.code, '8901234567890');
+  assert.match(app.grid.innerHTML, /Warning: no scannable code fits/);
+  assert.equal((app.grid.innerHTML.match(/class="acard"/g) || []).length, 6);
+});
+
+test('Auto-Generate still renders 6 cards when cached Barcode lacks Data Matrix helpers', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  for (const [id, val] of Object.entries({
+    ag_size: '90x12', ag_shop: 'Mexigo', ag_item: 'Ring', ag_purity: '22K 916',
+    ag_gross: '8.420 g', ag_net: '7.950 g', ag_price: '₹2,450', ag_code: '8901234567890'
+  })) app.input(id).value = val;
+  const isDm = app.Barcode.isDatamatrix, dm = app.Barcode.datamatrix;
+  app.Barcode.isDatamatrix = undefined;
+  app.Barcode.datamatrix = undefined;
+  try {
+    app.clickGenerate();
+  } finally {
+    app.Barcode.isDatamatrix = isDm;
+    app.Barcode.datamatrix = dm;
+  }
+  assert.equal(app.grid.querySelectorAll('.acard').length, 6);
+  assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), AUTO_LAYOUTS);
+  assert.equal(app.LD._auto.list.filter(d => d.warning === app.LD.autoNoCodeWarn).length, 5);
+  assert.ok(app.LD._auto.list.some(d => d.els.some(e => e.type === 'text' && e.text === '8901234567890')));
+  assert.ok(app.LD._auto.list.some(d => d.els.some(e => e.type === 'text' && e.text === 'Ring')));
+});
+
+test('Auto-Generate shows a visible English error when generation fails', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  const original = app.LD.autoDesigns;
+  app.LD.autoDesigns = () => { throw new Error('forced failure'); };
+  const oldError = console.error;
+  console.error = () => {};
+  try {
+    app.clickGenerate();
+  } finally {
+    console.error = oldError;
+    app.LD.autoDesigns = original;
+  }
+  assert.equal(app.grid.querySelectorAll('.acard').length, 0);
+  assert.match(app.grid.innerHTML, /role="alert"/);
+  assert.match(app.grid.innerHTML, /Could not generate designs\. Please try again\./);
 });
