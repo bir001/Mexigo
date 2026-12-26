@@ -1436,6 +1436,8 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    if(grid)grid.innerHTML=`<div class="agmsg" role="alert">${msg}</div>`;else{try{toast(msg)}catch(x){}}
   }},
  autoNoCodeWarn:'Warning: no scannable code fits — printed as text',
+ autoReloadWarn:'Please reload the app to update',
+ autoDmMissing(){try{const C=typeof Codecs!=='undefined'?Codecs:(typeof globalThis!=='undefined'&&globalThis.MX_LABEL_CODECS);return typeof Barcode==='undefined'||typeof Barcode.datamatrix!=='function'||!C||typeof C.datamatrixMatrix!=='function'}catch(x){return true}},
  autoIsDm(sym){try{if(typeof Barcode!=='undefined'&&typeof Barcode.isDatamatrix==='function')return !!Barcode.isDatamatrix(sym)}catch(x){}return String(sym||'').toLowerCase().replace(/[^a-z0-9]/g,'')==='datamatrix'},
  autoIs2D(sym){try{if(typeof Barcode!=='undefined'&&typeof Barcode.is2D==='function')return !!Barcode.is2D(sym)}catch(x){}return this.autoIsDm(sym)},
  autoFloors(dpi){const f=(typeof MX_LABEL_FIT!=='undefined'&&MX_LABEL_FIT&&MX_LABEL_FIT.floors)||null,d=+dpi>0?+dpi:203,b=f&&f.barcode?f.barcode:{minModuleMm:.25,minDots:2,preferredModuleMm:.33,preferredDots:3,minBarHeightMm:6},dm=f&&f.datamatrix?f.datamatrix:{minModuleMm:.25,minDots:2,preferredModuleMm:.33,preferredDots:3,quietModulesEach:1},dot=(mm,dots)=>Math.max(+mm||0,(+dots||0)*25.4/d);return{dpi:d,bcMinMm:dot(b.minModuleMm,b.minDots),bcPrefMm:dot(b.preferredModuleMm,b.preferredDots),bcMinBarMm:+b.minBarHeightMm||6,dmMinMm:dot(dm.minModuleMm,dm.minDots),dmPrefMm:dot(dm.preferredModuleMm,dm.preferredDots),dmQuiet:Math.max(0,Math.min(8,+dm.quietModulesEach||0))}},
@@ -1481,7 +1483,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   out.push({name:'Compact Duo',els:[...stack(L,[row(item,sec,'l'),row(pLine(L),pf(L),'l')]),...stack(R,[row(price,hero,'l'),bcRow(r(Math.max(3,Math.min(6,R.h-lh(hero)-GAP))))])]});
   out.push({name:'Scan First',els:[...stack(L,[bcRow(r(Math.min(L.h,Math.max(3.8,L.h*.52)))),row(item,sec,'l'),row(pLine(L),pf(L),'l',false)]),...stack(R,[row(price,hero,'l'),shopRow(R,'l',false)])]});
   out.push({name:'Shop Banner',els:[...stack(L,[shopRow(L,'c',false),sepRow(.5,'c'),row(item,hero,'c'),row(price,sec,'c')]),...stack(R,[row(pLine(R),pf(R),'c')])]});
-  const F=this.autoFloors(203);
+  const F=this.autoFloors(203),dmMissing=this.autoDmMissing();
   return out.map(d=>{
     let warning='',codeFormat='',codeFallback=false,codeOmitted=false;
     const els=d.els.map(raw=>{
@@ -1490,15 +1492,15 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
       if(e.type!=='barcode')return e;
       const sym=String(e.sym||'code128'),val=this.val(e,v);
       if(this.autoIsDm(sym)){
-        if(this.autoDmFit(e,val,F)){codeFormat='datamatrix';return e}
+        if(!dmMissing&&this.autoDmFit(e,val,F)){codeFormat='datamatrix';return e}
       } else if(!this.autoIs2D(sym)&&this.autoCodeFit(e,val,F)){
         codeFormat=sym;return e
       }
-      if(!this.autoIsDm(sym)){
+      if(!this.autoIsDm(sym)&&!dmMissing){
         const dm=this.autoDmFit(e,val,F);
         if(dm){codeFormat='datamatrix';codeFallback=true;return this.autoDmEl(e,val,F,dm)}
       }
-      warning=this.autoNoCodeWarn;codeOmitted=true;codeFallback=true;codeFormat='';return this.autoCodeText(e,val);
+      warning=dmMissing?this.autoReloadWarn:this.autoNoCodeWarn;codeOmitted=true;codeFallback=true;codeFormat='';return this.autoCodeText(e,val);
     });
     return{name:d.name,els,warning,codeFormat,codeFallback,codeOmitted};
   })},

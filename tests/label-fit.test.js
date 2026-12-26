@@ -1817,15 +1817,22 @@ test('Auto-Generate still renders 6 cards when cached Barcode lacks Data Matrix 
   const isDm = app.Barcode.isDatamatrix, dm = app.Barcode.datamatrix;
   app.Barcode.isDatamatrix = undefined;
   app.Barcode.datamatrix = undefined;
+  let list100;
   try {
     app.clickGenerate();
+    list100 = app.LD.autoDesigns(100, 15, app.LD._auto.v);
   } finally {
     app.Barcode.isDatamatrix = isDm;
     app.Barcode.datamatrix = dm;
   }
   assert.equal(app.grid.querySelectorAll('.acard').length, 6);
   assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), AUTO_LAYOUTS);
-  assert.equal(app.LD._auto.list.filter(d => d.warning === app.LD.autoNoCodeWarn).length, 5);
+  assert.equal(app.LD._auto.list.filter(d => d.warning === app.LD.autoReloadWarn).length, 5);
+  assert.equal(app.LD._auto.list.filter(d => d.warning === app.LD.autoNoCodeWarn).length, 0);
+  assert.equal(list100.filter(d => d.warning === app.LD.autoReloadWarn).length, 5);
+  assert.equal(list100.filter(d => d.warning === app.LD.autoNoCodeWarn).length, 0);
+  assert.match(app.grid.innerHTML, /Please reload the app to update/);
+  assert.doesNotMatch(app.grid.innerHTML, /no scannable code fits/);
   assert.ok(app.LD._auto.list.some(d => d.els.some(e => e.type === 'text' && e.text === '8901234567890')));
   assert.ok(app.LD._auto.list.some(d => d.els.some(e => e.type === 'text' && e.text === 'Ring')));
 });
