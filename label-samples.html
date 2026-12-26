@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rat-tail label samples — Mexigo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 26px 16px 48px; background: #eef1f5; color: #111827; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header { margin-bottom: 22px; }
+  h1 { margin: 0 0 8px; font-size: 23px; letter-spacing: -.01em; }
+  .hint { margin: 0; color: #4b5563; font-size: 14px; line-height: 1.5; }
+  .fields { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: #fff; border: 1px solid #d8dee8; border-radius: 999px; padding: 4px 10px; font-size: 12px; color: #374151; }
+  .design { background: #fff; border: 1px solid #d8dee8; border-radius: 14px; padding: 20px; margin-top: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+  .dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 4px; }
+  .dhead h2 { margin: 0; font-size: 18px; }
+  .dhead .num { color: #6b7280; font-size: 13px; font-weight: 600; }
+  .dsum { margin: 0 0 16px; color: #4b5563; font-size: 13.5px; line-height: 1.45; }
+  .sizes { display: grid; gap: 16px; }
+  .sample { border: 1px solid #e3e8ef; border-radius: 10px; padding: 14px; background: #fbfcfe; }
+  .shead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .size { font: 700 14px/1.2 ui-monospace, "Courier New", monospace; }
+  .meta { color: #6b7280; font-size: 12px; }
+  .meta b { color: #374151; font-weight: 600; }
+  .canvas-box { background: repeating-conic-gradient(#f1f3f7 0% 25%, #fff 0% 50%) 50% / 14px 14px; border: 1px solid #cfd7e3; border-radius: 6px; padding: 12px; overflow: auto; }
+  canvas.preview { display: block; width: 100%; height: auto; max-width: 900px; background: #fff; border: 1px solid #b8c2d0; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+  button.print { appearance: none; border: 0; border-radius: 8px; background: #111827; color: #fff; font: 600 13px/1 system-ui, sans-serif; padding: 10px 14px; cursor: pointer; }
+  button.print:hover { background: #1f2937; }
+  button.print:active { transform: translateY(1px); }
+  .note { color: #6b7280; font-size: 12px; }
+  .error { color: #b91c1c; font-size: 13px; white-space: pre-wrap; }
+  @media (max-width: 560px) { body { padding: 18px 10px 32px; } .design { padding: 14px; } .sample { padding: 10px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Rat-tail label samples</h1>
+    <p class="hint">Five proposed jewellery label designs rendered by the real <code>labeldesign.js</code> renderer at 203 dpi, black and white only (no greys). Each label is enlarged on screen for review; the Print button sends it at true physical size. Nothing is printed on the fold or tail.</p>
+    <div id="fields" class="fields"></div>
+  </header>
+  <main id="designs"></main>
+</div>
+
+<script src="js/label-codecs.js?v=209"></script>
+<script src="js/label-fit.js?v=209"></script>
+<script src="barcode.js?v=209"></script>
+<script src="labeldesign.js?v=209"></script>
+<script src="js/label-samples.js?v=209"></script>
+<script>
+(async function () {
+  'use strict';
+  var S = window.MX_LABEL_SAMPLES;
+  var renderer = (typeof LD !== 'undefined' && LD) || window.LD;
+  var root = document.getElementById('designs');
+  var fieldsBox = document.getElementById('fields');
+
+  if (!S || !renderer) {
+    root.innerHTML = '<p class="error">Could not load the sample compiler or the label renderer.</p>';
+    return;
+  }
+
+  var fieldNames = [
+    ['Shop', S.SAMPLE_FIELDS.shopName],
+    ['Item', S.SAMPLE_FIELDS.item],
+    ['Purity', S.SAMPLE_FIELDS.purity],
+    ['Gross', S.SAMPLE_FIELDS.grossWeight],
+    ['Net', S.SAMPLE_FIELDS.netWeight],
+    ['Price', S.SAMPLE_FIELDS.price],
+    ['Code', S.SAMPLE_FIELDS.code]
+  ];
+  fieldsBox.innerHTML = fieldNames.map(function (f) {
+    return '<span class="chip"><b>' + f[0] + ':</b> ' + String(f[1]).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</span>';
+  }).join('');
+
+  function printLabel(res, url) {
+    var w = res.w, h = res.h;
+    var win = window.open('', '_blank');
+    if (!win) {
+      alert('Your browser blocked the print window. Allow pop-ups for this page and try again.');
+      return;
+    }
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>' +
+      res.designName + ' ' + w + '×' + h + ' mm</title><style>' +
+      '@page{size:' + w + 'mm ' + h + 'mm;margin:0}' +
+      'html,body{margin:0;padding:0;width:' + w + 'mm;height:' + h + 'mm;background:#fff}' +
+      'img{display:block;width:' + w + 'mm;height:' + h + 'mm;image-rendering:pixelated}' +
+      '</style></head><body><img alt="" src="' + url + '"></body></html>';
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    var go = function () {
+      try { win.focus(); win.print(); } catch (e) { /* user can print from the opened tab */ }
+    };
+    var img = win.document.querySelector('img');
+    if (img && !img.complete) img.addEventListener('load', function () { setTimeout(go, 60); }, { once: true });
+    setTimeout(go, 350);
+  }
+
+  for (var i = 0; i < S.DESIGNS.length; i++) {
+    var design = S.DESIGNS[i];
+    var section = document.createElement('section');
+    section.className = 'design';
+    section.innerHTML =
+      '<div class="dhead"><span class="num">' + (i + 1) + '/5</span><h2>' + design.name + '</h2></div>' +
+      '<p class="dsum">' + design.summary + '</p>' +
+      '<div class="sizes"></div>';
+    var sizesBox = section.querySelector('.sizes');
+    root.appendChild(section);
+
+    for (var j = 0; j < S.SAMPLE_SIZES.length; j++) {
+      var size = S.SAMPLE_SIZES[j];
+      var card = document.createElement('article');
+      card.className = 'sample';
+      var head = document.createElement('div');
+      head.className = 'shead';
+      var title = document.createElement('span');
+      title.className = 'size';
+      title.textContent = size[0] + ' × ' + size[1] + ' mm';
+      var meta = document.createElement('span');
+      meta.className = 'meta';
+      head.appendChild(title);
+      head.appendChild(meta);
+      var box = document.createElement('div');
+      box.className = 'canvas-box';
+      var actions = document.createElement('div');
+      actions.className = 'actions';
+      card.appendChild(head);
+      card.appendChild(box);
+      card.appendChild(actions);
+      sizesBox.appendChild(card);
+
+      var res = S.compileSample(design.id, size, S.SAMPLE_FIELDS);
+      if (!res.ok) {
+        meta.textContent = 'Could not compile';
+        box.innerHTML = '<p class="error"></p>';
+        box.querySelector('.error').textContent = res.reason || 'No layout fits';
+        continue;
+      }
+      try {
+        var cv = await renderer.bitmap(res.label, S.SAMPLE_FIELDS, res.dpi || 203);
+        cv.className = 'preview';
+        cv.setAttribute('role', 'img');
+        cv.setAttribute('aria-label', design.name + ' label, ' + size[0] + ' by ' + size[1] + ' millimetres');
+        box.appendChild(cv);
+        var url = cv.toDataURL('image/png');
+        var included = res.includedFields.length;
+        meta.innerHTML = '<b>' + included + ' fields</b> · Data Matrix ' + res.dm.tier +
+          ' (' + res.dm.metrics.modulesPerSide + '×' + res.dm.metrics.modulesPerSide +
+          ', qz ' + res.dm.metrics.quietModulesEach + ')' +
+          (res.droppedFields.length ? ' · dropped: ' + res.droppedFields.join(', ') : ' · all fields shown');
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'print';
+        btn.textContent = 'Print ' + size[0] + '×' + size[1] + ' mm';
+        btn.addEventListener('click', function () { printLabel(res, url); });
+        actions.appendChild(btn);
+        var note = document.createElement('span');
+        note.className = 'note';
+        note.textContent = 'Print at 100% scale, 203 dpi, no headers or footers.';
+        actions.appendChild(note);
+      } catch (err) {
+        meta.textContent = 'Render failed';
+        box.innerHTML = '<p class="error"></p>';
+        box.querySelector('.error').textContent = (err && err.message) || String(err);
+      }
+    }
+  }
+})();
+</script>
+</body>
+</html>
