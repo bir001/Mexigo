@@ -1,23 +1,13 @@
-/* BARCODE & QR SUITE: native Code128 A/B/C, GS1-128, EAN-13/8, Code39/Extended, Codabar,
-   ITF-14 (bearer bars), QR + DataMatrix/PDF417 via cached bwip-js, with offline fallbacks.
+/* BARCODE & QR SUITE: verified 1D/2D formats delegate to js/label-codecs.js
+   (no network required). Data Matrix ECC200 and QR are generated locally;
+   legacy bwip-js PDF417 remains for old labels.
    Also keeps the quick stock-label flow and camera / keyboard scanners. */
-const LIBS={},QRLIB='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js',ZXLIB='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',BWIPLIB='https://cdn.jsdelivr.net/npm/bwip-js@4.4.0/dist/bwip-js-min.js',XLSXLIB='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+const LIBS={},ZXLIB='https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js',BWIPLIB='https://cdn.jsdelivr.net/npm/bwip-js@4.4.0/dist/bwip-js-min.js',XLSXLIB='https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
 function loadLib(u){return LIBS[u]||(LIBS[u]=new Promise((ok,no)=>{const s=document.createElement('script');s.src=u;s.onload=ok;s.onerror=()=>{delete LIBS[u];toast('Internet is needed once to load this feature');no(new Error('lib'))};document.head.appendChild(s)}))}
-const C128=['212222','222122','222221','121223','121322','131222','122213','122312','132212','221213','221312','231212','112232','122132','122231','113222','123122','123221','223211','221132','221231','213212','223112','312131','311222','321122','321221','312212','322112','322211','212123','212321','232121','111323','131123','131321','112313','132113','132311','211313','231113','231311','112133','112331','132131','113123','113321','133121','313121','211331','231131','213113','213311','213131','311123','311321','331121','312113','312311','332111','314111','221411','431111','111224','111422','121124','121421','141122','141221','112214','112412','122114','122411','142112','142211','241211','221114','413111','241112','134111','111242','121142','121241','114212','124112','124211','411212','421112','421211','212141','214121','412121','111143','111341','131141','114113','114311','411113','411311','113141','114131','311141','411131','211412','211214','211232','2331112'];
-/* EAN / UPC tables */
-const EAN_L=['0001101','0011001','0010011','0111101','0100011','0110001','0101111','0111011','0110111','0001011'],
- EAN_G=['0100111','0110011','0011011','0100001','0011101','0111001','0000101','0010001','0001001','0010111'],
- EAN_R=['1110010','1100110','1101100','1000010','1011100','1001110','1010000','1000100','1001000','1110100'],
- EAN_P=['LLLLLL','LLGLGG','LLGGLG','LLGGGL','LGLLGG','LGGLLG','LGGGLL','LGLGLG','LGLGGL','LGGLGL'];
-/* Code 39 / Extended */
-const C39A='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%',C39E=[0x034,0x121,0x061,0x160,0x031,0x130,0x070,0x025,0x124,0x064,0x109,0x049,0x148,0x019,0x118,0x058,0x00D,0x10C,0x04C,0x01C,0x103,0x043,0x142,0x013,0x112,0x052,0x007,0x106,0x046,0x016,0x181,0x0C1,0x1C0,0x091,0x190,0x0D0,0x085,0x184,0x0C4,0x0A8,0x0A2,0x08A,0x02A],C39STAR=0x15A;
-/* Codabar */
-const COD_A='0123456789-$:/.+ABCD',COD_E=[0x003,0x006,0x009,0x060,0x012,0x042,0x021,0x024,0x030,0x048,0x00C,0x018,0x045,0x051,0x054,0x015,0x01A,0x029,0x00B,0x00E];
-/* Interleaved 2 of 5 */
-const ITF_P=['00110','10001','01001','11000','00101','10100','01100','00011','10010','01010'];
-const SYMS=[['code128','Code 128 (A/B/C)'],['gs1-128','GS1-128 (Application Identifiers)'],['ean13','EAN-13'],['ean8','EAN-8'],['code39','Code 39'],['code39ext','Code 39 Extended'],['codabar','Codabar'],['itf14','ITF-14 (bearer bars)'],['qr','QR Code'],['datamatrix','DataMatrix'],['pdf417','PDF417']];
-const AI_FIX={'00':18,'01':14,'02':14,'11':6,'12':6,'13':6,'15':6,'16':6,'17':6,'20':2,'3100':6,'3101':6,'3102':6,'3103':6,'3104':6,'3105':6,'3200':6,'3201':6,'3202':6,'3203':6,'3204':6,'3205':6};
-const AI_VAR={'10':1,'21':1,'22':1,'30':1,'37':1,'400':1,'410':1,'412':1,'7003':1};
+const Codecs=(typeof globalThis!=='undefined'&&globalThis.MX_LABEL_CODECS)||(typeof window!=='undefined'&&window.MX_LABEL_CODECS)||null;
+if(!Codecs)throw new Error('MX_LABEL_CODECS must be loaded before barcode.js');
+/* Legacy Code 39 Extended (kept for older labels) */
+const C39A='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ-. $/+%',C39E=[0x034,0x121,0x061,0x160,0x031,0x130,0x070,0x025,0x124,0x064,0x109,0x049,0x148,0x019,0x118,0x058,0x00D,0x10C,0x04C,0x01C,0x103,0x043,0x142,0x013,0x112,0x052,0x007,0x106,0x046,0x016,0x181,0x0C1,0x1C0,0x091,0x190,0x0D0,0x085,0x184,0x0C4,0x0A8,0x0A2,0x08A,0x02A],C39STAR=0x094;
 const code39Map=(()=>{const m={};for(let i=0;i<128;i++){
  if(i===0)m[i]='%U';else if(i<27)m[i]='$'+String.fromCharCode(64+i);else if(i<32)m[i]='%'+String.fromCharCode(64+i-26);
  else if(i===32)m[i]=' ';else if(i===36||i===43||i===47||i===37)m[i]=String.fromCharCode(i);
@@ -26,54 +16,44 @@ const code39Map=(()=>{const m={};for(let i=0;i<128;i++){
  else if(i===64)m[i]='%V';else if(i>64&&i<91)m[i]=String.fromCharCode(i);else if(i>90&&i<96)m[i]='%'+String.fromCharCode(64+i-90);
  else if(i===96)m[i]='%W';else if(i>96&&i<123)m[i]='+'+String.fromCharCode(64+i-96);else m[i]='%'+String.fromCharCode(64+i-122);
  }return m})();
+const SYMS=[['code128','Code 128 (A/B/C)'],['gs1-128','GS1-128 (Application Identifiers)'],['code39','Code 39'],['code39ext','Code 39 Extended (legacy)'],['code93','Code 93'],['ean13','EAN-13'],['ean8','EAN-8'],['upca','UPC-A'],['upce','UPC-E'],['itf','ITF (Interleaved 2 of 5)'],['itf14','ITF-14 (bearer bars)'],['codabar','Codabar'],['msi','MSI (Mod 10)'],['qr','QR Code'],['datamatrix','DataMatrix (ECC200)'],['pdf417','PDF417 (legacy)']];
+
+function codecFail(res){const e=new Error(res.error||res.msg||'Invalid barcode value');e.code=res.format||null;e.skipped=res.skipped||null;return e}
 
 const Barcode={
  gen(){return 'BL'+String(Math.floor(Math.random()*1e8)).padStart(8,'0')},
- is2D(sym){return ['qr','datamatrix','pdf417'].includes(String(sym||'').toLowerCase())},
+ is2D(sym){const s=String(sym||'').toLowerCase();return this.isQr(s)||this.isDatamatrix(s)||s==='pdf417'},
+ isQr(sym){const s=String(sym||'').toLowerCase();return s==='qr'||Codecs.normalizeFormat(s)==='qr'},
+ isDatamatrix(sym){return Codecs.normalizeFormat(String(sym||''))==='datamatrix'},
  syms:SYMS,
- /* ---------- Code 128 ---------- */
- c128Codes(txt,opt={}){const data=String(txt),set=opt.set||'auto';let mode=set;
-  if(mode==='auto')mode=(/^\d+$/.test(data)&&data.length>=4&&data.length%2===0)?'C':'B';
-  const codes=[mode==='A'?103:mode==='C'?105:104];if(opt.gs1)codes.push(102);
-  if(mode==='C'){let d=data;if(d.length%2)d='0'+d;for(let i=0;i<d.length;i+=2)codes.push(Math.min(99,+d.slice(i,i+2)))}
-  else if(mode==='A'){for(const ch of data){const c=ch.charCodeAt(0);codes.push(c<32?c+64:Math.max(0,Math.min(95,c-32)))}}
-  else{for(const ch of data){const c=ch.charCodeAt(0);codes.push(c>=32&&c<=127?c-32:0)}}
-  let sum=codes[0];codes.slice(1).forEach((v,i)=>sum+=v*(i+1));codes.push(sum%103,106);return codes},
- c128Bars(txt,opt={}){return this.codesToBars(this.c128Codes(txt,opt))},
- codesToBars(codes){const out=[];codes.forEach(v=>{const p=C128[Math.max(0,Math.min(106,v))]||C128[0];for(let i=0;i<p.length;i++)out.push([i%2===0,+p[i]])});return out},
- /* ---------- GS1-128 ---------- */
- gs1Parse(str){const s=String(str||'').trim(),out=[];if(!s)return out;
-  if(/\(\d+\)/.test(s)){const re=/\((\d+)\)([^()]*)/g;let m;while((m=re.exec(s)))out.push({ai:m[1],val:m[2].trim()});return out}
-  let i=0;while(i<s.length){let ai=s.slice(i,i+4);if(!AI_FIX[ai]&&!AI_VAR[ai])ai=s.slice(i,i+2);const len=AI_FIX[ai]||AI_VAR[ai];if(!len)break;
-   const val=s.slice(i+ai.length,i+ai.length+(len===1?Math.max(1,s.length-i-ai.length):len));out.push({ai,val});i+=ai.length+val.length}return out},
- gs1Codes(str){const parts=this.gs1Parse(str),codes=[104];if(!parts.length){return this.c128Codes(str,{set:'B',gs1:true})}
-  codes.push(102);parts.forEach(p=>{const t=p.ai+p.val;for(const ch of t){const c=ch.charCodeAt(0);codes.push(c>=32&&c<=127?c-32:0)}if(AI_VAR[p.ai]||(p.ai.length===4&&p.ai.slice(0,3)==='310'))codes.push(102)});
-  if(codes[codes.length-1]===102)codes.pop();let sum=codes[0];codes.slice(1).forEach((v,i)=>sum+=v*(i+1));codes.push(sum%103,106);return codes},
- gs1Human(str){return this.gs1Parse(str).map(p=>`(${p.ai})${p.val}`).join(' ')},
- /* ---------- EAN ---------- */
- ean13(txt){let d=String(txt||'').replace(/\D/g,'');if(d.length===12){let s=0;for(let i=0;i<12;i++)s+=(+d[i])*(i%2?3:1);d+=String((10-s%10)%10)}else if(d.length!==13){d=(d+'0'.repeat(13)).slice(0,13)}
-  const par=EAN_P[+d[0]];let bits='101';for(let i=1;i<=6;i++){const n=+d[i];bits+=par[i-1]==='L'?EAN_L[n]:EAN_G[n]}bits+='01010';for(let i=7;i<13;i++)bits+=EAN_R[+d[i]];bits+='101';return{bits,text:d}},
- ean8(txt){let d=String(txt||'').replace(/\D/g,'');if(d.length===7){let s=0;for(let i=0;i<7;i++)s+=(+d[i])*(i%2?3:1);d+=String((10-s%10)%10)}else if(d.length!==8){d=(d+'0'.repeat(8)).slice(0,8)}
-  let bits='101';for(let i=0;i<4;i++)bits+=EAN_L[+d[i]];bits+='01010';for(let i=4;i<8;i++)bits+=EAN_R[+d[i]];bits+='101';return{bits,text:d}},
+ /* ---------- Code 128 (delegates to verified codec) ---------- */
+ c128Codes(txt,opt={}){try{return Codecs.c128Codes(String(txt??''),opt)}catch(e){throw codecFail({error:e.message})}},
+ c128Bars(txt,opt={}){const r=Codecs.metrics('code128',String(txt??''),opt);if(!r.ok)throw codecFail(r);return r.mods},
+ /* ---------- GS1-128 (delegates to verified codec) ---------- */
+ gs1Parse(str){try{return Codecs.gs1Parse(String(str??''))}catch(e){return[]}},
+ gs1Codes(str){const r=Codecs.metrics('gs1-128',String(str??''));if(!r.ok)throw codecFail(r);return r.codes||[]},
+ gs1Human(str){try{return Codecs.gs1Human(String(str??''))}catch(e){return''}},
+ /* ---------- EAN / UPC ---------- */
+ ean13(txt){try{return Codecs.ean13(String(txt??''))}catch(e){throw codecFail({error:e.message})}},
+ ean8(txt){try{return Codecs.ean8(String(txt??''))}catch(e){throw codecFail({error:e.message})}},
  /* ---------- Code 39 / Extended ---------- */
- code39(txt,opt={}){let s=String(txt||'');if(opt.extended){let o='';for(const ch of s){const c=ch.charCodeAt(0);o+=(code39Map[c]!==undefined?code39Map[c]:ch)}s=o}
+ code39(txt,opt={}){let s=String(txt??'');if(opt.extended){let o='';for(const ch of s){const c=ch.charCodeAt(0);o+=(code39Map[c]!==undefined?code39Map[c]:ch)}s=o}
   s=s.toUpperCase().replace(/[^0-9A-Z\-. $/+%]/g,'');const chars=['*',...s.split(''),'*'],mods=[];
-  chars.forEach((ch,ci)=>{const mask=ch==='*'?C39STAR:C39E[C39A.indexOf(ch)];if(mask===undefined)return;for(let i=0;i<9;i++){const wide=(mask>>(8-i))&1;mods.push([i%2===0,wide?2:1])}if(ci<chars.length-1)mods.push([false,1])});return{mods,text:s}},
+  chars.forEach((ch,ci)=>{const mask=ch==='*'?C39STAR:C39E[C39A.indexOf(ch)];if(mask===undefined)return;for(let i=0;i<9;i++){const wide=(mask>>(8-i))&1;mods.push([i%2===0,wide?2:1])}if(ci<chars.length-1)mods.push([false,1])});return{mods,text:s,quiet:10}},
  /* ---------- Codabar ---------- */
- codabar(txt){let s=String(txt||'').toUpperCase().replace(/[^0-9\-$:/.+ABCD]/g,'');if(!/^[A-D]/.test(s))s='A'+s;if(!/[A-D]$/.test(s))s+='B';const mods=[];
-  s.split('').forEach((ch,ci)=>{const mask=COD_E[COD_A.indexOf(ch)];if(mask===undefined)return;for(let i=0;i<7;i++){const wide=(mask>>(6-i))&1;mods.push([i%2===0,wide?2:1])}if(ci<s.length-1)mods.push([false,1])});return{mods,text:s}},
+ codabar(txt){const r=Codecs.metrics('codabar',String(txt??''));if(!r.ok)throw codecFail(r);return{mods:r.mods,text:r.text,quiet:r.quietModulesEach}},
  /* ---------- ITF-14 ---------- */
- itf14(txt,opt={}){let d=String(txt||'').replace(/\D/g,'');if(d.length===13){let s=0;for(let i=0;i<13;i++)s+=(+d[i])*(i%2?1:3);d+=String((10-s%10)%10)}else if(d.length%2)d='0'+d;if(!d)d='00000000000000';
-  const mods=[[true,1],[false,1],[true,1],[false,1]];for(let i=0;i<d.length;i+=2){const a=ITF_P[+d[i]],b=ITF_P[+d[i+1]];for(let k=0;k<5;k++){mods.push([true,a[k]==='1'?2:1]);mods.push([false,b[k]==='1'?2:1])}}mods.push([true,3],[false,1],[true,1]);return{mods,text:d,bearer:opt.bearer!==false}},
+ itf14(txt,opt={}){const r=Codecs.metrics('itf14',String(txt??''),opt);if(!r.ok)throw codecFail(r);return{mods:r.mods,text:r.text,bearer:r.bearer!==false,quiet:r.quietModulesEach}},
  /* ---------- unified 1D ---------- */
- bars(sym,val,opt={}){const s=String(sym||'code128').toLowerCase(),v=String(val??'');
-  if(s==='ean13'){const e=this.ean13(v);return{mods:this.bitsToMods(e.bits),text:e.text,quiet:11}}
-  if(s==='ean8'){const e=this.ean8(v);return{mods:this.bitsToMods(e.bits),text:e.text,quiet:9}}
-  if(s==='code39'||s==='code39ext')return this.code39(v,{extended:s==='code39ext'});
-  if(s==='codabar')return this.codabar(v);
-  if(s==='itf14')return this.itf14(v,opt);
-  if(s==='gs1-128')return{mods:this.codesToBars(this.gs1Codes(v)),text:this.gs1Human(v)||v,quiet:10};
-  return{mods:this.c128Bars(v,opt),text:v,quiet:10}},
+ bars(sym,val,opt={}){const raw=String(sym||'code128'),s=raw.toLowerCase(),v=String(val??'');
+  if(s==='code39ext')return this.code39(v,{extended:true});
+  const id=Codecs.normalizeFormat(raw);
+  if(!id){const sk=Codecs.skippedFormat(raw);throw codecFail(sk?{error:sk.name+': '+sk.reason,skipped:sk}:{error:'Unsupported barcode format "'+raw+'"'})}
+  if(id==='qr')throw codecFail({error:'QR Code is a 2D format; use Barcode.qr()'});
+  if(id==='datamatrix')throw codecFail({error:'Data Matrix is a 2D format; use Barcode.datamatrix()'});
+  const r=Codecs.metrics(id,v,opt);
+  if(!r.ok)throw codecFail(r);
+  return{mods:r.mods,text:r.text,quiet:r.quietModulesEach,bits:r.bits,format:id,bearer:r.bearer}},
  bitsToMods(bits){const out=[];let cur=bits[0],n=0;for(const b of bits){if(b===cur)n++;else{out.push([cur==='1',n]);cur=b;n=1}}out.push([cur==='1',n]);return out},
  mods(txt){return this.c128Bars(txt)},
  /* ---------- SVG ---------- */
@@ -82,29 +62,41 @@ const Barcode={
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" fill="#000" shape-rendering="crispEdges">${bearer}${r}</svg>`},
  svg(txt,h=40,q=10){return this.svgFromMods(this.mods(txt),h,q)},
  svgSym(sym,val,h=40,q=10,opt={}){const b=this.bars(sym,val,opt);return this.svgFromMods(b.mods,h,b.quiet||q,{bearer:b.bearer})},
- /* ---------- QR / 2D ---------- */
- async qr(txt,opt={}){await loadLib(QRLIB);const ec=['L','M','Q','H'].includes(opt.ec)?opt.ec:'M';const q=qrcode(0,ec);q.addData(String(txt));q.make();const n=q.getModuleCount();return{n,dark:(r,c)=>q.isDark(r,c)}},
+ /* ---------- QR (verified local codec, no CDN) ---------- */
+ async qr(txt,opt={}){const ec=['L','M','Q','H'].includes(opt.ec)?opt.ec:'M';const r=Codecs.qrMatrix(String(txt??''),{ec});if(!r.ok)throw codecFail(r);return{n:r.n,version:r.version,ec:r.ec,dark:(row,col)=>r.dark(row,col)}},
  async qrSvg(txt){const m=await this.qr(txt);let d='';for(let r=0;r<m.n;r++){let c=0;while(c<m.n){if(m.dark(r,c)){const s=c;while(c<m.n&&m.dark(r,c))c++;d+=`M${s+4} ${r+4}h${c-s}v1h-${c-s}z`}else c++}}
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${m.n+8} ${m.n+8}" shape-rendering="crispEdges"><path d="${d}"/></svg>`},
+ /* ---------- Data Matrix ECC200 (verified local codec, no CDN) ---------- */
+ datamatrix(txt,opt={}){const r=Codecs.datamatrixMatrix(String(txt??''),opt);if(!r.ok)throw codecFail(r);return r},
+ datamatrixSvg(txt,opt={}){const m=this.datamatrix(txt,opt),qz=m.quietModulesEach,tot=m.totalModulesPerSide;let d='';for(let r=0;r<m.n;r++){let c=0;while(c<m.n){if(m.dark(r,c)){const s=c;while(c<m.n&&m.dark(r,c))c++;d+=`M${s+qz} ${r+qz}h${c-s}v1h-${c-s}z`}else c++}}
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${tot} ${tot}" shape-rendering="crispEdges"><path d="${d}"/></svg>`},
+ /* ---------- legacy PDF417 path for old labels ---------- */
  async bwip(){if(!window.bwipjs)await loadLib(BWIPLIB);return window.bwipjs},
- bwipOpts(sym,val,opt={}){const s=String(sym).toLowerCase(),o={bcid:s==='datamatrix'?'datamatrix':s==='qr'?'qrcode':'pdf417',text:String(val??''),scale:Math.max(1,+opt.scale||2),includetext:!!opt.show};
+ bwipOpts(sym,val,opt={}){const s=String(sym).toLowerCase(),o={bcid:s==='qr'?'qrcode':'pdf417',text:String(val??''),scale:Math.max(1,+opt.scale||2),includetext:!!opt.show};
   if(s==='pdf417'){o.height=Math.max(3,+opt.height||10);o.columns=Math.max(0,+opt.columns||0)}return o},
- async svg2d(sym,val,opt={}){try{const b=await this.bwip();return b.toSVG(this.bwipOpts(sym,val,opt))}catch(e){return ''}},
- async imageDataUrl(sym,val,opt={}){try{const b=await this.bwip(),cv=document.createElement('canvas');b.toCanvas(cv,this.bwipOpts(sym,val,opt));return cv.toDataURL('image/png')}catch(e){
-   try{const m=await this.qr(val),cv=document.createElement('canvas'),z=6,pad=4;cv.width=cv.height=(m.n+pad*2)*z;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#000';for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)if(m.dark(r,k))c.fillRect((k+pad)*z,(r+pad)*z,z,z);return cv.toDataURL('image/png')}catch(e2){return null}}},
- /* ---------- check digits ---------- */
+ async svg2d(sym,val,opt={}){const raw=String(sym||'').toLowerCase();if(this.isQr(raw)){try{return await this.qrSvg(val)}catch(e){return ''}}if(this.isDatamatrix(raw)){try{return this.datamatrixSvg(val,opt)}catch(e){return ''}}try{const b=await this.bwip();return b.toSVG(this.bwipOpts(raw,val,opt))}catch(e){return ''}},
+ async imageDataUrl(sym,val,opt={}){const raw=String(sym||'').toLowerCase();if(this.isQr(raw)){
+   try{const m=await this.qr(val,opt),cv=document.createElement('canvas'),z=6,pad=4;cv.width=cv.height=(m.n+pad*2)*z;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#000';for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)if(m.dark(r,k))c.fillRect((k+pad)*z,(r+pad)*z,z,z);return cv.toDataURL('image/png')}catch(e){return null}}
+  if(this.isDatamatrix(raw)){try{const m=this.datamatrix(val,opt),z=Math.max(1,Math.round(+opt.scale||6)),tot=m.totalModulesPerSide,q=m.quietModulesEach,cv=document.createElement('canvas');cv.width=cv.height=tot*z;const c=cv.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,cv.width,cv.height);c.fillStyle='#000';for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)if(m.dark(r,k))c.fillRect((k+q)*z,(r+q)*z,z,z);return cv.toDataURL('image/png')}catch(e){return null}}
+  if(!this.is2D(raw))return null;
+  try{const b=await this.bwip(),cv=document.createElement('canvas');b.toCanvas(cv,this.bwipOpts(raw,val,opt));return cv.toDataURL('image/png')}catch(e){return null}},
+ /* ---------- check digits (legacy label formulas) ---------- */
  checkMod10(s){const d=String(s||'').replace(/\D/g,'');let sum=0;for(let i=d.length-1,j=0;i>=0;i--,j++)sum+=(+d[i])*(j%2?3:1);return String((10-sum%10)%10)},
  checkMod43(s){let sum=0;for(const ch of String(s||'').toUpperCase()){const i=C39A.indexOf(ch);if(i>=0)sum+=i}return C39A[sum%43]||'0'},
- checkMod103(s){const c=this.c128Codes(String(s||''),{set:'B'});return String(c[c.length-2]).padStart(2,'0')},
+ checkMod103(s){try{const c=Codecs.c128Codes(String(s??''),{set:'B'});return String(c[c.length-2]).padStart(2,'0')}catch(e){return''}},
  check(algo,s){algo=String(algo||'mod10').toLowerCase();return algo==='mod43'?this.checkMod43(s):algo==='mod103'?this.checkMod103(s):this.checkMod10(s)},
- /* ---------- validation / samples ---------- */
- validate(sym,val){const s=String(sym||'code128').toLowerCase(),v=String(val??'').trim();if(!v)return{ok:false,msg:'Enter a value'};
-  if(s==='ean13'){const d=v.replace(/\D/g,'');if(![12,13].includes(d.length))return{ok:false,msg:'EAN-13 needs 12 or 13 digits',value:this.ean13(d).text};return{ok:true,value:this.ean13(d).text}}
-  if(s==='ean8'){const d=v.replace(/\D/g,'');if(![7,8].includes(d.length))return{ok:false,msg:'EAN-8 needs 7 or 8 digits',value:this.ean8(d).text};return{ok:true,value:this.ean8(d).text}}
-  if(s==='itf14'){const d=v.replace(/\D/g,'');if(![13,14].includes(d.length))return{ok:false,msg:'ITF-14 needs 13 or 14 digits',value:this.itf14(d).text};return{ok:true,value:this.itf14(d).text}}
-  if(s==='gs1-128'){const p=this.gs1Parse(v);if(!p.length)return{ok:false,msg:'Use (01)GTIN, (10)Batch … format'};return{ok:true,value:this.gs1Human(v)}}
-  if(s==='code128'&&v.length>80)return{ok:false,msg:'Code 128 value is too long'};return{ok:true,value:v}},
- sample(sym){const s=String(sym||'code128').toLowerCase();return{code128:'BL12345678',gs1:'(01)89012345678903(10)AB123(17)271231','gs1-128':'(01)89012345678903(10)AB123(17)271231',ean13:'8901234567890',ean8:'12345670',code39:'BL-12345',code39ext:'Item #42',codabar:'A123456B',itf14:'18901234567890',qr:'https://mexigo.app',datamatrix:'MX-DM-2026',pdf417:'MX-PDF417'}[s]||'BL12345678'}
+ /* ---------- validation / samples (verified codec rules) ---------- */
+ validate(sym,val){const raw=String(sym||'code128'),s=raw.toLowerCase(),v=String(val??'');
+  if(s==='code39ext'){if(!v)return{ok:false,msg:'Enter a value'};return{ok:true,value:v,format:'code39ext'}}
+  const r=Codecs.validate(raw,v);
+  return r.ok?{ok:true,value:r.value,format:r.format}:{ok:false,msg:r.msg||r.error,error:r.error,format:r.format||null,skipped:r.skipped||undefined}},
+ sample(sym){const raw=String(sym||'code128'),s=raw.toLowerCase();
+  if(s==='code39ext')return 'Item #42';
+  const id=Codecs.normalizeFormat(raw);
+  if(id)return Codecs.sample(id);
+  const sk=Codecs.skippedFormat(raw);
+  if(sk)return sk.id==='pdf417'?'MX-PDF417':Codecs.sample('code128');
+  return 'BL12345678'}
 };
 
 /* ---------- quick stock labels (kept backward compatible) ---------- */

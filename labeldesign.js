@@ -44,7 +44,7 @@ const newT=(o={})=>{const st=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{};const
 let ICONP=null;
 function loadMXIcons(){if(window.MX_ICONS)return Promise.resolve(window.MX_ICONS);if(!ICONP)ICONP=new Promise(res=>{try{const s=document.createElement('script');s.src='mxicons.js';s.onload=()=>res(window.MX_ICONS||null);s.onerror=()=>res(null);(document.head||document.body).appendChild(s)}catch(e){res(null)}});return ICONP}
 
-const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot:0,drag:null,QRC:{},IMG:{},BIMG:{},pctx:null,printVars:'',filterCat:'all',srcType:'',admin:false,noPrint:false,hook:null,afterClose:null,grid:false,snapOn:false,live:true,actual:false,szOpen:false,szStep:.5,szLock:null,_szSel:null,guidesOn:false,_guides:[],_match:null,_alignOpen:false,_undoT:null,land:'home',_auto:null,_upT:null,_ask:null,_askMode:'same',_askDates:{},_askFmt:{},_askKeep:null,_sq:null,_sqT:'',_sqDate:{},_sqCopies:1,
+const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot:0,drag:null,QRC:{},DMC:{},IMG:{},BIMG:{},pctx:null,printVars:'',filterCat:'all',srcType:'',admin:false,noPrint:false,hook:null,afterClose:null,grid:false,snapOn:false,live:true,actual:false,szOpen:false,szStep:.5,szLock:null,_szSel:null,guidesOn:false,_guides:[],_match:null,_alignOpen:false,_undoT:null,land:'home',_auto:null,_upT:null,_ask:null,_askMode:'same',_askDates:{},_askFmt:{},_askKeep:null,_sq:null,_sqT:'',_sqDate:{},_sqCopies:1,
  CATS,
  /* ---------- storage helpers ---------- */
  getStore(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');o.cats=o.cats||{};o.counters=o.counters||{};o.datasets=o.datasets||{};return o}catch(e){return{cats:{},counters:{},datasets:{}}}},
@@ -161,7 +161,8 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  /* ---------- async prep ---------- */
  async prep(T,c){const v=this.normCtx(c);if(!window.MX_ICONS&&(T.els||[]).some(e=>e.type==='icon'&&e.icon&&!e.iconData))await loadMXIcons();for(const e of T.els){
    if(e.type==='qr'){const s=this.val(e,v)||' ',ec=['L','M','Q','H'].includes(e.ec)?e.ec:'M',key=s+'|'+ec;if(!this.QRC[key]){try{const m=await Barcode.qr(s,{ec}),d=new Uint8Array(m.n*m.n);for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)d[r*m.n+k]=m.dark(r,k)?1:0;this.QRC[key]={n:m.n,d}}catch(x){}}}
-   if(e.type==='barcode'&&Barcode.is2D(e.sym||'code128')){const val=this.val(e,v)||' ',key=(e.sym||'')+'|'+val;let im=this.BIMG[key];
+   if(e.type==='barcode'&&Barcode.isDatamatrix(e.sym||'code128')){const sym=e.sym||'datamatrix',val=this.val(e,v)||Barcode.sample(sym),key=sym+'|'+val;if(!this.DMC[key]){try{const m=Barcode.datamatrix(val,{qz:isFinite(+e.qz)?Math.max(0,Math.min(8,+e.qz)):1});if(m&&m.ok)this.DMC[key]=m}catch(x){}}}
+   if(e.type==='barcode'&&Barcode.is2D(e.sym||'code128')&&!Barcode.isDatamatrix(e.sym||'code128')){const val=this.val(e,v)||' ',key=(e.sym||'')+'|'+val;let im=this.BIMG[key];
     if(!im||!im.src){im=this.BIMG[key]=new Image();try{const url=await Barcode.imageDataUrl(e.sym,val,{scale:3});if(url){const done=new Promise(res=>{im.onload=res;im.onerror=res});im.src=url;await done;if($('#ldcv')||$('#prv'))this.draw()}else delete this.BIMG[key]}catch(x){delete this.BIMG[key]}}
     else if(!im.complete)await new Promise(res=>{im.addEventListener('load',res,{once:true});im.addEventListener('error',res,{once:true})})}
    if(e.type==='image'&&e.src&&!this.IMG[e.src]){const im=this.IMG[e.src]=new Image();await new Promise(res=>{im.onload=()=>{res();if($('#ldcv'))this.draw()};im.onerror=res;im.src=e.src})}
@@ -352,9 +353,11 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
    let fs=Math.max(1,(e.fs||3)*s);const font=()=>`${e.i?'italic ':''}${e.b?700:500} ${fs}px ${FONTS[e.font||'sans']}`;c.font=font();c.textBaseline='top';c.textAlign=e.al==='c'?'center':e.al==='r'?'right':'left';let lines=this.wrap(c,str,w,tr);
    if(e.fit){let guard=0;while(fs>1.5&&lines.length*fs*lsp>h&&guard++<40){fs*=.93;c.font=font();lines=this.wrap(c,str,w,tr)}}
    const x=e.al==='c'?w/2:e.al==='r'?w:0,lh=fs*lsp;lines.forEach((ln,i)=>{this.fillSpaced(c,ln,x,i*lh,tr);if(e.u){const tw=this.lw(c,ln,tr),x0=e.al==='c'?x-tw/2:e.al==='r'?x-tw:x;c.fillRect(x0,i*lh+fs*1.05,tw,Math.max(1,fs*.07))}})}
-  else if(t==='barcode'){const sym=e.sym||'code128',val=this.val(e,v)||Barcode.sample(sym),chk=Barcode.is2D(sym)?{ok:true}:Barcode.validate(sym,val);
+  else if(t==='barcode'){const sym=e.sym||'code128',val=this.val(e,v)||Barcode.sample(sym),isDM=Barcode.isDatamatrix(sym),chk=isDM?Barcode.validate(sym,val):(Barcode.is2D(sym)?{ok:true}:Barcode.validate(sym,val));
    if(!chk.ok){c.font=`600 ${Math.max(8,Math.min(w,h)*.16)}px ${FONTS.sans}`;c.fillStyle='#000';c.textAlign='center';c.textBaseline='middle';c.fillText('Invalid data',w/2,h/2)}
-   else if(Barcode.is2D(sym)){const im=this.BIMG[sym+'|'+val];if(im&&im.complete&&im.naturalWidth)c.drawImage(im,0,0,w,h);else{c.strokeRect(0,0,w,h);c.font=`500 ${Math.max(8,Math.min(w,h)*.12)}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='middle';c.fillText('DataMatrix / PDF417',w/2,h/2);c.font=`500 ${Math.max(6,Math.min(w,h)*.07)}px ${FONTS.sans}`;c.fillText('loads offline after first use',w/2,h*.62)}}
+   else if(isDM){const key=sym+'|'+val;let m=this.DMC[key];if(!m){try{m=Barcode.datamatrix(val,{qz:isFinite(+e.qz)?Math.max(0,Math.min(8,+e.qz)):1});if(m&&m.ok)this.DMC[key]=m;else m=null}catch(x){m=null}}
+    if(m){const z=Math.min(w,h),ox=(w-z)/2,oy=(h-z)/2,qz=Math.max(0,Math.min(8,isFinite(+e.qz)?+e.qz:1)),u=z/(m.n+qz*2);for(let r=0;r<m.n;r++)for(let k=0;k<m.n;k++)if(m.dark(r,k))c.fillRect(ox+(k+qz)*u,oy+(r+qz)*u,u+.3,u+.3)}else{c.strokeRect(0,0,w,h);c.font=`500 ${Math.max(8,Math.min(w,h)*.12)}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='middle';c.fillText('Data Matrix',w/2,h/2)}}
+   else if(Barcode.is2D(sym)){const im=this.BIMG[sym+'|'+val];if(im&&im.complete&&im.naturalWidth)c.drawImage(im,0,0,w,h);else{c.strokeRect(0,0,w,h);c.font=`500 ${Math.max(8,Math.min(w,h)*.12)}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='middle';c.fillText('PDF417',w/2,h/2);c.font=`500 ${Math.max(6,Math.min(w,h)*.07)}px ${FONTS.sans}`;c.fillText('loads offline after first use',w/2,h*.62)}}
    else{const b=Barcode.bars(sym,val,{set:e.set,bearer:e.bearer}),tot=b.mods.reduce((a,x)=>a+x[1],0),q=b.quiet||10,th=e.show?Math.min(h*.3,(e.fs||2.2)*s):0,ab=!!th&&String(e.pos||'below')==='above',bh=h-(th?th+.4*s:0),u=w/(tot+q*2),y0=ab?th+.4*s:0;let x=q*u;b.mods.forEach(([bar,wd])=>{if(bar)c.fillRect(x,y0,wd*u,bh);x+=wd*u});
     if(b.bearer){const z=Math.max(1,u*1.2);c.fillRect(0,y0,w,z);c.fillRect(0,y0+bh-z,w,z)}
     if(th){c.font=`500 ${th}px ${FONTS.sans}`;c.textAlign='center';c.textBaseline='top';c.fillText(b.text||val,w/2,ab?0:y0+bh+.4*s)}}}
@@ -1421,13 +1424,30 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   <div class="fg"><div><label class="lb">Gross weight</label><input id="ag_gross" value="8.420 g"></div><div><label class="lb">Net weight</label><input id="ag_net" value="7.950 g"></div></div>
   <div class="fg"><div><label class="lb">Price</label><input id="ag_price" value="${esc(v.price)}"></div><div><label class="lb">Barcode / QR value</label><input id="ag_code" value="${esc(v.code)}"></div></div>
   <button class="btn b w aggen" onclick="LD.autoGenerate()">✨ Generate 6 designs</button><div id="agGrid"></div>`)},
- autoGenerate(){const gv=id=>{const e=$('#'+id);return e?String(e.value||'').trim():''},size=gv('ag_size')||'90x12',[w,h]=size.split('x').map(Number),v=this.sampleVars();
-  const a={shop:gv('ag_shop')||v.shop,item:gv('ag_item')||v.name,purity:gv('ag_purity')||v.purity,gross:gv('ag_gross')||v.gross,net:gv('ag_net')||v.net,price:gv('ag_price')||v.price,code:gv('ag_code')||v.code};
-  this._auto={w,h,v:a,list:this.autoDesigns(w,h,a)};const grid=$('#agGrid');if(!grid)return;
-  grid.innerHTML=`<div class="agt">Pick one <span>${w}×${h} mm • 6 layouts</span></div><div class="agrid">`+this._auto.list.map((d,i)=>`<div class="acard"><div class="athumb"><canvas id="agc_${i}"></canvas></div><b>${esc(d.name)}</b><small>${w}×${h} mm • Rat-tail</small><div class="acts"><button class="btn o sm" onclick="LD.autoPick(${i},0)">Use</button><button class="btn b sm" onclick="LD.autoPick(${i},1)">${I('printer',15)} Print</button></div></div>`).join('')+`</div>`;
-  setTimeout(()=>this.autoThumbs(),30)},
- autoT(a,i){const d=a.list[i],g=this.geomFor(a.w,a.h);return{id:'auto_'+Date.now()+'_'+i,name:d.name,w:a.w,h:a.h,cat:'jewellery',rattail:g,isPaid:false,preset:false,mode:'auto',paper:'gap',gap:3,dir:0,tear:'off',dpi:203,unit:'mm',snap:1,shape:'rect',els:JSON.parse(JSON.stringify(d.els))}},
- async autoThumbs(){const a=this._auto;if(!a)return;for(let i=0;i<a.list.length;i++){const cv=$('#agc_'+i);if(!cv)continue;try{const T=this.autoT(a,i),A=this.getPrintArea(T),b=await this.bitmap(T,a.v,200);let sw=b.width,sh=b.height;if(A.rat&&A.tail>0){const ppm=b.width/Math.max(1,T.w),tailShow=Math.min(A.tail,Math.max(2,Math.min(4,A.printW*.06)));sw=Math.min(b.width,Math.max(1,Math.round((A.tailStart+tailShow)*ppm)))}cv.width=sw;cv.height=sh;cv.style.width='100%';cv.style.height='auto';cv.getContext('2d').drawImage(b,0,0,sw,sh,0,0,sw,sh)}catch(e){}}},
+ autoGenerate(){const grid=$('#agGrid'),gv=id=>{const e=$('#'+id);return e?String(e.value||'').trim():''};
+  try{const size=gv('ag_size')||'90x12',[w,h]=size.split('x').map(Number),v=this.sampleVars();
+   const a={shop:gv('ag_shop')||v.shop,item:gv('ag_item')||v.name,purity:gv('ag_purity')||v.purity,gross:gv('ag_gross')||v.gross,net:gv('ag_net')||v.net,price:gv('ag_price')||v.price,code:gv('ag_code')||v.code};
+   const list=this.autoDesigns(w,h,a);if(!Array.isArray(list)||!list.length)throw new Error('No designs generated');
+   this._auto={w,h,v:a,list};if(!grid)return;
+   grid.innerHTML=`<div class="agt">Pick one <span>${w}×${h} mm • 6 layouts</span></div><div class="agrid">`+list.map((d,i)=>`<div class="acard"><div class="athumb"><canvas id="agc_${i}"></canvas></div><b>${esc(d.name)}</b><small>${w}×${h} mm • Rat-tail</small>${d.warning?`<small class="agwarn" role="status">${esc(d.warning)}</small>`:''}<div class="acts"><button class="btn o sm" onclick="LD.autoPick(${i},0)">Use</button><button class="btn b sm" onclick="LD.autoPick(${i},1)">${I('printer',15)} Print</button></div></div>`).join('')+`</div>`;
+   setTimeout(()=>this.autoThumbs(),30)
+  }catch(err){try{console.error('Auto-Generate failed',err)}catch(x){}this._auto=null;
+   const msg='Could not generate designs. Please try again.';
+   if(grid)grid.innerHTML=`<div class="agmsg" role="alert">${msg}</div>`;else{try{toast(msg)}catch(x){}}
+  }},
+ autoNoCodeWarn:'Warning: no scannable code fits — printed as text',
+ autoReloadWarn:'Please reload the app to update',
+ autoDmMissing(){try{const C=typeof Codecs!=='undefined'?Codecs:(typeof globalThis!=='undefined'&&globalThis.MX_LABEL_CODECS);return typeof Barcode==='undefined'||typeof Barcode.datamatrix!=='function'||!C||typeof C.datamatrixMatrix!=='function'}catch(x){return true}},
+ autoIsDm(sym){try{if(typeof Barcode!=='undefined'&&typeof Barcode.isDatamatrix==='function')return !!Barcode.isDatamatrix(sym)}catch(x){}return String(sym||'').toLowerCase().replace(/[^a-z0-9]/g,'')==='datamatrix'},
+ autoIs2D(sym){try{if(typeof Barcode!=='undefined'&&typeof Barcode.is2D==='function')return !!Barcode.is2D(sym)}catch(x){}return this.autoIsDm(sym)},
+ autoFloors(dpi){const f=(typeof MX_LABEL_FIT!=='undefined'&&MX_LABEL_FIT&&MX_LABEL_FIT.floors)||null,d=+dpi>0?+dpi:203,b=f&&f.barcode?f.barcode:{minModuleMm:.25,minDots:2,preferredModuleMm:.33,preferredDots:3,minBarHeightMm:6},dm=f&&f.datamatrix?f.datamatrix:{minModuleMm:.25,minDots:2,preferredModuleMm:.33,preferredDots:3,quietModulesEach:1},dot=(mm,dots)=>Math.max(+mm||0,(+dots||0)*25.4/d);return{dpi:d,bcMinMm:dot(b.minModuleMm,b.minDots),bcPrefMm:dot(b.preferredModuleMm,b.preferredDots),bcMinBarMm:+b.minBarHeightMm||6,dmMinMm:dot(dm.minModuleMm,dm.minDots),dmPrefMm:dot(dm.preferredModuleMm,dm.preferredDots),dmQuiet:Math.max(0,Math.min(8,+dm.quietModulesEach||0))}},
+ autoCodeFit(e,val,F){const sym=String(e.sym||'code128');if(this.autoIs2D(sym))return false;let b;try{b=Barcode.bars(sym,val,{set:e.set})}catch(x){return false}const w=+e.w||0,h=+e.h||0,total=b.mods.reduce((a,m)=>a+m[1],0)+(+b.quiet||0)*2;if(!(w>0&&h>0)||w+1e-6<total*F.bcMinMm)return false;const fs=+e.fs||2.2,th=e.show?Math.min(h*.3,fs):0,barH=h-(th?th+.4:0);if(barH+1e-6<F.bcMinBarMm)return false;if(e.show&&fs+1e-6<1.8)return false;return{total,minW:total*F.bcMinMm,prefW:total*F.bcPrefMm,barH}},
+ autoDmFit(e,val,F){let m;try{if(typeof Barcode==='undefined'||typeof Barcode.datamatrix!=='function')return null;m=Barcode.datamatrix(val,{qz:F.dmQuiet})}catch(x){return null}if(!m||!m.ok)return null;const side=Math.min(+e.w||0,+e.h||0),total=+m.totalModulesPerSide||((+m.modulesPerSide||0)+2*F.dmQuiet),minSide=total*F.dmMinMm,prefSide=total*F.dmPrefMm;if(!(side>0)||side+1e-6<minSide)return null;return{m,total,side,minSide,prefSide,moduleTier:side+1e-6>=prefSide?'preferred':'floor'}},
+ autoDmEl(e,val,F,fit){const side=+fit.side.toFixed(3),x=+(e.x+((+e.w||0)-side)/2).toFixed(2),y=+(e.y+((+e.h||0)-side)/2).toFixed(2),o={type:'barcode',x,y,w:side,h:side,text:String(val??''),sym:'datamatrix',qz:F.dmQuiet,show:0,set:'auto',fs:0,moduleTier:fit.moduleTier,totalModules:fit.total,moduleDots:+(side/fit.total*F.dpi/25.4).toFixed(2)};if(e.rot)o.rot=+e.rot;return o},
+ autoCodeText(e,val){const o={type:'text',x:+(+e.x||0).toFixed(2),y:+(+e.y||0).toFixed(2),w:+(+e.w||0).toFixed(2),h:+(+e.h||0).toFixed(2),text:String(val==null||val===''?'No code value':val),fs:2.2,b:1,al:'c',fit:1,lsp:1.1};if(e.rot)o.rot=+e.rot;return o},
+ autoThumbFail(cv,msg){try{cv.width=320;cv.height=90;if(cv.style){cv.style.width='100%';cv.style.height='auto'}const c=cv.getContext('2d');if(!c)return;c.fillStyle='#fff';c.fillRect(0,0,320,90);c.strokeStyle='#c9d3e6';c.lineWidth=1;c.strokeRect(.5,.5,319,89);c.fillStyle='#111';c.font='600 13px system-ui,sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText(msg||'Preview unavailable — tap Generate to retry',160,45)}catch(x){}},
+ autoT(a,i){const d=a.list[i],g=this.geomFor(a.w,a.h);return{id:'auto_'+Date.now()+'_'+i,name:d.name,w:a.w,h:a.h,cat:'jewellery',rattail:g,isPaid:false,preset:false,mode:'auto',paper:'gap',gap:3,dir:0,tear:'off',dpi:203,unit:'mm',snap:1,shape:'rect',warning:d.warning||'',codeFormat:d.codeFormat||'',codeFallback:!!d.codeFallback,codeOmitted:!!d.codeOmitted,els:JSON.parse(JSON.stringify(d.els))}},
+ async autoThumbs(){const a=this._auto;if(!a)return;for(let i=0;i<a.list.length;i++){const cv=$('#agc_'+i);if(!cv)continue;try{const T=this.autoT(a,i),A=this.getPrintArea(T),b=await this.bitmap(T,a.v,200);let sw=b.width,sh=b.height;if(A.rat&&A.tail>0){const ppm=b.width/Math.max(1,T.w),tailShow=Math.min(A.tail,Math.max(2,Math.min(4,A.printW*.06)));sw=Math.min(b.width,Math.max(1,Math.round((A.tailStart+tailShow)*ppm)))}cv.width=sw;cv.height=sh;if(cv.style){cv.style.width='100%';cv.style.height='auto'}const c=cv.getContext('2d');if(!c)throw new Error('no canvas');c.fillStyle='#fff';c.fillRect(0,0,sw,sh);c.drawImage(b,0,0,sw,sh,0,0,sw,sh);const px=c.getImageData(0,0,sw,sh).data;let ink=false;for(let k=0;k<px.length;k+=4){if(px[k]<245||px[k+1]<245||px[k+2]<245){ink=true;break}}if(!ink)throw new Error('blank preview')}catch(e){this.autoThumbFail(cv,'Preview unavailable — tap Generate to retry')}}},
  autoPick(i,print){const a=this._auto;if(!a||!a.list[i])return;const T=this.autoT(a,i);T.id=uid();T.name=`${a.list[i].name} ${a.w}×${a.h}`;DB.d.labels.push(T);DB.save();this.T=T;closeAll();this.open();toast('Design added to My labels');if(print)setTimeout(()=>{if(this.T&&!$('#prv'))this.printSheet()},160)},
  autoDesigns(w,h,v){const g=this.geomFor(w,h),rat=!!g,pw=rat?+g.printW:+w,fold=rat?+g.fold:+w/2,M=1.5,GAP=1,r=n=>+n.toFixed(2);
   const shop=String(v.shop||''),item=String(v.item||''),purity=String(v.purity||''),price=String(v.price||''),gross=String(v.gross||''),code=String(v.code||'');
@@ -1463,7 +1483,27 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   out.push({name:'Compact Duo',els:[...stack(L,[row(item,sec,'l'),row(pLine(L),pf(L),'l')]),...stack(R,[row(price,hero,'l'),bcRow(r(Math.max(3,Math.min(6,R.h-lh(hero)-GAP))))])]});
   out.push({name:'Scan First',els:[...stack(L,[bcRow(r(Math.min(L.h,Math.max(3.8,L.h*.52)))),row(item,sec,'l'),row(pLine(L),pf(L),'l',false)]),...stack(R,[row(price,hero,'l'),shopRow(R,'l',false)])]});
   out.push({name:'Shop Banner',els:[...stack(L,[shopRow(L,'c',false),sepRow(.5,'c'),row(item,hero,'c'),row(price,sec,'c')]),...stack(R,[row(pLine(R),pf(R),'c')])]});
-  return out.map(d=>({name:d.name,els:d.els.map(e=>{this.clampEl({w,h,rattail:g||null},e);return e})}))},
+  const F=this.autoFloors(203),dmMissing=this.autoDmMissing();
+  return out.map(d=>{
+    let warning='',codeFormat='',codeFallback=false,codeOmitted=false;
+    const els=d.els.map(raw=>{
+      const e=Object.assign({},raw);
+      this.clampEl({w,h,rattail:g||null},e);
+      if(e.type!=='barcode')return e;
+      const sym=String(e.sym||'code128'),val=this.val(e,v);
+      if(this.autoIsDm(sym)){
+        if(!dmMissing&&this.autoDmFit(e,val,F)){codeFormat='datamatrix';return e}
+      } else if(!this.autoIs2D(sym)&&this.autoCodeFit(e,val,F)){
+        codeFormat=sym;return e
+      }
+      if(!this.autoIsDm(sym)&&!dmMissing){
+        const dm=this.autoDmFit(e,val,F);
+        if(dm){codeFormat='datamatrix';codeFallback=true;return this.autoDmEl(e,val,F,dm)}
+      }
+      warning=dmMissing?this.autoReloadWarn:this.autoNoCodeWarn;codeOmitted=true;codeFallback=true;codeFormat='';return this.autoCodeText(e,val);
+    });
+    return{name:d.name,els,warning,codeFormat,codeFallback,codeOmitted};
+  })},
  /* ---------- library UI ---------- */
  catChips(){return `<div class="ldchips ldcats"><button class="${this.filterCat==='all'?'on':''}" onclick="LD.setFilter('all')">All</button>${CATS.map(c=>`<button class="${this.filterCat===c.id?'on':''}" style="--cc:${c.color}" onclick="LD.setFilter('${c.id}')"><i class="catdot"></i>${c.name}</button>`).join('')}</div>`},
  setFilter(id){this.filterCat=id;render()},

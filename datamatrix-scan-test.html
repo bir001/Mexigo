@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data Matrix scan test — Mexigo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 24px 16px 40px; background: #f3f5f8; color: #111; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .bar { max-width: 760px; margin: 0 auto 20px; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  .hint { margin: 0; color: #4b5563; font-size: 14px; line-height: 1.45; }
+  .grid { max-width: 760px; margin: 0 auto; display: grid; gap: 20px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .card { background: #fff; border: 1px solid #d8dee8; border-radius: 12px; padding: 18px; text-align: center; }
+  .sym { width: min(100%, 300px); aspect-ratio: 1 / 1; margin: 0 auto; }
+  .sym svg { display: block; width: 100%; height: 100%; }
+  .val { margin-top: 10px; font: 700 20px/1.2 "Courier New", monospace; letter-spacing: .04em; }
+  .meta { margin-top: 6px; color: #5b6472; font-size: 12px; line-height: 1.4; }
+  @media print {
+    @page { margin: 10mm; }
+    body { padding: 0; background: #fff; }
+    .bar, .meta { display: none !important; }
+    .grid { max-width: none; display: flex; gap: 14mm; flex-wrap: wrap; }
+    .card { border: 0; border-radius: 0; padding: 0; break-inside: avoid; page-break-inside: avoid; }
+    .sym { width: 48mm; height: 48mm; }
+    .val { margin-top: 3mm; font-size: 12pt; }
+  }
+</style>
+</head>
+<body>
+  <header class="bar">
+    <h1>Data Matrix scan test</h1>
+    <p class="hint">Generated offline by <code>js/label-codecs.js</code> (ECC200, digits only, 1-module quiet zone). The preferred 3-dot module is <b>Scan OK</b> after a real scanner scan of 001234567897 on a 63x11 tag; the 2-dot floor stays <b>Test first</b> until scan-confirmed.</p>
+  </header>
+  <main id="symbols" class="grid"></main>
+  <script src="js/label-codecs.js?v=209"></script>
+  <script>
+  (function () {
+    'use strict';
+    var C = window.MX_LABEL_CODECS;
+    var wrap = document.getElementById('symbols');
+    var samples = [
+      { value: '00123456', note: '8 digits: 12x12 symbol' },
+      { value: '001234567897', note: '12 digits: 14x14 symbol' }
+    ];
+    samples.forEach(function (s) {
+      var m = C.datamatrixMatrix(s.value, { qz: 1 });
+      var card = document.createElement('section');
+      card.className = 'card';
+      if (!m.ok) {
+        card.innerHTML = '<div class="val">' + s.value + '</div><div class="meta">' + m.error + '</div>';
+        wrap.appendChild(card);
+        return;
+      }
+      var dec = m.decode();
+      var ok = dec.ok && dec.ecValid && dec.value === s.value;
+      var qz = m.quietModulesEach;
+      var total = m.totalModulesPerSide;
+      var d = '';
+      for (var r = 0; r < m.n; r++) {
+        var c = 0;
+        while (c < m.n) {
+          if (m.dark(r, c)) {
+            var start = c;
+            while (c < m.n && m.dark(r, c)) c++;
+            d += 'M' + (start + qz) + ' ' + (r + qz) + 'h' + (c - start) + 'v1h-' + (c - start) + 'z';
+          } else {
+            c++;
+          }
+        }
+      }
+      card.innerHTML =
+        '<div class="sym"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + ' ' + total + '" role="img" aria-label="Data Matrix ' + s.value + '" shape-rendering="crispEdges">' +
+          '<rect width="' + total + '" height="' + total + '" fill="#fff"></rect>' +
+          '<path d="' + d + '" fill="#000"></path>' +
+        '</svg></div>' +
+        '<div class="val">' + s.value + '</div>' +
+        '<div class="meta">' + s.value + ' · ' + s.note + ' · ' + m.dataCodewords.length + ' data + ' + m.ecCodewords.length + ' EC codewords · self-check ' + (ok ? 'OK' : 'FAILED') + '</div>';
+      wrap.appendChild(card);
+    });
+  })();
+  </script>
+</body>
+</html>
