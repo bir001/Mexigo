@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rat-tail label samples — 25 templates — Mexigo</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 26px 16px 48px; background: #eef1f5; color: #111827; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+  .wrap { max-width: 980px; margin: 0 auto; }
+  header { margin-bottom: 22px; }
+  h1 { margin: 0 0 8px; font-size: 23px; letter-spacing: -.01em; }
+  .hint { margin: 0; color: #4b5563; font-size: 14px; line-height: 1.5; }
+  .fields { margin-top: 10px; display: flex; flex-wrap: wrap; gap: 6px; }
+  .chip { background: #fff; border: 1px solid #d8dee8; border-radius: 999px; padding: 4px 10px; font-size: 12px; color: #374151; }
+  .controls { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 14px; background: #fff; border: 1px solid #d8dee8; border-radius: 12px; }
+  .controls label { display: flex; flex-direction: column; gap: 5px; color: #374151; font-size: 12px; font-weight: 600; }
+  .controls select, .controls input { font: 500 13px/1.2 system-ui, -apple-system, "Segoe UI", sans-serif; color: #111827; background: #fff; border: 1px solid #c7d0dd; border-radius: 7px; padding: 8px 9px; min-height: 34px; }
+  .controls input[type="number"] { width: 88px; }
+  .controls input#custom-area { width: 112px; }
+  .controls input#code-value { width: 170px; }
+  .controls label.check { flex-direction: row; align-items: center; gap: 6px; min-height: 34px; }
+  .controls label.check input { width: 18px; height: 18px; min-height: 0; padding: 0; margin: 0; }
+  .controls input#logo-file { max-width: 190px; }
+  .custom-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 12px; }
+  .custom-controls[hidden] { display: none; }
+  button.apply { appearance: none; border: 1px solid #111827; border-radius: 7px; background: #fff; color: #111827; font: 600 12px/1 system-ui, sans-serif; padding: 9px 12px; cursor: pointer; min-height: 34px; }
+  button.apply:hover { background: #f3f4f6; }
+  .size-info { margin: 10px 2px 0; color: #374151; font-size: 13px; line-height: 1.45; }
+  .size-info b { color: #111827; }
+  .stock-list { margin: 4px 2px 0; color: #6b7280; font-size: 12px; line-height: 1.45; }
+  .designs { display: grid; gap: 18px; margin-top: 20px; }
+  .design { background: #fff; border: 1px solid #d8dee8; border-radius: 14px; padding: 20px; box-shadow: 0 1px 2px rgba(15, 23, 42, .04); }
+  .dhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-bottom: 4px; }
+  .dhead h2 { margin: 0; font-size: 18px; }
+  .dhead .num { color: #111827; background: #eef2f7; border: 1px solid #d8dee8; border-radius: 999px; padding: 3px 9px; font: 700 12px/1.2 ui-monospace, "Courier New", monospace; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; }
+  .tag { color: #4b5563; background: #f8fafc; border: 1px solid #e3e8ef; border-radius: 999px; padding: 3px 8px; font-size: 11.5px; }
+  .dsum { margin: 10px 0 14px; color: #4b5563; font-size: 13.5px; line-height: 1.45; }
+  .sample { border: 1px solid #e3e8ef; border-radius: 10px; padding: 14px; background: #fbfcfe; }
+  .shead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 10px; }
+  .size { font: 700 14px/1.2 ui-monospace, "Courier New", monospace; }
+  .meta { color: #6b7280; font-size: 12px; }
+  .meta b { color: #374151; font-weight: 600; }
+  .canvas-box { background: repeating-conic-gradient(#f1f3f7 0% 25%, #fff 0% 50%) 50% / 14px 14px; border: 1px solid #cfd7e3; border-radius: 6px; padding: 12px; overflow: auto; }
+  canvas.preview { display: block; width: 100%; height: auto; max-width: 900px; background: #fff; border: 1px solid #b8c2d0; image-rendering: pixelated; image-rendering: crisp-edges; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+  button.print { appearance: none; border: 0; border-radius: 8px; background: #111827; color: #fff; font: 600 13px/1 system-ui, sans-serif; padding: 10px 14px; cursor: pointer; }
+  button.print:hover { background: #1f2937; }
+  button.print:active { transform: translateY(1px); }
+  .note { color: #6b7280; font-size: 12px; }
+  .drop-note { margin: 8px 0 0; color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 7px; padding: 7px 9px; font-size: 12px; line-height: 1.4; }
+  .error { color: #b91c1c; font-size: 13px; white-space: pre-wrap; }
+  @media (max-width: 560px) { body { padding: 18px 10px 32px; } .design { padding: 14px; } .sample { padding: 10px; } .controls { padding: 12px; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Rat-tail label samples — 25 templates</h1>
+    <p class="hint">25 distinct rat-tail templates, rendered by the real <code>labeldesign.js</code> renderer at 203 dpi, black and white only (no greys). Each label is enlarged on screen for review; the Print button sends it at true physical size. Nothing is printed on the fold or tail.</p>
+    <div id="fields" class="fields"></div>
+    <div class="controls">
+      <label for="size-select">Size
+        <select id="size-select">
+          <option value="92x12">92 × 12 mm — 50 mm printable</option>
+          <option value="100x15">100 × 15 mm — 58 mm printable</option>
+          <option value="custom">Custom size / area…</option>
+        </select>
+      </label>
+      <label for="code-type">Code type
+        <select id="code-type">
+          <option value="auto">Auto</option>
+          <option value="barcode">Barcode (Code 128)</option>
+          <option value="qr">QR</option>
+          <option value="datamatrix">Data Matrix</option>
+        </select>
+      </label>
+      <label for="code-value">Code data
+        <input id="code-value" type="text" value="001234567897" autocomplete="off" spellcheck="false">
+      </label>
+      <label class="check" for="show-code-text">
+        <input id="show-code-text" type="checkbox">
+        <span>Show code text</span>
+      </label>
+      <label for="logo-file">Logo (optional, saved on this device)
+        <input id="logo-file" type="file" accept="image/*">
+      </label>
+      <button id="logo-remove" class="apply" type="button">Remove logo</button>
+      <div id="custom-controls" class="custom-controls" hidden>
+        <label>Width (mm)
+          <input id="custom-w" type="number" min="10" step="0.5" value="92" inputmode="decimal">
+        </label>
+        <label>Height (mm)
+          <input id="custom-h" type="number" min="8" step="0.5" value="12" inputmode="decimal">
+        </label>
+        <label>Printable area (mm total, two equal sides)
+          <input id="custom-area" type="number" min="2" step="0.5" placeholder="auto" inputmode="decimal">
+        </label>
+        <button id="custom-apply" class="apply" type="button">Apply</button>
+      </div>
+    </div>
+    <p id="size-info" class="size-info"></p>
+    <p id="stock-list" class="stock-list"></p>
+  </header>
+  <main id="designs" class="designs"></main>
+</div>
+
+<script src="js/label-codecs.js?v=211"></script>
+<script src="js/label-fit.js?v=211"></script>
+<script src="js/label-samples.js?v=211"></script>
+<script src="barcode.js?v=211"></script>
+<script src="labeldesign.js?v=211"></script>
+<script>
+(async function () {
+  'use strict';
+  var S = window.MX_LABEL_SAMPLES;
+  var renderer = (typeof LD !== 'undefined' && LD) || window.LD;
+  var root = document.getElementById('designs');
+  var fieldsBox = document.getElementById('fields');
+  var sizeSelect = document.getElementById('size-select');
+  var customControls = document.getElementById('custom-controls');
+  var customW = document.getElementById('custom-w');
+  var customH = document.getElementById('custom-h');
+  var customArea = document.getElementById('custom-area');
+  var customApply = document.getElementById('custom-apply');
+  var sizeInfo = document.getElementById('size-info');
+  var stockList = document.getElementById('stock-list');
+  var codeTypeSelect = document.getElementById('code-type');
+  var codeValueInput = document.getElementById('code-value');
+  var showCodeTextInput = document.getElementById('show-code-text');
+  var logoFileInput = document.getElementById('logo-file');
+  var logoRemoveButton = document.getElementById('logo-remove');
+
+  if (!S || !renderer) {
+    root.innerHTML = '<p class="error">Could not load the sample compiler or the label renderer.</p>';
+    return;
+  }
+
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  }
+
+  var fieldNames = [
+    ['Shop', 'shopName'],
+    ['Item', 'item'],
+    ['Purity', 'purity'],
+    ['Weight', 'weight'],
+    ['Gross', 'grossWeight'],
+    ['Net', 'netWeight'],
+    ['Price', 'price'],
+    ['Making', 'making'],
+    ['HUID', 'huid'],
+    ['Code', 'code']
+  ];
+  function renderFieldChips(fields) {
+    fieldsBox.innerHTML = fieldNames.map(function (f) {
+      return '<span class="chip"><b>' + esc(f[0]) + ':</b> ' + esc(fields[f[1]]) + '</span>';
+    }).join('');
+  }
+  renderFieldChips(S.SAMPLE_FIELDS);
+
+  var stockParts = S.JEWEL_SIZES.map(function (sz) {
+    var pw = S.printWidthFor(sz[0], sz[1]);
+    return sz[0] + '×' + sz[1] + ' = ' + (pw ? pw.total : '?') + ' mm';
+  });
+  stockList.textContent = 'Stock printable areas (total over two equal sides): ' + stockParts.join(' · ') + '.';
+
+  function printLabel(res, url) {
+    var w = res.w, h = res.h;
+    var win = window.open('', '_blank');
+    if (!win) {
+      alert('Your browser blocked the print window. Allow pop-ups for this page and try again.');
+      return;
+    }
+    var html = '<!doctype html><html><head><meta charset="utf-8"><title>' +
+      esc(res.designName) + ' ' + w + '×' + h + ' mm</title><style>' +
+      '@page{size:' + w + 'mm ' + h + 'mm;margin:0}' +
+      'html,body{margin:0;padding:0;width:' + w + 'mm;height:' + h + 'mm;background:#fff}' +
+      'img{display:block;width:' + w + 'mm;height:' + h + 'mm;image-rendering:pixelated}' +
+      '</style></head><body><img alt="" src="' + url + '"></body></html>';
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+    var go = function () {
+      try { win.focus(); win.print(); } catch (e) { /* user can print from the opened tab */ }
+    };
+    var img = win.document.querySelector('img');
+    if (img && !img.complete) img.addEventListener('load', function () { setTimeout(go, 60); }, { once: true });
+    setTimeout(go, 350);
+  }
+
+  function selection() {
+    var value = sizeSelect.value;
+    if (value === 'custom') {
+      var w = +customW.value;
+      var h = +customH.value;
+      if (!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h)) {
+        return { error: 'Enter a positive custom width and height in millimetres.' };
+      }
+      var opts = {};
+      var areaText = String(customArea.value || '').trim();
+      if (areaText !== '') {
+        var area = +areaText;
+        if (!(area > 0) || !isFinite(area)) {
+          return { error: 'Custom printable area must be a positive number of millimetres, or left blank for auto.' };
+        }
+        opts.printArea = area;
+      }
+      return { size: [w, h], options: opts, custom: true };
+    }
+    var parts = value.split('x');
+    return { size: [+parts[0], +parts[1]], options: {}, custom: false };
+  }
+
+  var renderToken = 0;
+
+  async function render() {
+    var token = ++renderToken;
+    var sel = selection();
+    root.innerHTML = '';
+    if (sel.error) {
+      sizeInfo.textContent = sel.error;
+      root.innerHTML = '<p class="error"></p>';
+      root.querySelector('.error').textContent = sel.error;
+      return;
+    }
+
+    var pw = S.printWidthFor(sel.size[0], sel.size[1], sel.options);
+    if (pw) {
+      sizeInfo.innerHTML = '<b>' + sel.size[0] + ' × ' + sel.size[1] + ' mm</b> · printable area <b>' +
+        pw.total + ' mm</b> (' + pw.front + ' mm front + ' + pw.back + ' mm back)' +
+        (sel.custom ? ' · custom area auto-fits content' : '');
+    } else {
+      sizeInfo.textContent = sel.size[0] + ' × ' + sel.size[1] + ' mm · invalid printable area';
+    }
+
+    var codeValue = String(codeValueInput ? codeValueInput.value : S.SAMPLE_FIELDS.code);
+    var fields = Object.assign({}, S.SAMPLE_FIELDS, { code: codeValue, codeText: codeValue });
+    var compileOptions = Object.assign({}, sel.options, {
+      codeType: codeTypeSelect ? codeTypeSelect.value : 'auto',
+      showCodeText: !!(showCodeTextInput && showCodeTextInput.checked),
+      logo: typeof renderer.autoLogoGet === 'function' ? renderer.autoLogoGet() : null
+    });
+    renderFieldChips(fields);
+
+    for (var i = 0; i < S.DESIGNS.length; i++) {
+      var design = S.DESIGNS[i];
+      var section = document.createElement('section');
+      section.className = 'design';
+      section.innerHTML =
+        '<div class="dhead"><span class="num">' + design.number + ' / ' + S.DESIGNS.length + '</span><h2>' + esc(design.name) + '</h2></div>' +
+        '<div class="tags"><span class="tag">Template ' + design.number + ' · ' + esc(design.layoutName) + '</span>' +
+        '<span class="tag">Structure · ' + esc(design.layoutKey) + '</span></div>' +
+        '<p class="dsum">' + esc(design.summary) + '</p>' +
+        '<div class="sample">' +
+          '<div class="shead"><span class="size">' + sel.size[0] + ' × ' + sel.size[1] + ' mm</span><span class="meta"></span></div>' +
+          '<div class="canvas-box"></div>' +
+          '<div class="actions"></div>' +
+        '</div>';
+      root.appendChild(section);
+
+      var meta = section.querySelector('.meta');
+      var box = section.querySelector('.canvas-box');
+      var actions = section.querySelector('.actions');
+      var res = S.compileSample(design.id, sel.size, fields, compileOptions);
+      if (!res.ok) {
+        meta.textContent = 'Could not compile';
+        box.innerHTML = '<p class="error"></p>';
+        box.querySelector('.error').textContent = res.reason || 'No layout fits';
+        continue;
+      }
+      try {
+        var cv = await renderer.bitmap(res.label, fields, res.dpi || 203);
+        if (token !== renderToken) return;
+        cv.className = 'preview';
+        cv.setAttribute('role', 'img');
+        cv.setAttribute('aria-label', design.name + ' label, ' + sel.size[0] + ' by ' + sel.size[1] + ' millimetres');
+        box.appendChild(cv);
+        var url = cv.toDataURL('image/png');
+        var codeMeta = res.codeUsed === 'barcode'
+          ? 'Barcode (Code 128) ' + res.barcode.tier + ' (' + res.barcode.dots + '-dot module, ' +
+            res.barcode.barHeight + ' mm bars)'
+          : res.codeUsed === 'qr'
+            ? 'QR ' + res.qr.metrics.version + ' (' + res.qr.metrics.modulesPerSide + '×' + res.qr.metrics.modulesPerSide +
+              ', qz ' + res.qr.metrics.quietModulesEach + ')'
+            : 'Data Matrix ' + res.dm.tier + ' (' + res.dm.metrics.modulesPerSide + '×' + res.dm.metrics.modulesPerSide +
+              ', qz ' + res.dm.metrics.quietModulesEach + ')';
+        meta.innerHTML = '<b>' + res.includedFields.length + ' fields</b> · printable ' + res.printable.total +
+          ' mm · ' + codeMeta +
+          (res.droppedFields.length ? ' · dropped: ' + esc(res.droppedFields.join(', ')) : ' · all fields shown');
+        if (res.note) {
+          var drop = document.createElement('p');
+          drop.className = 'drop-note';
+          drop.textContent = res.note;
+          section.querySelector('.sample').insertBefore(drop, actions);
+        }
+        var btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'print';
+        btn.textContent = 'Print ' + sel.size[0] + '×' + sel.size[1] + ' mm';
+        btn.addEventListener('click', (function (r, u) {
+          return function () { printLabel(r, u); };
+        })(res, url));
+        actions.appendChild(btn);
+        var note = document.createElement('span');
+        note.className = 'note';
+        note.textContent = 'Print at 100% scale, 203 dpi, no headers or footers.';
+        actions.appendChild(note);
+      } catch (err) {
+        meta.textContent = 'Render failed';
+        box.innerHTML = '<p class="error"></p>';
+        box.querySelector('.error').textContent = (err && err.message) || String(err);
+      }
+    }
+  }
+
+  function syncCustom() {
+    customControls.hidden = sizeSelect.value !== 'custom';
+  }
+
+  sizeSelect.addEventListener('change', function () { syncCustom(); render(); });
+  customApply.addEventListener('click', render);
+  [customW, customH, customArea].forEach(function (input) {
+    input.addEventListener('change', render);
+  });
+  if (codeTypeSelect) codeTypeSelect.addEventListener('change', render);
+  if (showCodeTextInput) showCodeTextInput.addEventListener('change', render);
+  if (codeValueInput) {
+    codeValueInput.value = S.SAMPLE_FIELDS.code;
+    var codeTimer = 0;
+    codeValueInput.addEventListener('input', function () {
+      clearTimeout(codeTimer);
+      codeTimer = setTimeout(render, 160);
+    });
+    codeValueInput.addEventListener('change', render);
+  }
+  if (logoFileInput) {
+    logoFileInput.addEventListener('change', function () {
+      var file = logoFileInput.files && logoFileInput.files[0];
+      if (!file) return;
+      if (!/^image\//.test(file.type || '')) { alert('Choose an image file.'); return; }
+      if (file.size > 1048576) { alert('Logo must be under 1 MB.'); return; }
+      var reader = new FileReader();
+      reader.onload = function () {
+        var src = String(reader.result || '');
+        var save = function (w, h) {
+          var aspect = w > 0 && h > 0 ? w / h : 1;
+          if (typeof renderer.autoLogoSet === 'function') {
+            renderer.autoLogoSet({
+              src: src, aspect: aspect,
+              naturalWmm: w > 0 ? w * 25.4 / 96 : null,
+              naturalHmm: h > 0 ? h * 25.4 / 96 : null
+            });
+          }
+          render();
+        };
+        var im = new Image();
+        im.onload = function () { save(im.naturalWidth || im.width || 0, im.naturalHeight || im.height || 0); };
+        im.onerror = function () { save(0, 0); };
+        im.src = src;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  if (logoRemoveButton) {
+    logoRemoveButton.addEventListener('click', function () {
+      if (typeof renderer.autoLogoClear === 'function') renderer.autoLogoClear();
+      if (logoFileInput) logoFileInput.value = '';
+      render();
+    });
+  }
+
+  syncCustom();
+  await render();
+})();
+</script>
+</body>
+</html>

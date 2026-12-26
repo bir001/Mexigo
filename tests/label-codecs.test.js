@@ -577,18 +577,23 @@ test('Data Matrix finder/timing patterns, fixed corner modules, and round-trip d
   assert.equal(sawBadEc, true, 'corrupting an EC module must fail ecValid');
 });
 
-test('Data Matrix accepts digits only at 24-digit capacity and exposes aliases', () => {
+test('Data Matrix accepts ASCII/UTF-8 text and URLs up to 26x26 capacity and exposes aliases', () => {
   assert.equal(C.validate('datamatrix', '00123456').ok, true);
   assert.equal(C.validate('datamatrix', '00123456').value, '00123456');
-  assert.equal(C.validate('datamatrix', 'MX').ok, false);
-  assert.match(C.validate('datamatrix', 'MX').error, /digits 0-9 only/);
+  assert.equal(C.validate('datamatrix', 'MX').ok, true);
+  assert.equal(C.validate('datamatrix', 'MX').value, 'MX');
+  assert.equal(C.validate('datamatrix', 'https://x.co/1').ok, true);
+  assert.equal(C.validate('datamatrix', '  Hello World  ').ok, true);
+  assert.equal(C.validate('datamatrix', '  Hello World  ').value, '  Hello World  ');
   assert.equal(C.validate('datamatrix', '').ok, false);
-  assert.equal(C.validate('datamatrix', '00123456 ').ok, false);
-  assert.equal(C.datamatrixInfo('MX').ok, false);
+  assert.equal(C.datamatrixInfo('MX').ok, true);
   assert.equal(C.datamatrixInfo('').ok, false);
-  assert.equal(C.datamatrixInfo('1'.repeat(25)).ok, false);
-  assert.match(C.datamatrixInfo('1'.repeat(25)).error, /at most 24 digits/);
-  assert.equal(C.datamatrixMatrix('1'.repeat(25)).ok, false);
+  assert.equal(C.datamatrixInfo('1'.repeat(25)).ok, true);
+  assert.equal(C.datamatrixInfo('a'.repeat(50)).ok, false);
+  assert.match(C.datamatrixInfo('a'.repeat(50)).error, /too long/);
+  assert.equal(C.datamatrixMatrix('a'.repeat(50)).ok, false);
+  assert.equal(C.datamatrixMatrix('https://x.co/1').ok, true);
+  assert.equal(C.datamatrixMatrix('https://x.co/1').decode().value, 'https://x.co/1');
   assert.equal(C.dmInfo('00123456').modulesPerSide, 12);
   assert.equal(C.dmMatrix('00123456').ok, true);
   assert.equal(C.dmDecode(C.dmMatrix('00123456')).value, '00123456');
@@ -604,9 +609,12 @@ test('validate and skipped/unknown format reporting stay explicit', () => {
   assert.equal(C.validate('qr', 'hello').ok, true);
   assert.equal(C.validate('qr', '').ok, false);
   const dm = C.validate('datamatrix', 'MX');
-  assert.equal(dm.ok, false);
+  assert.equal(dm.ok, true);
+  assert.equal(dm.value, 'MX');
   assert.equal(dm.skipped, undefined);
-  assert.match(dm.msg, /Data Matrix.*digits 0-9 only/);
+  const dmTooLong = C.validate('datamatrix', 'a'.repeat(50));
+  assert.equal(dmTooLong.ok, false);
+  assert.match(dmTooLong.msg, /Data Matrix.*too long/);
   assert.equal(C.validate('datamatrix', '00123456').ok, true);
   const skipped = C.metrics('pdf417', 'MX');
   assert.equal(skipped.ok, false);

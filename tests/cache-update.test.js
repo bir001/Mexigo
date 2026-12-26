@@ -125,10 +125,12 @@ test('service worker bumps the cache and installs versioned shell files with cac
   const caches = new FakeCaches();
   const sw = loadSW(caches);
   const V = sw.info.V;
-  assert.ok(Number(V) >= 209, 'cache version must be bumped past v208');
+  assert.ok(Number(V) >= 211, 'cache version must be bumped past v210');
   assert.equal(sw.info.C, 'mexigo-v' + V);
   assert.ok(sw.info.F.includes('barcode.js?v=' + V));
   assert.ok(sw.info.F.includes('js/label-codecs.js?v=' + V));
+  assert.ok(sw.info.F.includes('js/label-fit.js?v=' + V));
+  assert.ok(sw.info.F.includes('js/label-samples.js?v=' + V));
   assert.ok(sw.info.F.includes('labeldesign.js?v=' + V));
 
   await sw.fire('install');

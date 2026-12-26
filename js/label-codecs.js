@@ -1346,7 +1346,12 @@
     Object.freeze({ size: 10, data: 3, ec: 5 }),
     Object.freeze({ size: 12, data: 5, ec: 7 }),
     Object.freeze({ size: 14, data: 8, ec: 10 }),
-    Object.freeze({ size: 16, data: 12, ec: 12 })
+    Object.freeze({ size: 16, data: 12, ec: 12 }),
+    Object.freeze({ size: 18, data: 18, ec: 14 }),
+    Object.freeze({ size: 20, data: 22, ec: 18 }),
+    Object.freeze({ size: 22, data: 30, ec: 20 }),
+    Object.freeze({ size: 24, data: 36, ec: 24 }),
+    Object.freeze({ size: 26, data: 44, ec: 28 })
   ]);
 
   function dmSizeSpec(size) {
@@ -1538,21 +1543,32 @@
   function dmEncodeCodewords(value) {
     var raw = String(value == null ? '' : value);
     if (!raw) return fail('datamatrix', 'Data Matrix value is empty');
-    if (!/^\d+$/.test(raw)) return fail('datamatrix', 'Data Matrix accepts digits 0-9 only');
     var payload = [];
     var i;
-    for (i = 0; i + 1 < raw.length; i += 2) {
-      payload.push(130 + parseInt(raw.substr(i, 2), 10));
-    }
-    if (raw.length % 2) {
-      // A single trailing digit uses ASCII encodation: codeword = ASCII + 1.
-      payload.push(49 + (+raw.charAt(raw.length - 1)));
+    if (/^\d+$/.test(raw)) {
+      // Keep the compact double-digit encodation for numeric payloads.
+      for (i = 0; i + 1 < raw.length; i += 2) {
+        payload.push(130 + parseInt(raw.substr(i, 2), 10));
+      }
+      if (raw.length % 2) {
+        // A single trailing digit uses ASCII encodation: codeword = ASCII + 1.
+        payload.push(49 + (+raw.charAt(raw.length - 1)));
+      }
+    } else {
+      // ASCII encodation for arbitrary text / URLs (UTF-8 bytes).
+      var u = utf8BytesChecked(raw);
+      if (!u.ok) return fail('datamatrix', u.error);
+      for (i = 0; i < u.bytes.length; i++) {
+        var b = u.bytes[i];
+        if (b <= 127) payload.push(b + 1);
+        else { payload.push(235); payload.push(b - 128 + 1); }
+      }
     }
     var spec = null;
     for (i = 0; i < DM_SIZES.length; i++) {
       if (payload.length <= DM_SIZES[i].data) { spec = DM_SIZES[i]; break; }
     }
-    if (!spec) return fail('datamatrix', 'Data Matrix supports at most 24 digits in a 16x16 symbol');
+    if (!spec) return fail('datamatrix', 'Data Matrix data is too long for a 26x26 symbol');
     var data = payload.slice();
     if (data.length < spec.data) {
       data.push(129); // first pad codeword
@@ -1712,7 +1728,7 @@
       if (!Array.isArray(rows[rv]) || rows[rv].length !== size) return fail('datamatrix', 'Data Matrix modules must form a square grid');
     }
     var spec = dmSizeSpec(size);
-    if (!spec) return fail('datamatrix', 'Data Matrix size must be 10x10, 12x12, 14x14 or 16x16');
+    if (!spec) return fail('datamatrix', 'Data Matrix size must be a supported square ECC200 symbol');
     for (var rr = 0; rr < size; rr++) {
       for (var cc = 0; cc < size; cc++) {
         rows[rr][cc] = dmReadCell(rows[rr][cc]);
@@ -1747,19 +1763,30 @@
       if (data[di] === 129) break;
       payload.push(data[di]);
     }
-    var out = '';
+    var bytes = [];
     for (var pi = 0; pi < payload.length; pi++) {
       var cw = payload[pi];
       if (cw >= 130 && cw <= 229) {
         var num = cw - 130;
-        out += (num < 10 ? '0' : '') + String(num);
+        var pair = (num < 10 ? '0' : '') + String(num);
+        bytes.push(pair.charCodeAt(0), pair.charCodeAt(1));
       } else if (cw >= 1 && cw <= 128) {
-        var ch = String.fromCharCode(cw - 1);
-        if (ch < '0' || ch > '9') return fail('datamatrix', 'Data Matrix payload contains a non-digit character');
-        out += ch;
+        bytes.push(cw - 1);
+      } else if (cw === 235) {
+        if (pi + 1 >= payload.length) return fail('datamatrix', 'Data Matrix upper shift is incomplete');
+        var next = payload[++pi];
+        if (next < 1 || next > 128) return fail('datamatrix', 'Data Matrix upper shift is invalid');
+        bytes.push(next - 1 + 128);
       } else {
         return fail('datamatrix', 'Data Matrix contains an invalid data codeword');
       }
+    }
+    var out = '';
+    try {
+      if (typeof TextDecoder !== 'undefined') out = new TextDecoder('utf-8', { fatal: true }).decode(new Uint8Array(bytes));
+      else out = String.fromCharCode.apply(null, bytes);
+    } catch (e) {
+      return fail('datamatrix', 'Data Matrix payload is not valid UTF-8');
     }
     return {
       ok: true,
