@@ -85,8 +85,8 @@
       name: 'Item + purity · gross weight · net weight',
       rows: Object.freeze([
         row('itemPurity', 'Item', ['item', 'purity']),
-        row('grossWeight', 'Gross', ['grossWeight']),
-        row('netWeight', 'Net', ['netWeight'])
+        Object.freeze({ key: 'grossWeight', label: 'Gross', fields: Object.freeze(['grossWeight']), prefix: 'G:' }),
+        Object.freeze({ key: 'netWeight', label: 'Net', fields: Object.freeze(['netWeight']), prefix: 'N:' })
       ]),
       priority: Object.freeze({ item: 100, purity: 45, grossWeight: 70, netWeight: 80 }),
       highlight: 'netWeight'
@@ -261,7 +261,9 @@
     content.rows.forEach(function (def) {
       const keys = def.fields.filter(function (k) { return active[k] && fields[k] !== ''; });
       if (!keys.length) return;
-      const textValue = keys.map(function (k) { return fields[k]; }).join(' ');
+      const textValue = keys.map(function (k) {
+        return (def.prefix ? def.prefix + ' ' : '') + fields[k];
+      }).join(' ');
       out.push({
         key: def.key, label: def.label, text: textValue,
         fields: keys, primaryField: keys[0]

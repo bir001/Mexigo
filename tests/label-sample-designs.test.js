@@ -600,6 +600,15 @@ test('content sets show their own fields and drop lowest-priority items with a s
   assert.ok(droppedAny, 'at least one template drops a field on 63x11');
 });
 
+test('content set B prefixes gross and net weights with G: and N:', () => {
+  for (const design of Samples.DESIGNS.filter(d => d.contentId === 'B')) {
+    const res = resFor(design, [100, 15]);
+    const text = res.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
+    assert.ok(text.indexOf('G: ' + Samples.SAMPLE_FIELDS.grossWeight) >= 0, design.id + ' gross prefix');
+    assert.ok(text.indexOf('N: ' + Samples.SAMPLE_FIELDS.netWeight) >= 0, design.id + ' net prefix');
+  }
+});
+
 test('custom sizes and custom printable areas auto-fit all 25 templates', () => {
   assert.deepEqual(Samples.printWidthFor(92, 12, { printArea: 44 }), { total: 44, front: 22, back: 22 });
   const cases = [

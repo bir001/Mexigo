@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const Fit = require('../js/label-fit.js');
+const Samples = require('../js/label-samples.js');
 
 const CODE = '001234567897';
 const ROOT = path.join(__dirname, '..');
@@ -203,6 +204,7 @@ function loadRenderer() {
   vm.createContext(sb);
   const src = fs.readFileSync(path.join(ROOT, 'js/label-codecs.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'js/label-fit.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'js/label-samples.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8') +
     '\n;globalThis.__LD=LD;globalThis.__Barcode=Barcode;';
@@ -236,17 +238,39 @@ function loadInteractionRenderer() {
       get: () => node._html,
       set: v => {
         node._html = String(v);
-        node._cards = (node._html.match(/<div class="acard">/g) || []).map((x, i) => ({ className: 'acard', index: i }));
+        node._cards = (node._html.match(/<div class="acard"/g) || []).map((x, i) => ({ className: 'acard', index: i }));
         node._canvases = [...node._html.matchAll(/<canvas id="([^"]+)"/g)].map(m => m[1]);
+        node._cardButtons = [];
+        for (const m of node._html.matchAll(/<button\b([^>]*)>([\s\S]*?)<\/button>/g)) {
+          const onclick = decode((/\bonclick="([^"]*)"/.exec(m[1]) || [])[1] || '');
+          const text = decode(m[2].replace(/<[^>]*>/g, '')).trim();
+          const pick = /LD\.autoPick\((\d+),\s*(\d+)\)/.exec(onclick);
+          if (!pick) continue;
+          const b = mkEl('');
+          b._onclick = onclick;
+          b.textContent = text;
+          b.cardIndex = +pick[1];
+          b.action = +pick[2] ? 'print' : 'use';
+          node._cardButtons.push(b);
+        }
+        for (const id of node._canvases) {
+          if (!elements.has(id)) {
+            const cv = createMockCanvas();
+            cv.id = id;
+            elements.set(id, cv);
+          }
+        }
       }
     });
     node._cards = [];
     node._canvases = [];
+    node._cardButtons = [];
     if (id) elements.set(id, node);
     return node;
   }
   const grid = mkEl('agGrid');
   const el = mkEl('');
+  let sheetHtml = '';
   const doc = {
     addEventListener: noop, removeEventListener: noop,
     createElement: tag => tag === 'canvas' ? createMockCanvas() : Object.assign({}, el),
@@ -256,6 +280,7 @@ function loadInteractionRenderer() {
     body: el, head: el, documentElement: el, readyState: 'complete'
   };
   function openSheet(html) {
+    sheetHtml = String(html);
     const body = mkEl('sheet-body');
     body.innerHTML = html;
     for (const m of html.matchAll(/<input\b([^>]*)>/g)) {
@@ -301,17 +326,24 @@ function loadInteractionRenderer() {
   context = vm.createContext(sb);
   const src = fs.readFileSync(path.join(ROOT, 'js/label-codecs.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'js/label-fit.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'js/label-samples.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8') +
     '\n;globalThis.__LD=LD;globalThis.__Barcode=Barcode;';
   vm.runInContext(src, context, { filename: 'interactive-labeldesign.js' });
   return {
-    LD: sb.__LD, Barcode: sb.__Barcode, doc, grid, buttons,
+    LD: sb.__LD, Barcode: sb.__Barcode, Samples: sb.MX_LABEL_SAMPLES, DB: sb.DB, doc, grid, buttons,
+    get sheetHtml() { return sheetHtml; },
     input: id => elements.get(id),
     clickGenerate() {
-      const b = buttons.find(x => /Generate 6 designs/.test(x.textContent));
-      assert.ok(b, 'Generate 6 designs button must be rendered');
+      const b = buttons.find(x => /Generate 25 designs/.test(x.textContent));
+      assert.ok(b, 'Generate 25 designs button must be rendered');
       b.click();
+    },
+    cardButton(index, action) {
+      const b = (grid._cardButtons || []).find(x => x.cardIndex === index && x.action === action);
+      assert.ok(b, 'card ' + index + ' ' + action + ' button must be rendered');
+      return b;
     }
   };
 }
@@ -1587,9 +1619,8 @@ test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy pa
   assert.throws(() => B.datamatrix('MX'), /Data Matrix/);
 });
 
-/* ---------- Auto-Generate Designs: all 6 layouts on all 7 jewel sizes ---------- */
+/* ---------- Auto-Generate Designs: 25 rat-tail templates ---------- */
 
-const AUTO_LAYOUTS = ['Classic Split', 'Price Focus', 'Tag Stack', 'Compact Duo', 'Scan First', 'Shop Banner'];
 const AUTO_SIZES = [[100, 15], [100, 12], [92, 15], [92, 12], [90, 15], [90, 12], [63, 11]];
 const AUTO_CODE = '8901234567890';
 
@@ -1601,6 +1632,8 @@ function autoValues(extra) {
     gross: '8.420 g',
     net: '7.950 g',
     price: '₹2,450',
+    making: '₹850',
+    huid: 'AB1234',
     code: AUTO_CODE
   }, extra || {});
 }
@@ -1614,151 +1647,289 @@ function autoDarkPixels(cv) {
   return dark;
 }
 
-test('Auto-Generate resolves all 6 layouts on all 7 rat-tail sizes with nonblank previews', async () => {
+function autoFill(app, values) {
+  for (const [id, val] of Object.entries(values)) {
+    const input = app.input(id);
+    assert.ok(input, id + ' input must exist after Auto-Generate sheet opens');
+    input.value = val;
+  }
+}
+
+async function waitFor(fn, ms) {
+  const end = Date.now() + (ms || 3000);
+  while (Date.now() < end) {
+    if (fn()) return;
+    await new Promise(r => setTimeout(r, 20));
+  }
+  assert.fail('Timed out waiting for condition');
+}
+
+test('Auto-Generate sheet has 25-template form with optional Making/HUID and Code type selector', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  for (const id of ['ag_size', 'ag_shop', 'ag_item', 'ag_purity', 'ag_gross', 'ag_net', 'ag_price', 'ag_making', 'ag_huid', 'ag_code', 'ag_codetype']) {
+    assert.ok(app.input(id), id + ' input must exist after Auto-Generate sheet opens');
+  }
+  assert.equal(app.input('ag_codetype').value, 'auto');
+  assert.match(app.sheetHtml, /value="auto">Auto/);
+  assert.match(app.sheetHtml, /value="barcode">Barcode \(Code 128\)/);
+  assert.match(app.sheetHtml, /value="datamatrix">Data Matrix/);
+  assert.match(app.sheetHtml, /Making charges/);
+  assert.match(app.sheetHtml, /HUID/);
+  assert.match(app.sheetHtml, /Generate 25 designs/);
+  assert.match(app.sheetHtml, /25 rat-tail templates/);
+});
+
+test('Auto-Generate compiles all 25 templates with entered values and skips empty optional fields', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  autoFill(app, {
+    ag_size: '92x12',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '₹850',
+    ag_huid: 'AB1234',
+    ag_code: '123456',
+    ag_codetype: 'auto'
+  });
+  app.clickGenerate();
+
+  assert.equal(app.grid.querySelectorAll('.acard').length, 25);
+  assert.deepEqual(app.grid._canvases, Samples.DESIGNS.map((_, i) => 'agc_' + i));
+  assert.equal(app.LD._auto.list.length, 25);
+  assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), plain(Samples.DESIGNS.map(d => d.name)));
+  assert.equal(app.LD._auto.w, 92);
+  assert.equal(app.LD._auto.h, 12);
+  assert.equal(app.LD._auto.v.shop, 'Mexigo');
+  assert.equal(app.LD._auto.v.item, 'Ring');
+  assert.equal(app.LD._auto.v.price, '₹2,450');
+  assert.equal(app.LD._auto.v.code, '123456');
+  assert.equal(app.LD._auto.fields.shopName, 'Mexigo');
+  assert.equal(app.LD._auto.fields.weight, '8.420 g');
+  assert.equal(app.LD._auto.fields.grossWeight, '8.420 g');
+  assert.equal(app.LD._auto.fields.netWeight, '7.950 g');
+  assert.equal(app.LD._auto.fields.making, '₹850');
+  assert.equal(app.LD._auto.fields.huid, 'AB1234');
+
+  const list = app.LD._auto.list;
+  for (const d of list) {
+    assert.equal(d.ok, true, d.name + ': ' + d.reason);
+    assert.equal(d.printable.total, 50, d.name + ' printable area');
+    assert.equal(d.label.rattail.printW, 50, d.name + ' rattail printW');
+  }
+  const bText = list.find(d => d.contentId === 'B').els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
+  assert.ok(bText.includes('G: 8.420 g'), 'content set B prefixes gross weight');
+  assert.ok(bText.includes('N: 7.950 g'), 'content set B prefixes net weight');
+  assert.ok(list.find(d => d.contentId === 'D').els.some(e => e.type === 'text' && e.text.includes('₹850')));
+  assert.ok(list.find(d => d.contentId === 'E').els.some(e => e.type === 'text' && e.text.includes('AB1234')));
+
+  app.input('ag_making').value = '';
+  app.input('ag_huid').value = '';
+  app.input('ag_shop').value = '';
+  app.clickGenerate();
+  const list2 = app.LD._auto.list;
+  assert.equal(list2.length, 25);
+  const d = list2.find(x => x.contentId === 'D');
+  assert.equal(d.includedFields.includes('making'), false);
+  assert.equal(d.els.some(e => e.type === 'text' && e.text.includes('₹850')), false);
+  const e = list2.find(x => x.contentId === 'E');
+  assert.equal(e.includedFields.includes('huid'), false);
+  assert.equal(e.els.some(x => x.type === 'text' && x.text.includes('AB1234')), false);
+  const c = list2.find(x => x.contentId === 'C');
+  assert.equal(c.includedFields.includes('shopName'), false);
+  assert.equal(c.els.some(x => x.type === 'text' && x.text.includes('Mexigo')), false);
+});
+
+test('Auto-Generate Code type selector drives Auto, Barcode and Data Matrix results', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  autoFill(app, {
+    ag_size: '92x12',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '',
+    ag_huid: '',
+    ag_code: '123456789012',
+    ag_codetype: 'datamatrix'
+  });
+  app.clickGenerate();
+  assert.ok(app.LD._auto.list.every(d => d.ok && d.codeUsed === 'datamatrix' && !d.codeFallback && !d.warning));
+
+  app.input('ag_codetype').value = 'barcode';
+  app.clickGenerate();
+  let list = app.LD._auto.list;
+  assert.ok(list.every(d => d.ok && d.codeUsed === 'datamatrix' && d.codeFallback));
+  assert.ok(list.every(d => d.warning === Samples.BARCODE_FALLBACK_NOTE));
+  assert.match(app.grid.innerHTML, /Barcode does not fit this size - using Data Matrix/);
+
+  app.input('ag_codetype').value = 'auto';
+  app.clickGenerate();
+  list = app.LD._auto.list;
+  assert.ok(list.every(d => d.ok && d.codeUsed === 'datamatrix' && d.codeFallback));
+  assert.ok(list.every(d => d.warning.indexOf(Samples.BARCODE_FALLBACK_NOTE) === -1));
+
+  app.input('ag_size').value = '100x15';
+  app.input('ag_code').value = '123456';
+  app.input('ag_codetype').value = 'barcode';
+  app.clickGenerate();
+  list = app.LD._auto.list;
+  assert.ok(list.every(d => d.ok && d.codeUsed === 'barcode' && !d.codeFallback && !d.warning));
+  assert.ok(list.every(d => d.els.some(e => e.type === 'barcode' && e.sym === 'code128' && e.text === '123456')));
+});
+
+test('Auto-Generate uses label-samples printable areas for every stock size', () => {
   const LD = RENDER.LD;
-  const dm = Fit.datamatrixMetrics(AUTO_CODE, { dpi: 203, qz: 1 });
-  assert.equal(dm.ok, true);
-  assert.equal(dm.modulesPerSide, 14);
-  assert.equal(dm.totalModulesPerSide, 16);
-
   for (const [w, h] of AUTO_SIZES) {
+    const expected = Samples.printWidthFor(w, h).total;
     const v = autoValues();
-    const list = LD.autoDesigns(w, h, v);
-    assert.deepEqual(plain(list.map(d => d.name)), AUTO_LAYOUTS, w + 'x' + h + ' layouts');
-
+    const list = LD.autoDesigns(w, h, v, { codeType: 'datamatrix' });
+    assert.equal(list.length, 25);
     for (let i = 0; i < list.length; i++) {
       const d = list[i];
-      const T = LD.autoT({ w, h, v, list }, i);
-      assert.equal(T.w, w);
-      assert.equal(T.h, h);
-      assert.deepEqual(plain(T.els), plain(d.els), d.name + ' Use/Print elements match preview');
-      assert.equal(T.warning, d.warning);
-      assert.equal(T.codeFormat, d.codeFormat);
-      assert.equal(T.codeFallback, d.codeFallback);
-      assert.equal(T.codeOmitted, d.codeOmitted);
-      assert.ok(d.els.length > 0);
-      assert.ok(d.els.some(e => e.type === 'text'), d.name + ' must contain readable text');
-
-      const bcs = d.els.filter(e => e.type === 'barcode');
-      if (d.name === 'Shop Banner') {
-        assert.equal(bcs.length, 0);
-        assert.equal(d.warning, '');
-        assert.equal(d.codeOmitted, false);
-        assert.equal(d.codeFallback, false);
-        assert.equal(d.codeFormat, '');
-      } else if (bcs.length === 0) {
-        assert.equal(d.codeOmitted, true, w + 'x' + h + ' ' + d.name + ' should omit code');
-        assert.equal(d.codeFallback, true);
-        assert.equal(d.codeFormat, '');
-        assert.equal(d.warning, LD.autoNoCodeWarn);
-        assert.match(d.warning, /no scannable code/i);
-        assert.ok(d.els.some(e => e.type === 'text' && e.text === AUTO_CODE), 'fallback must print the code value as text');
-        assert.ok(d.els.some(e => e.type === 'text' && e.text !== AUTO_CODE), 'other text elements must be preserved');
-      } else {
-        assert.equal(bcs.length, 1, w + 'x' + h + ' ' + d.name + ' has one symbol');
-        const bc = bcs[0];
-        assert.equal(bc.sym, 'datamatrix', w + 'x' + h + ' ' + d.name + ' falls back to Data Matrix');
-        assert.equal(d.codeFormat, 'datamatrix');
-        assert.equal(d.codeFallback, true);
-        assert.equal(d.codeOmitted, false);
-        assert.equal(d.warning, '');
-        assert.equal(bc.qz, 1);
-        assert.equal(bc.show, 0);
-        assert.equal(bc.text, AUTO_CODE);
-        assert.ok(Math.abs(bc.w - bc.h) < 1e-9, 'Data Matrix box must be square');
-        assert.ok(bc.w + 1e-6 >= dm.minSideMm, w + 'x' + h + ' ' + d.name + ' meets Data Matrix module floor');
-        assert.equal(bc.moduleTier, bc.w + 1e-6 >= dm.preferredSideMm ? 'preferred' : 'floor');
-        const geo = Fit.geomFor(w, h);
-        assert.ok(bc.x >= -1e-6 && bc.x + bc.w <= geo.printW + 1e-6, d.name + ' stays inside printable width');
-        assert.ok(bc.y >= -1e-6 && bc.y + bc.h <= h + 1e-6, d.name + ' stays inside label height');
-      }
-
-      const bmp = await LD.bitmap(T, v, 200);
-      assert.ok(bmp.width > 0 && bmp.height > 0);
-      assert.ok(autoDarkPixels(bmp) > 50, w + 'x' + h + ' ' + d.name + ' preview must never be blank');
+      assert.equal(d.ok, true, w + 'x' + h + ' ' + d.name + ': ' + d.reason);
+      assert.equal(d.printable.total, expected, w + 'x' + h + ' ' + d.name + ' printable total');
+      assert.equal(d.label.rattail.printW, expected, w + 'x' + h + ' ' + d.name + ' rattail printW');
+      const T = LD.autoT({ w, h, v, fields: LD.autoFields(v), list }, i);
+      assert.equal(T.rattail.printW, expected, w + 'x' + h + ' ' + d.name + ' autoT printW');
+      assert.equal(LD.getPrintArea(T).tailStart, expected, w + 'x' + h + ' ' + d.name + ' getPrintArea');
     }
   }
 });
 
-test('Auto-Generate uses preferred and floor Data Matrix tiers and warns when no code fits', () => {
+test('Auto-Generate Preview, Use and Print share the same compiled label and geometry', async () => {
   const LD = RENDER.LD;
-  const bySize = {};
-  for (const [w, h] of [[90, 12], [63, 11]]) {
-    const list = LD.autoDesigns(w, h, autoValues());
-    bySize[w + 'x' + h] = Object.fromEntries(list.map(d => [d.name, d]));
-  }
-
-  const s90 = bySize['90x12'];
-  assert.equal(s90['Classic Split'].els.find(e => e.type === 'barcode').moduleTier, 'preferred');
-  assert.equal(s90['Price Focus'].els.find(e => e.type === 'barcode').moduleTier, 'preferred');
-  assert.equal(s90['Tag Stack'].els.find(e => e.type === 'barcode'), undefined);
-  assert.equal(s90['Tag Stack'].warning, LD.autoNoCodeWarn);
-  assert.equal(s90['Tag Stack'].codeOmitted, true);
-  assert.equal(s90['Compact Duo'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
-  assert.equal(s90['Scan First'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
-  assert.equal(s90['Shop Banner'].warning, '');
-
-  const s63 = bySize['63x11'];
-  assert.equal(s63['Classic Split'].els.find(e => e.type === 'barcode').moduleTier, 'preferred');
-  assert.equal(s63['Price Focus'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
-  assert.equal(s63['Tag Stack'].warning, LD.autoNoCodeWarn);
-  assert.equal(s63['Compact Duo'].warning, LD.autoNoCodeWarn);
-  assert.equal(s63['Scan First'].els.find(e => e.type === 'barcode').moduleTier, 'floor');
-});
-
-test('Auto-Generate keeps Code 128 when it actually fits', async () => {
-  const LD = RENDER.LD;
-  const v = autoValues({ code: '12' });
-  const list = LD.autoDesigns(100, 15, v);
-  const d = list.find(x => x.name === 'Classic Split');
-  assert.equal(d.codeFormat, 'code128');
-  assert.equal(d.codeFallback, false);
-  assert.equal(d.codeOmitted, false);
-  assert.equal(d.warning, '');
-  const bc = d.els.find(e => e.type === 'barcode');
-  assert.ok(bc);
-  assert.equal(bc.sym, 'code128');
-  assert.equal(bc.text, '12');
-  assert.equal(bc.show, 1);
-  assert.equal(LD.autoCodeFit(bc, '12', LD.autoFloors(203)).total, 77);
-  const T = LD.autoT({ w: 100, h: 15, v, list }, list.indexOf(d));
-  const bmp = await LD.bitmap(T, v, 200);
-  assert.ok(autoDarkPixels(bmp) > 50);
-});
-
-test('Auto-Generate Use and Print paths share the resolved preview elements', async () => {
-  const LD = RENDER.LD;
-  const w = 90, h = 12, v = autoValues();
-  const list = LD.autoDesigns(w, h, v);
-  LD._auto = { w, h, v, list };
-  const oldOpen = LD.open, oldPrint = LD.printSheet;
+  const w = 92, h = 12, v = autoValues({ code: '123456' });
+  const list = LD.autoDesigns(w, h, v, { codeType: 'auto' });
+  const a = { w, h, v, fields: LD.autoFields(v), list };
+  const oldOpen = LD.open, oldPrint = LD.printSheet, oldAuto = LD._auto;
   let printed = null;
   try {
+    LD._auto = a;
     LD.open = () => {};
     LD.printSheet = function () { printed = this.T; };
-
-    for (const idx of [0, 2]) {
-      const preview = LD.autoT(LD._auto, idx);
+    for (const idx of [0, 1, 3, 4, 24]) {
+      const d = list[idx];
+      const preview = LD.autoT(a, idx);
+      assert.deepEqual(plain(preview.els), plain(d.els), d.name + ' preview elements');
+      assert.deepEqual(plain(preview.rattail), plain(d.label.rattail), d.name + ' preview rattail');
+      assert.deepEqual(plain(preview.printArea || null), plain(d.label.printArea || null), d.name + ' preview printArea');
+      const bmp = await LD.bitmap(preview, a.fields, 200);
+      assert.ok(autoDarkPixels(bmp) > 50, d.name + ' preview must never be blank');
       LD.autoPick(idx, 0);
       const used = LD.T;
-      assert.deepEqual(plain(used.els), plain(preview.els), 'Use must match preview elements');
+      assert.deepEqual(plain(used.els), plain(preview.els), d.name + ' Use must match preview');
+      assert.deepEqual(plain(used.rattail), plain(preview.rattail), d.name + ' Use rattail');
+      assert.deepEqual(plain(used.printArea || null), plain(preview.printArea || null), d.name + ' Use printArea');
       assert.equal(used.warning, preview.warning);
-      assert.equal(used.codeFormat, preview.codeFormat);
-      assert.equal(used.codeOmitted, preview.codeOmitted);
     }
-
-    const preview = LD.autoT(LD._auto, 2);
-    LD.autoPick(2, 1);
+    const preview = LD.autoT(a, 24);
+    LD.autoPick(24, 1);
     await new Promise(r => setTimeout(r, 220));
     assert.ok(printed, 'Print action must open the print sheet');
     assert.deepEqual(plain(printed.els), plain(preview.els), 'Print must match preview elements');
-    assert.equal(printed.warning, preview.warning);
-    assert.equal(printed.codeOmitted, true);
-    assert.equal(printed.els.some(e => e.type === 'barcode'), false);
+    assert.deepEqual(plain(printed.rattail), plain(preview.rattail), 'Print rattail');
+    assert.deepEqual(plain(printed.printArea || null), plain(preview.printArea || null), 'Print printArea');
   } finally {
     LD.open = oldOpen;
     LD.printSheet = oldPrint;
+    LD._auto = oldAuto;
   }
+});
+
+test('Auto-Generate button clicks render 25 cards and previews, and Use/Print match preview', async () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  autoFill(app, {
+    ag_size: '92x12',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '₹850',
+    ag_huid: 'AB1234',
+    ag_code: '123456',
+    ag_codetype: 'auto'
+  });
+  app.clickGenerate();
+  assert.equal(app.grid.querySelectorAll('.acard').length, 25);
+  assert.equal(app.grid._cardButtons.length, 50);
+
+  await waitFor(() => {
+    for (let i = 0; i < 25; i++) {
+      const cv = app.input('agc_' + i);
+      if (!cv || !(cv.width > 0)) return false;
+    }
+    return true;
+  }, 4000);
+  const expectedW = Math.round(92 * 200 / 25.4);
+  const expectedH = Math.round(12 * 200 / 25.4);
+  for (let i = 0; i < 25; i++) {
+    const cv = app.input('agc_' + i);
+    assert.equal(cv.width, expectedW, 'preview ' + i + ' must show the full compiled label width');
+    assert.equal(cv.height, expectedH, 'preview ' + i + ' must show the full compiled label height');
+    assert.ok(autoDarkPixels(cv) > 20, 'preview ' + i + ' must not be blank');
+  }
+
+  const oldOpen = app.LD.open, oldPrint = app.LD.printSheet;
+  let printed = null;
+  app.LD.open = () => {};
+  app.LD.printSheet = function () { printed = this.T; };
+  try {
+    const preview0 = app.LD.autoT(app.LD._auto, 0);
+    app.cardButton(0, 'use').click();
+    assert.deepEqual(plain(app.LD.T.els), plain(preview0.els), 'Use button must match preview');
+    assert.deepEqual(plain(app.LD.T.rattail), plain(preview0.rattail), 'Use button rattail');
+    assert.deepEqual(plain(app.LD.T.printArea || null), plain(preview0.printArea || null), 'Use button printArea');
+    assert.equal(app.DB.d.labels[0].id, 'saved-old', 'existing saved label must stay unchanged');
+    assert.equal(app.DB.d.labels[0].name, 'Old saved label');
+    assert.equal(app.DB.d.labels.length, 2);
+
+    const preview1 = app.LD.autoT(app.LD._auto, 1);
+    app.cardButton(1, 'print').click();
+    await new Promise(r => setTimeout(r, 220));
+    assert.ok(printed, 'Print button must open the print sheet');
+    assert.deepEqual(plain(printed.els), plain(preview1.els), 'Print button must match preview');
+    assert.deepEqual(plain(printed.rattail), plain(preview1.rattail), 'Print button rattail');
+    assert.deepEqual(plain(printed.printArea || null), plain(preview1.printArea || null), 'Print button printArea');
+    assert.equal(app.DB.d.labels[0].id, 'saved-old');
+    assert.equal(app.DB.d.labels.length, 3);
+  } finally {
+    app.LD.open = oldOpen;
+    app.LD.printSheet = oldPrint;
+  }
+});
+
+test('Auto-Generate shows per-template errors when the required code is missing', () => {
+  const app = loadInteractionRenderer();
+  app.LD.autoSheet();
+  autoFill(app, {
+    ag_size: '92x12',
+    ag_shop: 'Mexigo',
+    ag_item: 'Ring',
+    ag_purity: '22K 916',
+    ag_gross: '8.420 g',
+    ag_net: '7.950 g',
+    ag_price: '₹2,450',
+    ag_making: '',
+    ag_huid: '',
+    ag_code: '',
+    ag_codetype: 'auto'
+  });
+  app.clickGenerate();
+  assert.equal(app.grid.querySelectorAll('.acard').length, 25);
+  assert.equal(app.LD._auto.list.length, 25);
+  assert.ok(app.LD._auto.list.every(d => !d.ok));
+  assert.match(app.grid.innerHTML, /Code is required/);
 });
 
 test('Auto-Generate preview failure fallback draws a visible message instead of a blank canvas', () => {
@@ -1773,68 +1944,13 @@ test('Auto-Generate preview failure fallback draws a visible message instead of 
   assert.ok(dark > 20, 'fallback message must render visible text');
 });
 
-test('Auto-Generate real click renders 6 cards for the exact entered values with saved data', () => {
-  const app = loadInteractionRenderer();
-  app.LD.autoSheet();
-  const values = {
-    ag_size: '90x12',
-    ag_shop: 'Mexigo',
-    ag_item: 'Ring',
-    ag_purity: '22K 916',
-    ag_gross: '8.420 g',
-    ag_net: '7.950 g',
-    ag_price: '₹2,450',
-    ag_code: '8901234567890'
-  };
-  for (const [id, val] of Object.entries(values)) {
-    const input = app.input(id);
-    assert.ok(input, id + ' input must exist after Auto-Generate sheet opens');
-    input.value = val;
-  }
-  app.clickGenerate();
-
-  assert.equal(app.grid.querySelectorAll('.acard').length, 6);
-  assert.deepEqual(app.grid._canvases, ['agc_0', 'agc_1', 'agc_2', 'agc_3', 'agc_4', 'agc_5']);
-  assert.equal(app.LD._auto.list.length, 6);
-  assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), AUTO_LAYOUTS);
-  assert.equal(app.LD._auto.w, 90);
-  assert.equal(app.LD._auto.h, 12);
-  assert.equal(app.LD._auto.v.shop, 'Mexigo');
-  assert.equal(app.LD._auto.v.item, 'Ring');
-  assert.equal(app.LD._auto.v.price, '₹2,450');
-  assert.equal(app.LD._auto.v.code, '8901234567890');
-  assert.match(app.grid.innerHTML, /Warning: no scannable code fits/);
-  assert.equal((app.grid.innerHTML.match(/class="acard"/g) || []).length, 6);
-});
-
-test('Auto-Generate still renders 6 cards when cached Barcode lacks Data Matrix helpers', () => {
-  const app = loadInteractionRenderer();
-  app.LD.autoSheet();
-  for (const [id, val] of Object.entries({
-    ag_size: '90x12', ag_shop: 'Mexigo', ag_item: 'Ring', ag_purity: '22K 916',
-    ag_gross: '8.420 g', ag_net: '7.950 g', ag_price: '₹2,450', ag_code: '8901234567890'
-  })) app.input(id).value = val;
-  const isDm = app.Barcode.isDatamatrix, dm = app.Barcode.datamatrix;
-  app.Barcode.isDatamatrix = undefined;
-  app.Barcode.datamatrix = undefined;
-  let list100;
-  try {
-    app.clickGenerate();
-    list100 = app.LD.autoDesigns(100, 15, app.LD._auto.v);
-  } finally {
-    app.Barcode.isDatamatrix = isDm;
-    app.Barcode.datamatrix = dm;
-  }
-  assert.equal(app.grid.querySelectorAll('.acard').length, 6);
-  assert.deepEqual(plain(app.LD._auto.list.map(d => d.name)), AUTO_LAYOUTS);
-  assert.equal(app.LD._auto.list.filter(d => d.warning === app.LD.autoReloadWarn).length, 5);
-  assert.equal(app.LD._auto.list.filter(d => d.warning === app.LD.autoNoCodeWarn).length, 0);
-  assert.equal(list100.filter(d => d.warning === app.LD.autoReloadWarn).length, 5);
-  assert.equal(list100.filter(d => d.warning === app.LD.autoNoCodeWarn).length, 0);
-  assert.match(app.grid.innerHTML, /Please reload the app to update/);
-  assert.doesNotMatch(app.grid.innerHTML, /no scannable code fits/);
-  assert.ok(app.LD._auto.list.some(d => d.els.some(e => e.type === 'text' && e.text === '8901234567890')));
-  assert.ok(app.LD._auto.list.some(d => d.els.some(e => e.type === 'text' && e.text === 'Ring')));
+test('Auto-Generate cards stay one per row and previews render in batches', () => {
+  const css = fs.readFileSync(path.join(ROOT, 'pos.css'), 'utf8');
+  assert.match(css, /\.agrid\{display:grid;grid-template-columns:1fr;/);
+  const src = fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8');
+  assert.match(src, /async autoThumbs\(token\)/);
+  assert.match(src, /batch=3/);
+  assert.match(src, /setTimeout\(r,0\)/);
 });
 
 test('Auto-Generate shows a visible English error when generation fails', () => {
