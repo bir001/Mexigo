@@ -297,7 +297,12 @@ test('text meets minimum readable size, never shrinks, and core fields stay on s
     const large = CASES.find(c => c.design.id === design.id && c.size[0] === 100 && c.size[1] === 15).res;
     const small = CASES.find(c => c.design.id === design.id && c.size[0] === 63 && c.size[1] === 11).res;
     const minFs = res => Math.min.apply(null, res.els.filter(e => e.type === 'text').map(e => +e.fs));
-    assert.ok(small.droppedFields.length > 0, design.id + ' drops lower-priority fields on 63x11');
+    if (design.id === 'ledger') {
+      // Ledger Classic fits all seven fields on 63x11; an oversized code line is dropped whole.
+      assert.deepEqual(small.droppedFields, [], 'ledger keeps all fields on 63x11');
+    } else {
+      assert.ok(small.droppedFields.length > 0, design.id + ' drops lower-priority fields on 63x11');
+    }
     assert.ok(minFs(small) >= minFs(large) - EPS, design.id + ' must drop fields instead of shrinking text on 63x11');
   }
 });
@@ -340,6 +345,216 @@ test('Data Matrix fits the preferred module tier with quiet zone on every size',
       b.x + b.w <= back.x + back.w + EPS && b.y + b.h <= back.y + back.h + EPS,
     tag + ' Data Matrix inside back safe flap');
   }
+});
+
+const DOT_MM = 25.4 / DPI;
+const LM = Object.freeze({
+  margin: 7, blockH: 72, display: 20, small: 17, linePitch: 26,
+  ruleY: 22, ruleH: 2, rowPitch: 18, rowH: 17, colGap: 2, labelGap: 2, codeGap: 2
+});
+
+function mmToDots(v) { return v / DOT_MM; }
+function isWholeDot(v) { const d = mmToDots(v); return Math.abs(d - Math.round(d)) < 1e-6; }
+function dotsOf(v) { return Math.round(mmToDots(v)); }
+function ledgerRes(size, fields) {
+  const res = Samples.compileSample('ledger', size, fields || Samples.SAMPLE_FIELDS);
+  assert.equal(res.ok, true, 'ledger ' + SIZE_LABEL(size) + ': ' + res.reason);
+  return res;
+}
+function ledgerEl(res, id) {
+  const e = res.els.find(el => el.id === id);
+  assert.ok(e, 'ledger ' + SIZE_LABEL(res.size) + ' missing ' + id);
+  return e;
+}
+function ledgerFlapDots(size) {
+  const g = Fit.geomFor(size[0], size[1]);
+  return Math.round((g.printW / 2) / DOT_MM);
+}
+function ledgerFront(res) {
+  return res.els.filter(e => ['shop', 'rule-shop', 'item', 'purity'].indexOf(e.id) >= 0);
+}
+function ledgerBack(res) {
+  return res.els.filter(e => ['shop', 'rule-shop', 'item', 'purity'].indexOf(e.id) < 0);
+}
+function ledgerBounds(els) {
+  return {
+    xMin: Math.min.apply(null, els.map(e => mmToDots(e.x))),
+    xMax: Math.max.apply(null, els.map(e => mmToDots(e.x + e.w))),
+    yMin: Math.min.apply(null, els.map(e => mmToDots(e.y))),
+    yMax: Math.max.apply(null, els.map(e => mmToDots(e.y + e.h)))
+  };
+}
+
+test('Ledger Classic snaps every element to the 203 dpi dot grid and centres one shared block on both flaps', () => {
+  for (const size of Samples.JEWEL_SIZES) {
+    const tag = 'ledger ' + SIZE_LABEL(size);
+    const res = ledgerRes(size);
+    const flapDots = ledgerFlapDots(size);
+    const heightDots = Math.round(size[1] / DOT_MM);
+
+    for (const e of res.els) {
+      for (const key of ['x', 'y', 'w', 'h']) {
+        assert.ok(isWholeDot(e[key]), tag + ' ' + e.id + '.' + key + ' is not a whole dot: ' + e[key]);
+      }
+      if (e.type === 'text') {
+        assert.ok(isWholeDot(e.fs), tag + ' ' + e.id + '.fs is not a whole dot: ' + e.fs);
+        assert.ok(Math.abs(e.lsp - e.h / e.fs) < 1e-9, tag + ' ' + e.id + ' line box does not match its grid height');
+      }
+    }
+    const sizes = [...new Set(res.els.filter(e => e.type === 'text').map(e => dotsOf(e.fs)))];
+    assert.ok(sizes.length <= 3, tag + ' uses ' + sizes.length + ' text sizes');
+    assert.deepEqual(sizes.sort((a, b) => a - b), [LM.small, LM.display], tag + ' text sizes');
+
+    const front = ledgerBounds(ledgerFront(res));
+    const back = ledgerBounds(ledgerBack(res));
+    assert.equal(front.xMin, LM.margin, tag + ' front left margin');
+    assert.equal(flapDots - front.xMax, LM.margin, tag + ' front right margin');
+    assert.equal(back.xMin, flapDots + LM.margin, tag + ' back left margin');
+    assert.equal(2 * flapDots - back.xMax, LM.margin, tag + ' back right margin');
+
+    assert.equal(front.yMin, back.yMin, tag + ' flaps share the top content line');
+    assert.equal(front.yMax, back.yMax, tag + ' flaps share the bottom content line');
+    assert.equal(front.yMax - front.yMin, LM.blockH, tag + ' front block height');
+    assert.equal(back.yMax - back.yMin, LM.blockH, tag + ' back block height');
+    assert.equal(front.yMin, heightDots - front.yMax, tag + ' content vertically centred');
+    assert.equal(back.yMin, heightDots - back.yMax, tag + ' flap 2 content vertically centred');
+    assert.equal(front.yMin - LM.margin, (heightDots - LM.margin) - front.yMax, tag + ' centred inside the frame');
+    assert.equal(back.yMin - LM.margin, (heightDots - LM.margin) - back.yMax, tag + ' flap 2 centred inside the frame');
+  }
+});
+
+test('Ledger Classic flap 1 has one left edge, equal line pitch and >= 2 dot rule gaps on all 7 sizes', () => {
+  for (const size of Samples.JEWEL_SIZES) {
+    const tag = 'ledger ' + SIZE_LABEL(size);
+    const res = ledgerRes(size);
+    const shop = ledgerEl(res, 'shop');
+    const item = ledgerEl(res, 'item');
+    const purity = ledgerEl(res, 'purity');
+    const rule = ledgerEl(res, 'rule-shop');
+    const frontTexts = [shop, item, purity];
+    const flapDots = ledgerFlapDots(size);
+    const contentWDots = flapDots - 2 * LM.margin;
+
+    for (const t of frontTexts) {
+      assert.equal(t.al, 'l', tag + ' ' + t.id + ' left aligned');
+      assert.equal(dotsOf(t.x), LM.margin, tag + ' ' + t.id + ' shares the left edge');
+      assert.equal(dotsOf(t.w), contentWDots, tag + ' ' + t.id + ' spans the content width');
+      assert.equal(dotsOf(t.fs), LM.display, tag + ' ' + t.id + ' display size');
+      assert.equal(dotsOf(t.h), LM.display, tag + ' ' + t.id + ' line box');
+    }
+    assert.equal(dotsOf(rule.x), LM.margin, tag + ' rule shares the left edge');
+    assert.equal(dotsOf(rule.w), contentWDots, tag + ' rule spans the content width');
+    assert.equal(dotsOf(rule.h), LM.ruleH, tag + ' rule height');
+    assert.equal(rule.fill, 'black', tag + ' rule is solid black');
+
+    const yShop = dotsOf(shop.y), yItem = dotsOf(item.y), yPurity = dotsOf(purity.y);
+    assert.equal(yItem - yShop, LM.linePitch, tag + ' shop-to-item pitch');
+    assert.equal(yPurity - yItem, LM.linePitch, tag + ' item-to-purity pitch');
+    assert.equal(dotsOf(rule.y), yShop + LM.ruleY, tag + ' rule sits in the shop/item gap');
+
+    for (const t of frontTexts) {
+      const tTop = dotsOf(t.y), tBottom = tTop + dotsOf(t.h);
+      const rTop = dotsOf(rule.y), rBottom = rTop + dotsOf(rule.h);
+      const gap = rTop >= tBottom ? rTop - tBottom : tTop >= rBottom ? tTop - rBottom : -1;
+      assert.ok(gap >= 2, tag + ' rule gap to ' + t.id + ' is ' + gap + ' dots (need >= 2)');
+    }
+  }
+});
+
+test('Ledger Classic flap 2 puts Data Matrix on the left with price top and weight baseline aligned on all 7 sizes', () => {
+  for (const size of Samples.JEWEL_SIZES) {
+    const tag = 'ledger ' + SIZE_LABEL(size);
+    const res = ledgerRes(size);
+    const flapDots = ledgerFlapDots(size);
+    const dm = ledgerEl(res, 'code-datamatrix');
+    const price = ledgerEl(res, 'back-price');
+    const lblGross = ledgerEl(res, 'lbl-grossWeight');
+    const valGross = ledgerEl(res, 'val-grossWeight');
+    const lblNet = ledgerEl(res, 'lbl-netWeight');
+    const valNet = ledgerEl(res, 'val-netWeight');
+
+    assert.equal(dotsOf(dm.x), flapDots + LM.margin, tag + ' Data Matrix at the left of the back frame');
+    assert.equal(dotsOf(dm.w), 48, tag + ' Data Matrix 48 dots wide');
+    assert.equal(dotsOf(dm.h), 48, tag + ' Data Matrix 48 dots high');
+    assert.equal(price.y, dm.y, tag + ' price top aligns with matrix top');
+
+    const colX = dotsOf(dm.x + dm.w) + LM.colGap;
+    const backRight = 2 * flapDots - LM.margin;
+    for (const e of [price, lblGross, valGross, lblNet, valNet]) {
+      assert.ok(dotsOf(e.x) >= colX, tag + ' ' + e.id + ' in the text column beside the matrix');
+      assert.ok(dotsOf(e.x + e.w) <= backRight, tag + ' ' + e.id + ' stays inside the back frame');
+    }
+    assert.equal(dotsOf(price.x), colX, tag + ' price column starts beside the matrix');
+    assert.equal(price.al, 'r', tag + ' price right aligned');
+    assert.equal(price.x + price.w, colX * DOT_MM + (backRight - colX) * DOT_MM, tag + ' price box spans the text column');
+    assert.ok(Math.abs(dotsOf(price.x + price.w) - backRight) < 1e-6, tag + ' price shares the right edge');
+
+    // Two-column weight table: labels share the left edge, values share one right edge.
+    assert.equal(dotsOf(lblGross.x), colX, tag + ' gross label left aligned');
+    assert.equal(dotsOf(lblNet.x), colX, tag + ' net label left aligned');
+    assert.equal(lblGross.al, 'l', tag + ' gross label left aligned');
+    assert.equal(lblNet.al, 'l', tag + ' net label left aligned');
+    assert.equal(valGross.al, 'r', tag + ' gross value right aligned');
+    assert.equal(valNet.al, 'r', tag + ' net value right aligned');
+    assert.ok(Math.abs(valGross.x + valGross.w - valNet.x - valNet.w) < EPS, tag + ' values share one right edge');
+    assert.ok(Math.abs(valGross.x + valGross.w - (price.x + price.w)) < EPS, tag + ' values share the price right edge');
+    assert.ok(valGross.x > lblGross.x + lblGross.w - EPS, tag + ' value column clears the label column');
+    assert.equal(valGross.y, lblGross.y, tag + ' gross label/value row aligned');
+    assert.equal(valNet.y, lblNet.y, tag + ' net label/value row aligned');
+    assert.equal(dotsOf(valNet.y) - dotsOf(valGross.y), LM.rowPitch, tag + ' weight row pitch');
+
+    // Decimal points line up on the shared right edge.
+    function decimalX(v) {
+      const idx = v.text.indexOf('.');
+      assert.ok(idx >= 0, tag + ' ' + v.id + ' has a decimal point');
+      const suffix = v.text.slice(idx);
+      return (v.x + v.w) - Fit.modelMeasureText(suffix, v.fs, { b: v.b });
+    }
+    assert.ok(Math.abs(decimalX(valGross) - decimalX(valNet)) < EPS, tag + ' weight decimals line up');
+
+    // Last baseline (net row) lines up with the bottom of the matrix within half a dot.
+    const lastBaseline = valNet.y + valNet.fs * 0.72;
+    const matrixBottom = dm.y + dm.h;
+    assert.ok(Math.abs(mmToDots(lastBaseline - matrixBottom)) <= 0.5,
+      tag + ' last baseline is ' + mmToDots(lastBaseline - matrixBottom).toFixed(3) + ' dots from matrix bottom');
+  }
+});
+
+test('Ledger Classic code line uses the shared sans family, solid black, centred under flap 2, and drops cleanly if it cannot fit', () => {
+  for (const size of Samples.JEWEL_SIZES) {
+    const tag = 'ledger ' + SIZE_LABEL(size);
+    const res = ledgerRes(size);
+    const flapDots = ledgerFlapDots(size);
+    const backLeft = flapDots + LM.margin;
+    const backRight = 2 * flapDots - LM.margin;
+    const code = ledgerEl(res, 'code-human');
+    const shop = ledgerEl(res, 'shop');
+    const dm = ledgerEl(res, 'code-datamatrix');
+    const valNet = ledgerEl(res, 'val-netWeight');
+
+    assert.equal(code.type, 'text', tag + ' code line is text');
+    assert.equal(code.font, shop.font, tag + ' code font matches other text');
+    assert.equal(code.font, 'sans', tag + ' code uses the shared sans family');
+    for (const e of res.els.filter(el => el.type === 'text')) {
+      assert.equal(e.font, code.font, tag + ' ' + e.id + ' shares the code font family');
+      assert.notEqual(e.inv, 1, tag + ' ' + e.id + ' is solid black, not knockout');
+    }
+    assert.equal(code.al, 'c', tag + ' code line centred');
+    assert.equal(dotsOf(code.x), backLeft, tag + ' code box starts at the back frame');
+    assert.equal(dotsOf(code.x + code.w), backRight, tag + ' code box ends at the back frame');
+    assert.ok(Math.abs(mmToDots(code.x + code.w / 2) - (backLeft + backRight) / 2) < EPS, tag + ' code centred across the whole flap 2 block');
+    assert.ok(dotsOf(code.y) >= dotsOf(dm.y + dm.h) + LM.codeGap, tag + ' code clears the matrix');
+    assert.ok(dotsOf(code.y) >= dotsOf(valNet.y + valNet.h) + LM.codeGap, tag + ' code clears the weight table');
+    assert.ok(dotsOf(code.y + code.h) <= Math.round(size[1] / DOT_MM) - LM.margin, tag + ' code stays inside the bottom frame');
+    assert.ok(Fit.modelMeasureText(code.text, code.fs, { b: code.b }) <= code.w + EPS, tag + ' code fits its box without shrinking');
+  }
+
+  // An overlong human-readable code is dropped whole rather than squeezed or misaligned.
+  const long = Object.assign({}, Samples.SAMPLE_FIELDS, { codeText: '1234567890123456789012345678901234567890' });
+  const dropped = ledgerRes([63, 11], long);
+  assert.equal(dropped.els.some(e => e.humanCode), false, 'overlong code line dropped');
+  assert.ok(dropped.droppedFields.indexOf('codeText') >= 0, 'droppedFields reports codeText');
+  assert.equal(dropped.preflight.ok, true, 'layout still valid with code dropped');
 });
 
 test('the five designs produce distinct layouts', () => {

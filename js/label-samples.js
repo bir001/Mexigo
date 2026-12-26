@@ -147,66 +147,196 @@
     return Math.floor((h + gap + 1e-6) / (rowH + gap));
   }
 
-  /* ---------- 1. Ledger Classic ---------- */
-  function buildLedger(ctx, inc) {
-    const F = ctx.front, B = ctx.back, S = ctx.dm.side, f = ctx.fields;
-    const els = [];
-    const used = {};
-    let y = F.y;
+  /* ---------- 1. Ledger Classic ----------
+     One strict printer-dot grid shared by both flaps:
+       - 203 dpi => 1 dot = 25.4/203 mm; all x/y/w/h/fs values are whole dots.
+       - Both flaps use the same 7-dot side/top/bottom frame and a 72-dot
+         content block vertically centred in that frame.
+       - Flap 1: three 20-dot text lines on a 26-dot pitch with one 2-dot
+         rule centred in the 6-dot gap between the shop and item lines.
+       - Flap 2: 48-dot Data Matrix on the left (16 modules x 3 dots incl.
+         1-module quiet zone), price top aligned to matrix top, two-row weight
+         table with labels left / values right, and the sans code line centred
+         under the full flap-2 block.
+     Text sizes: exactly two (20 dots bold/regular, 17 dots regular). */
+  const LEDGER_DOTS = Object.freeze({
+    dpi: DPI,
+    mm: 25.4 / DPI,
+    margin: 7,
+    flapDots: Object.freeze({ 55: 220, 38: 152 }),
+    blockH: 72,
+    linePitch: 26,
+    ruleY: 22,
+    ruleH: 2,
+    rowPitch: 18,
+    rowH: 17,
+    colGap: 2,
+    labelGap: 2,
+    codeGap: 2,
+    fontSize: Object.freeze({ display: 20, small: 17 })
+  });
 
+  function dmm(dots) { return dots * LEDGER_DOTS.mm; }
+
+  function ledgerGrid(w, h) {
+    const g = Fit.geomFor(w, h);
+    if (!g) return null;
+    const printW = g.printW;
+    const flapKey = printW === 55 ? 55 : printW === 38 ? 38 : null;
+    if (!flapKey) return null;
+    const flapDots = LEDGER_DOTS.flapDots[flapKey];
+    const heightDots = Math.round(h / LEDGER_DOTS.mm);
+    const margin = LEDGER_DOTS.margin;
+    const frontX = margin;
+    const backX = flapDots + margin;
+    const contentW = flapDots - margin * 2;
+    const frameTop = margin;
+    const frameBottom = heightDots - margin;
+    const frameH = frameBottom - frameTop;
+    return {
+      w: w, h: h, dpi: DPI, mm: LEDGER_DOTS.mm,
+      flapDots: flapDots,
+      heightDots: heightDots,
+      margin: margin,
+      frontX: frontX,
+      frontRight: frontX + contentW,
+      backX: backX,
+      backRight: backX + contentW,
+      contentW: contentW,
+      frameTop: frameTop,
+      frameBottom: frameBottom,
+      frameH: frameH
+    };
+  }
+
+  function ledgerText(id, xD, yD, wD, hD, fsD, textValue, opts) {
+    const o = opts || {};
+    const fs = dmm(fsD);
+    return {
+      id: id, type: 'text',
+      x: dmm(xD), y: dmm(yD), w: dmm(wD), h: dmm(hD),
+      text: String(textValue), fs: fs, b: o.b ? 1 : 0, i: 0, u: 0,
+      al: o.al || 'l', font: 'sans', inv: 0,
+      lsp: hD / fsD, ltr: 0, fit: 0,
+      field: o.field || undefined,
+      required: !!o.required,
+      textTier: o.required ? 'primary' : 'secondary',
+      humanCode: o.humanCode ? true : undefined
+    };
+  }
+
+  function ledgerBar(id, xD, yD, wD, hD) {
+    return {
+      id: id, type: 'shape',
+      x: dmm(xD), y: dmm(yD), w: dmm(wD), h: dmm(hD),
+      kind: 'rect', fill: 'black', outlineMm: 0, rot: 0
+    };
+  }
+
+  function buildLedger(ctx, inc) {
+    const f = ctx.fields;
+    const grid = ledgerGrid(ctx.w, ctx.h);
+    if (!grid) return null;
+    const els = [];
+    const D = LEDGER_DOTS;
+    const big = D.fontSize.display;
+    const small = D.fontSize.small;
+    // The grid block is fixed regardless of which optional fields are present.
+    const blockH = D.blockH;
+    const blockTop = grid.frameTop + (grid.frameH - blockH) / 2;
+    if (!Number.isInteger(blockTop)) return null;
+
+    // Flap 1 shared left edge, equal 26-dot line pitch, 2-dot rule in the gap.
     if (inc.shopName) {
-      els.push(text('shop', F.x, y, F.w, f.shopName, TYPE.bodyBold, { field: 'shopName', required: true }));
-      used.shopName = true;
-      y += BODY_H + 0.12;
-      els.push(bar('rule-shop', F.x, y, F.w, 0.16));
-      y += 0.16 + 0.16;
+      els.push(ledgerText('shop', grid.frontX, blockTop, grid.contentW,
+        big, big, f.shopName, { field: 'shopName', required: true, b: true }));
+    }
+    if (inc.shopName && inc.item) {
+      els.push(ledgerBar('rule-shop', grid.frontX, blockTop + D.ruleY, grid.contentW, D.ruleH));
     }
     if (inc.item) {
-      els.push(text('item', F.x, y, F.w, f.item, TYPE.strong, { field: 'item', required: true }));
-      used.item = true;
-      y += STRONG_H + 0.15;
+      els.push(ledgerText('item', grid.frontX, blockTop + D.linePitch, grid.contentW,
+        big, big, f.item, { field: 'item', required: true, b: true }));
+    }
+    if (inc.purity) {
+      els.push(ledgerText('purity', grid.frontX, blockTop + D.linePitch * 2, grid.contentW,
+        big, big, f.purity, { field: 'purity', required: true }));
     }
 
-    const rowGap = 0.15;
-    const frontCap = maxRows((F.y + F.h) - y, BODY_H, rowGap);
-    const frontOrder = [
-      ['purity', 'purity'], ['price', 'price'], ['grossWeight', 'grossWeight'], ['netWeight', 'netWeight']
-    ];
-    const labelCol = 6.4;
-    let placed = 0;
-    for (const pair of frontOrder) {
-      const key = pair[0];
-      if (!inc[key] || placed >= frontCap) continue;
-      const rowY = y;
-      const labelH = lineH(TYPE.micro);
-      els.push(text('lbl-' + key, F.x, rowY + (BODY_H - labelH) / 2, labelCol, FIELD_LABELS[key], TYPE.micro, { al: 'l' }));
-      const vx = F.x + labelCol + 0.25;
-      els.push(text('val-' + key, vx, rowY, F.w - labelCol - 0.25, f[key], TYPE.body, {
-        al: 'r', field: key, required: true
+    // Flap 2: Data Matrix on the left, one aligned text column beside it.
+    const dmSize = Math.round(ctx.dm.side / D.mm);
+    if (Math.abs(dmSize * D.mm - ctx.dm.side) > 1e-6) return null;
+    const dmEl = ctx.dm.element(dmm(grid.backX), dmm(blockTop));
+    dmEl.x = dmm(grid.backX);
+    dmEl.y = dmm(blockTop);
+    dmEl.w = dmm(dmSize);
+    dmEl.h = dmm(dmSize);
+    els.push(dmEl);
+
+    const colX = grid.backX + dmSize + D.colGap;
+    const colW = grid.backRight - colX;
+    if (colW <= 0) return null;
+
+    if (inc.price) {
+      els.push(ledgerText('back-price', colX, blockTop, colW, D.rowH, big, f.price, {
+        al: 'r', field: 'price', required: true, b: true
       }));
-      used[key] = true;
-      y += BODY_H + rowGap;
-      placed++;
     }
 
-    let upperH = B.h;
-    if (inc.codeText) {
-      upperH -= MICRO_H + 0.18;
-      addCodeText(els, ctx, B, f.codeText, B.y + B.h - MICRO_H);
-      used.codeText = true;
-    }
-    if (upperH + 1e-6 < S) return null;
-    const dy = B.y + (upperH - S) / 2;
-    els.push(ctx.dm.element(B.x, dy));
-    const colX = B.x + S + 0.30;
-    const colW = B.w - S - 0.30;
-    const pool = ['price', 'grossWeight', 'netWeight', 'purity'].filter(function (k) {
-      return inc[k] && !used[k];
+    // Two-column weight table: labels left, values right on one edge.
+    const weightRows = [];
+    if (inc.grossWeight) weightRows.push({ key: 'grossWeight', label: 'Gross', short: 'G', row: 1 });
+    if (inc.netWeight) weightRows.push({ key: 'netWeight', label: 'Net', short: 'N', row: 2 });
+    const fullLabels = weightRows.every(function (r) {
+      return ledgerMeasure(r.label, small) + ledgerMeasure(f[ r.key ], small) + D.labelGap <= colW;
     });
-    const cap = maxRows(Math.min(upperH, S), BODY_H, rowGap);
-    const show = pool.slice(0, cap);
-    libraryStack(els, ctx, colX, B.y + (upperH - S) / 2, colW, S, show, inc, used, 'back');
+    let maxLabelDots = 0;
+    weightRows.forEach(function (r) {
+      const txt = fullLabels ? r.label : r.short;
+      maxLabelDots = Math.max(maxLabelDots, Math.ceil(ledgerMeasure(txt, small) - 1e-9));
+    });
+    const labelW = fullLabels ? Math.max(48, maxLabelDots) : Math.max(14, maxLabelDots);
+    const valX = colX + labelW + D.labelGap;
+    const valW = grid.backRight - valX;
+    if (valW <= 0) return null;
+    weightRows.forEach(function (r) {
+      const rowY = blockTop + D.rowPitch * r.row;
+      els.push(ledgerText('lbl-' + r.key, colX, rowY, labelW, D.rowH, small,
+        fullLabels ? r.label : r.short, { al: 'l' }));
+      els.push(ledgerText('val-' + r.key, valX, rowY, valW, D.rowH, small, f[r.key], {
+        al: 'r', field: r.key
+      }));
+    });
+
+    // Human-readable code: same sans family, solid black, centred under flap 2.
+    if (inc.codeText) {
+      const codeY = blockTop + D.rowPitch * 2 + D.rowH + D.codeGap;
+      els.push(ledgerText('code-human', grid.backX, codeY,
+        grid.contentW, small, small, f.codeText, {
+          al: 'c', field: 'codeText', humanCode: true
+        }));
+    }
     return els;
+  }
+
+  // Conservative monospace-free model width used only to pick full vs short table
+  // labels; preflight performs the real width check on the finished element.
+  function ledgerMeasure(textValue, fsDots) {
+    const text = String(textValue == null ? '' : textValue);
+    let ratio = 0;
+    for (const ch of text) {
+      const cp = ch.codePointAt(0);
+      if (cp > 126) ratio += 0.72;
+      else if (ch === ' ') ratio += 0.32;
+      else if ('.liI!:;|,\''.indexOf(ch) >= 0) ratio += 0.3;
+      else if ('ftrj'.indexOf(ch) >= 0) ratio += 0.4;
+      else if ('mwMW@%#'.indexOf(ch) >= 0) ratio += 0.88;
+      else if (ch >= '0' && ch <= '9') ratio += 0.62;
+      else if (ch >= 'A' && ch <= 'Z') ratio += 0.68;
+      else if (ch >= 'a' && ch <= 'z') ratio += 0.56;
+      else ratio += 0.68;
+    }
+    return ratio * fsDots;
   }
 
   function libraryStack(els, ctx, x, y0, w, h, keys, inc, used, prefix) {
