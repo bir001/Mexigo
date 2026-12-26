@@ -3,10 +3,11 @@
    Geometry mirrors labeldesign.js (LD.area / LD.getPrintArea / LD.bbox), and the
    compiled elements use the existing label element schema. */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.MX_LABEL_FIT = factory();
-})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./label-codecs.js'));
+  else root.MX_LABEL_FIT = factory(root.MX_LABEL_CODECS);
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Codecs) {
   'use strict';
+  if (!Codecs) throw new Error('MX_LABEL_CODECS must be loaded before label-fit.js');
 
   const FONTS = Object.freeze({
     sans: 'system-ui,"Noto Sans","Noto Sans Devanagari",sans-serif',
@@ -306,32 +307,40 @@
     return out;
   }
 
-  /* ---------- Code 128 metrics (mirrors Barcode.c128Codes / bars) ---------- */
+  /* ---------- Verified format metrics ---------- */
 
-  function code128Info(value, opts) {
-    const o = opts || {};
-    const data = String(value == null ? '' : value);
-    if (!data) return { ok: false, error: 'Code 128 value is empty' };
-    if (data.length > 80) return { ok: false, error: 'Code 128 value is too long (max 80 characters)' };
-    let mode = o.set || 'auto';
-    if (mode === 'auto') mode = /^\d+$/.test(data) && data.length >= 4 && data.length % 2 === 0 ? 'C' : 'B';
-    if (mode !== 'A' && mode !== 'B' && mode !== 'C') mode = 'B';
-    const dataCodes = mode === 'C' ? Math.ceil(data.length / 2) : data.length;
-    const gs1 = !!o.gs1;
-    // Start (or Start+GS1), data, checksum are 11 modules each; stop is 13.
-    const symbolModules = 11 * (1 + (gs1 ? 1 : 0) + dataCodes + 1) + 13;
-    const quietEach = 10;
+  function normalizeFormatId(name) {
+    let id = Codecs.normalizeFormat(name);
+    if (id) return id;
+    const raw = String(name == null ? '' : name).trim().toLowerCase();
+    if (raw === 'barcode' || raw === '1d' || raw === '1d-barcode') return 'code128';
+    return null;
+  }
+
+  function targetInfo(name) {
+    const id = normalizeFormatId(name);
+    if (id) return { ok: true, format: id, symbology: id === 'qr' ? 'qr' : 'barcode' };
+    const raw = String(name == null ? '' : name);
+    const sk = Codecs.skippedFormat(raw);
+    if (sk) {
+      return {
+        ok: false, format: null, skipped: sk,
+        error: sk.name + ' (' + raw + ') is skipped: ' + sk.reason
+      };
+    }
     return {
-      ok: true,
-      value: data,
-      mode: mode,
-      gs1: gs1,
-      dataCodes: dataCodes,
-      symbolModules: symbolModules,
-      quietModulesEach: quietEach,
-      quietModules: quietEach * 2,
-      totalModules: symbolModules + quietEach * 2
+      ok: false, format: null,
+      error: 'Unsupported symbology "' + raw + '"; verified formats are ' + Codecs.FORMAT_IDS.join(', ')
     };
+  }
+
+  function resolveTarget(input) {
+    const has = function (k) { return input[k] !== undefined && input[k] !== null && input[k] !== ''; };
+    const raw = has('format') ? input.format
+      : (has('symbology') ? input.symbology : (has('codeType') ? input.codeType : 'barcode'));
+    const t = targetInfo(raw);
+    t.raw = raw;
+    return t;
   }
 
   function dotThreshold(dpi, floorMm, floorDots) {
@@ -340,10 +349,25 @@
     return { dots: dots, mm: dots * 25.4 / d };
   }
 
+  // Legacy export: Code 128 metadata at the preferred/floor dot thresholds.
+  function code128Info(value, opts) {
+    return formatMetrics('code128', value, opts || {});
+  }
+
   function barcodeMetrics(value, opts) {
+    return formatMetrics('code128', value, opts || {});
+  }
+
+  function formatMetrics(format, value, opts) {
     const o = opts || {};
-    const dpi = +o.dpi > 0 ? +o.dpi : 203;
-    const info = code128Info(value, { set: o.set, gs1: o.gs1 });
+    const id = normalizeFormatId(format);
+    if (!id) {
+      const ti = targetInfo(format);
+      return { ok: false, format: null, error: ti.error, skipped: ti.skipped || undefined };
+    }
+    const dpi = finitePositive(o.dpi) || 203;
+    if (id === 'qr') return qrMetrics(value, Object.assign({}, o, { dpi: dpi }));
+    const info = Codecs.metrics(id, value, o);
     if (!info.ok) return info;
     const min = dotThreshold(dpi, FLOORS.barcode.minModuleMm, FLOORS.barcode.minDots);
     const pref = dotThreshold(dpi, FLOORS.barcode.preferredModuleMm, FLOORS.barcode.preferredDots);
@@ -364,58 +388,18 @@
 
   /* ---------- QR metadata (ECC M, byte mode) ---------- */
 
-  // Byte-mode data capacities (bytes) for QR versions 1..40 at ECC M.
-  const QR_BYTE_CAP_M = Object.freeze([
-    14, 26, 42, 62, 84, 106, 122, 152, 180, 213,
-    251, 287, 331, 362, 412, 450, 504, 560, 624, 666,
-    711, 779, 857, 911, 997, 1059, 1125, 1190, 1264, 1370,
-    1452, 1538, 1628, 1722, 1809, 1911, 1989, 2099, 2213, 2331
-  ]);
-
-  function utf8Length(str) {
-    const s = String(str == null ? '' : str);
-    if (typeof TextEncoder !== 'undefined') {
-      try { return new TextEncoder().encode(s).length; } catch (e) {}
-    }
-    let bytes = 0;
-    for (const ch of s) {
-      const cp = ch.codePointAt(0);
-      if (cp <= 0x7f) bytes += 1;
-      else if (cp <= 0x7ff) bytes += 2;
-      else if (cp <= 0xffff) bytes += 3;
-      else bytes += 4;
-    }
-    return bytes;
-  }
-
   function qrInfo(value, opts) {
     const o = opts || {};
     const ec = o.ec === undefined ? 'M' : String(o.ec).toUpperCase();
-    if (ec !== 'M') return { ok: false, error: 'QR error correction must be ECC M' };
-    const data = String(value == null ? '' : value);
-    if (!data) return { ok: false, error: 'QR value is empty' };
-    const bytes = utf8Length(data);
-    let version = 0;
-    for (let i = 0; i < QR_BYTE_CAP_M.length; i++) {
-      if (bytes <= QR_BYTE_CAP_M[i]) { version = i + 1; break; }
-    }
-    if (!version) return { ok: false, error: 'QR payload is too long for version 40 at ECC M' };
-    const modulesPerSide = 17 + 4 * version;
-    const qz = o.qz === undefined ? 4 : +o.qz;
-    const quietModulesEach = isFinite(qz) ? Math.max(0, Math.min(8, qz)) : 4;
-    const totalModulesPerSide = modulesPerSide + quietModulesEach * 2;
-    return {
-      ok: true, value: data, ec: 'M', bytes: bytes, version: version,
-      capacityBytes: QR_BYTE_CAP_M[version - 1],
-      modulesPerSide: modulesPerSide,
-      quietModulesEach: quietModulesEach,
-      totalModulesPerSide: totalModulesPerSide
-    };
+    if (ec !== 'M') return { ok: false, format: 'qr', error: 'QR error correction must be ECC M' };
+    const info = Codecs.qrInfo(value, { ec: 'M', qz: o.qz });
+    if (!info.ok) return { ok: false, format: 'qr', error: info.error };
+    return info;
   }
 
   function qrMetrics(value, opts) {
     const o = opts || {};
-    const dpi = +o.dpi > 0 ? +o.dpi : 203;
+    const dpi = finitePositive(o.dpi) || 203;
     const info = qrInfo(value, { ec: o.ec === undefined ? 'M' : o.ec, qz: o.qz === undefined ? 4 : o.qz });
     if (!info.ok) return info;
     const min = dotThreshold(dpi, FLOORS.qr.minModuleMm, FLOORS.qr.minDots);
@@ -432,15 +416,48 @@
 
   /* ---------- Public width report ---------- */
 
+  function resolvePayloads(opts) {
+    const o = opts || {};
+    const legacy = o.code !== undefined ? String(o.code)
+      : (o.payload !== undefined ? String(o.payload) : '001234567897');
+    const qrLegacy = o.qrText !== undefined ? String(o.qrText) : legacy;
+    const overrides = {};
+    if (isObject(o.payloads)) {
+      Object.keys(o.payloads).forEach(function (k) {
+        const id = normalizeFormatId(k);
+        if (id && o.payloads[k] !== undefined) overrides[id] = String(o.payloads[k]);
+      });
+    }
+    const out = {};
+    Codecs.FORMAT_IDS.forEach(function (id) {
+      if (Object.prototype.hasOwnProperty.call(overrides, id)) out[id] = overrides[id];
+      else if (id === 'code128') out[id] = legacy;
+      else if (id === 'qr') out[id] = qrLegacy;
+      else out[id] = Codecs.sample(id);
+    });
+    return out;
+  }
+
   function printedWidths(opts) {
     const o = opts || {};
-    const dpi = +o.dpi > 0 ? +o.dpi : 203;
-    const code = o.code === undefined ? '001234567897' : String(o.code);
-    const qrValue = o.qrText === undefined ? code : String(o.qrText);
+    const dpi = finitePositive(o.dpi) || 203;
+    const payloads = resolvePayloads(o);
+    const formats = {};
+    Codecs.FORMAT_IDS.forEach(function (id) {
+      if (id === 'qr') {
+        formats[id] = qrMetrics(payloads[id], { dpi: dpi, ec: 'M', qz: 4 });
+      } else {
+        formats[id] = formatMetrics(id, payloads[id], {
+          dpi: dpi,
+          set: id === 'code128' ? o.set : undefined
+        });
+      }
+    });
     return {
       dpi: dpi,
-      code128: barcodeMetrics(code, { dpi: dpi, set: o.set }),
-      qr: qrMetrics(qrValue, { dpi: dpi, ec: 'M', qz: 4 })
+      code128: formats.code128,
+      qr: formats.qr,
+      formats: formats
     };
   }
 
@@ -505,13 +522,6 @@
     return { w: w, h: h };
   }
 
-  function normalizeSymbology(input) {
-    const raw = input.symbology !== undefined ? input.symbology : input.codeType;
-    const s = String(raw === undefined ? 'barcode' : raw).toLowerCase().replace(/[^a-z0-9]/g, '');
-    if (s === 'qr' || s === 'qrcode') return 'qr';
-    if (s === 'barcode' || s === 'code128' || s === 'code128c' || s === '1d') return 'barcode';
-    return null;
-  }
 
   function fieldValueText(fields, key) {
     if (!isObject(fields)) return '';
@@ -596,43 +606,62 @@
   }
 
   function checkBarcodeElement(e, dpi, add) {
-    const sym = String(e.sym || 'code128').toLowerCase();
-    if (sym !== 'code128') {
-      add('unsupported-barcode', 'Only Code 128 is supported by the form fit engine (got "' + sym + '")', { elementId: e.id });
+    const rawSym = String(e.sym || 'code128');
+    const target = targetInfo(rawSym);
+    if (!target.ok) {
+      add('unsupported-symbology', target.error, {
+        elementId: e.id, symbology: rawSym,
+        skipped: target.skipped || undefined
+      });
       return;
     }
+    if (target.format === 'qr') {
+      add('unsupported-symbology', 'QR Code must use a qr element, not a barcode element', {
+        elementId: e.id, symbology: rawSym
+      });
+      return;
+    }
+    const format = target.format;
     const w = +e.w;
     const h = +e.h;
     if (!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h)) {
-      add('barcode-size', 'Barcode has invalid dimensions', { elementId: e.id });
+      add('barcode-size', 'Barcode has invalid dimensions', { elementId: e.id, format: format });
       return;
     }
-    const info = code128Info(e.text, { set: e.set });
+    const info = formatMetrics(format, e.text, { dpi: dpi, set: e.set });
     if (!info.ok) {
-      add('invalid-barcode', info.error, { elementId: e.id });
+      add('invalid-barcode', info.error, { elementId: e.id, format: format });
       return;
     }
-    const total = info.symbolModules + info.quietModulesEach * 2;
+    const total = info.totalModules;
     const xDim = w / total;
     const minX = Math.max(FLOORS.barcode.minModuleMm, FLOORS.barcode.minDots * 25.4 / dpi);
     if (xDim + FLOOR_EPS < minX) {
-      add('barcode-x-dimension', 'Code 128 module is ' + round3(xDim) + ' mm (' + (xDim * dpi / 25.4).toFixed(2) + ' dots); minimum is ' + round3(minX) + ' mm and 2 dots', { elementId: e.id, actual: xDim, minimum: minX, dots: xDim * dpi / 25.4 });
+      add('barcode-x-dimension',
+        (info.name || format) + ' module is ' + round3(xDim) + ' mm (' + (xDim * dpi / 25.4).toFixed(2) +
+        ' dots); minimum is ' + round3(minX) + ' mm and 2 dots',
+        { elementId: e.id, format: format, actual: xDim, minimum: minX, dots: xDim * dpi / 25.4 });
     }
     let th = 0;
     if (e.show) {
       const fs = +e.fs || 2.2;
       th = Math.min(h * 0.3, fs);
       if (fs + FLOOR_EPS < FLOORS.text.humanCodeFsMm) {
-        add('text-minimum', 'Human-readable barcode text is below 1.8 mm', { elementId: e.id });
+        add('text-minimum', 'Human-readable barcode text is below 1.8 mm', { elementId: e.id, format: format });
       }
     }
     const barH = h - (th ? th + 0.4 : 0);
     if (barH + FLOOR_EPS < FLOORS.barcode.minBarHeightMm) {
-      add('barcode-height', 'Barcode bar height is ' + round3(barH) + ' mm; minimum is 6 mm', { elementId: e.id, actual: barH, minimum: FLOORS.barcode.minBarHeightMm });
+      add('barcode-height',
+        'Barcode bar height is ' + round3(barH) + ' mm; minimum is 6 mm',
+        { elementId: e.id, format: format, actual: barH, minimum: FLOORS.barcode.minBarHeightMm });
     }
-    // Quiet zone is 10X each side by construction (total width includes 20X).
-    if (info.quietModulesEach < FLOORS.barcode.quietModulesEach) {
-      add('barcode-quiet-zone', 'Code 128 quiet zone is below 10 modules each side', { elementId: e.id });
+    const meta = Codecs.formatMeta(format);
+    const requiredQuiet = meta ? meta.quietModulesEach : FLOORS.barcode.quietModulesEach;
+    if (info.quietModulesEach + FLOOR_EPS < requiredQuiet) {
+      add('barcode-quiet-zone',
+        (info.name || format) + ' quiet zone is below ' + requiredQuiet + ' modules each side',
+        { elementId: e.id, format: format, actual: info.quietModulesEach, minimum: requiredQuiet });
     }
   }
 
@@ -904,15 +933,19 @@
     return { ok: true, elements: elements, usedHeight: used };
   }
 
-  function makeBarcodeElement(payload, dpi, moduleTier, barHeight) {
-    const bm = barcodeMetrics(payload, { dpi: dpi });
-    if (!bm.ok) return { ok: false, blockers: makeBlockers('invalid-barcode', bm.error, { required: true }) };
+  function make1dElement(format, payload, dpi, moduleTier, barHeight, opts) {
+    const o = opts || {};
+    const bm = formatMetrics(format, payload, { dpi: dpi, set: o.set });
+    if (!bm.ok) {
+      return { ok: false, blockers: makeBlockers('invalid-barcode', bm.error, { required: true, format: format }) };
+    }
     const moduleMm = moduleTier === 'preferred' ? bm.preferredModuleMm : bm.minModuleMm;
     const moduleDots = moduleTier === 'preferred' ? bm.preferredDotsPerModule : bm.minDotsPerModule;
     const widthMm = bm.totalModules * moduleMm;
     const hMm = barHeight || FLOORS.barcode.preferredBarHeightMm;
     return {
       ok: true,
+      format: format,
       widthMm: widthMm,
       heightMm: hMm,
       metrics: Object.assign({}, bm, {
@@ -923,14 +956,16 @@
         chosenBarHeightMm: hMm
       }),
       create: function (x, y) {
-        return {
+        const el = {
           id: 'code', type: 'barcode', x: x, y: y, w: widthMm, h: hMm,
-          text: payload, sym: 'code128', show: 0, set: 'auto', fs: 0, rot: 0,
+          text: payload, sym: format, show: 0, set: o.set || 'auto', fs: 0, rot: 0,
           role: 'code', required: true, fit: 0,
           moduleTier: moduleTier, moduleDots: moduleDots, moduleMm: moduleMm,
           symbolModules: bm.symbolModules, quietModulesEach: bm.quietModulesEach,
           totalModules: bm.totalModules
         };
+        if (format === 'itf14') el.bearer = bm.bearer !== false;
+        return el;
       }
     };
   }
@@ -965,7 +1000,7 @@
   function attemptLayout(params) {
     const region = params.region;
     const dpi = params.dpi;
-    const symbology = params.symbology;
+    const format = params.format || (params.symbology === 'qr' ? 'qr' : 'code128');
     const payload = params.payload;
     const arrangement = params.arrangement;
     const activeKeys = params.activeKeys;
@@ -974,33 +1009,36 @@
     const fields = params.fields;
     const requiredSet = params.requiredSet;
 
-    let code = symbology === 'qr'
+    let code = format === 'qr'
       ? makeQrElement(payload, dpi)
-      : makeBarcodeElement(payload, dpi, params.moduleTier, params.barHeight);
+      : make1dElement(format, payload, dpi, params.moduleTier, params.barHeight, { set: params.set });
     if (!code.ok) return code;
 
     const cw = code.widthMm;
     const ch = code.heightMm;
     if (cw > region.w + GEO_EPS) {
       let msg;
-      if (symbology === 'barcode') {
+      if (format !== 'qr') {
         const bm = code.metrics;
-        msg = 'Code 128 needs ' + round3(bm.preferredWidthMm) + ' mm width at the preferred 3-dot module (minimum ' + round3(bm.minWidthMm) + ' mm at 2 dots), but the printable area is only ' + round3(region.w) + ' mm wide';
+        const name = format === 'code128' ? 'Code 128' : (bm.name || format);
+        msg = name + ' needs ' + round3(bm.preferredWidthMm) + ' mm width at the preferred 3-dot module (minimum ' + round3(bm.minWidthMm) + ' mm at 2 dots), but the printable area is only ' + round3(region.w) + ' mm wide';
       } else {
         const qm = code.metrics;
         msg = 'QR code (version ' + qm.version + ', ' + qm.totalModulesPerSide + ' modules including quiet zones) needs ' + round3(cw) + ' mm width, but the printable area is only ' + round3(region.w) + ' mm wide';
       }
-      return { ok: false, blockers: makeBlockers('code-too-wide', msg, { required: true, needed: cw, available: region.w }) };
+      return { ok: false, blockers: makeBlockers('code-too-wide', msg, { required: true, format: format, needed: cw, available: region.w }) };
     }
     if (ch > region.h + GEO_EPS) {
       let msg;
-      if (symbology === 'barcode') {
-        msg = 'Code 128 needs ' + round3(ch) + ' mm bar height, but the printable area is only ' + round3(region.h) + ' mm high';
+      if (format !== 'qr') {
+        const bm = code.metrics;
+        const name = format === 'code128' ? 'Code 128' : (bm.name || format);
+        msg = name + ' needs ' + round3(ch) + ' mm bar height, but the printable area is only ' + round3(region.h) + ' mm high';
       } else {
         const qm = code.metrics;
         msg = 'QR code (version ' + qm.version + ', ' + qm.totalModulesPerSide + ' modules including quiet zones) needs a ' + round3(ch) + ' mm side, but the printable area is only ' + round3(region.h) + ' mm high';
       }
-      return { ok: false, blockers: makeBlockers('code-too-tall', msg, { required: true, needed: ch, available: region.h }) };
+      return { ok: false, blockers: makeBlockers('code-too-tall', msg, { required: true, format: format, needed: ch, available: region.h }) };
     }
 
     const hasContent = includeLogo || activeKeys.length > 0;
@@ -1108,7 +1146,7 @@
     });
   }
 
-  function fitBase(templateId, size, dpi, symbology, payload, required, geometry) {
+  function fitBase(templateId, size, dpi, symbology, payload, required, geometry, format) {
     const base = {
       template: templateId,
       size: size ? [size.w, size.h] : null,
@@ -1116,58 +1154,89 @@
       h: size ? size.h : null,
       dpi: dpi,
       symbology: symbology,
+      format: format || (symbology === 'qr' ? 'qr' : (symbology === 'barcode' ? 'code128' : (symbology || null))),
       payload: payload || ''
     };
     if (required) base.required = required.slice();
     if (geometry) base.geometry = geometry;
-    if (payload) base.printedWidths = printedWidths({ dpi: dpi, code: payload, qrText: payload });
+    if (payload) {
+      const pwOpts = { dpi: dpi, code: payload, qrText: payload };
+      if (base.format && base.format !== 'code128' && base.format !== 'qr') {
+        const overrides = {};
+        overrides[base.format] = payload;
+        pwOpts.payloads = overrides;
+      }
+      base.printedWidths = printedWidths(pwOpts);
+    }
     return base;
   }
 
-  function fitLayout(input, options) {
+  function fitLayoutCore(input, options) {
     const opts = options || {};
     if (!isObject(input)) {
-      return failResult(fitBase(null, null, 203, null, '', null, null),
+      return failResult(fitBase(null, null, 203, null, '', null, null, null),
         makeBlockers('invalid-input', 'fitLayout requires an input object'));
     }
     const dpi = finitePositive(input.dpi) || 203;
     const measure = createMeasurer(input.measureText || opts.measureText);
     const size = readSize(input);
     if (!size) {
-      return failResult(fitBase(null, null, dpi, null, '', null, null),
+      return failResult(fitBase(null, null, dpi, null, '', null, null, null),
         makeBlockers('invalid-size', 'Label size must be positive width and height in mm'));
     }
     const templateId = input.template === undefined || input.template === null
       ? 'stack' : String(input.template);
     const template = TEMPLATE_BY_ID[templateId];
     if (!template) {
-      return failResult(fitBase(templateId, size, dpi, null, '', null, null),
+      return failResult(fitBase(templateId, size, dpi, null, '', null, null, null),
         makeBlockers('unknown-template', 'Unknown design template "' + templateId + '"', { template: templateId }));
     }
-    const symbology = normalizeSymbology(input);
-    if (!symbology) {
-      const raw = input.symbology !== undefined ? input.symbology : input.codeType;
-      return failResult(fitBase(templateId, size, dpi, null, '', null, null),
-        makeBlockers('unsupported-symbology',
-          'Unsupported symbology "' + String(raw) + '"; use Code 128 barcode or QR', { symbology: String(raw) }));
+    const target = resolveTarget(input);
+    if (!target.ok) {
+      return failResult(fitBase(templateId, size, dpi, null, '', null, null, null),
+        makeBlockers('unsupported-symbology', target.error, {
+          symbology: String(target.raw),
+          skipped: target.skipped || undefined
+        }));
     }
+    const format = target.format;
+    const symbology = target.symbology;
 
     // Payload comes from input.code / payload / fields.code. Keep leading zeros.
     const rawFields = isObject(input.fields) ? input.fields : {};
     const fields = {};
     Object.keys(rawFields).forEach(function (k) { fields[k] = rawFields[k]; });
-    let payload = '';
+    let rawPayload = '';
     for (const cand of [input.payload, input.code, fields.code, input.value]) {
       if (cand === undefined || cand === null) continue;
-      const s = String(cand).trim();
-      if (s !== '') { payload = s; break; }
+      const s = String(cand);
+      if (s.trim() !== '') { rawPayload = s; break; }
     }
-    if (!payload) {
-      return failResult(fitBase(templateId, size, dpi, symbology, '', null, null),
-        makeBlockers('missing-code', 'Piece code / barcode payload is required', { required: true }));
+    if (!rawPayload) {
+      return failResult(fitBase(templateId, size, dpi, symbology, '', null, null, format),
+        makeBlockers('missing-code', 'Piece code / barcode payload is required', { required: true, format: format }));
     }
 
-    // The human-readable code line defaults to the piece code when not supplied.
+    // Validate and canonicalize with the verified codec before the human-readable
+    // line is defaulted: EAN/UPC check digits, MSI check, Codabar endpoints,
+    // Code 39 uppercase, and GS1 human-readable formatting all stay consistent.
+    let payload = rawPayload;
+    if (format === 'qr') {
+      const qinfo = qrInfo(rawPayload, { ec: 'M', qz: FLOORS.qr.quietModulesEach });
+      if (!qinfo.ok) {
+        return failResult(fitBase(templateId, size, dpi, symbology, rawPayload, null, null, format),
+          makeBlockers('invalid-qr', qinfo.error, { required: true, format: format }));
+      }
+    } else {
+      const bm = formatMetrics(format, rawPayload, { dpi: dpi, set: input.set });
+      if (!bm.ok) {
+        return failResult(fitBase(templateId, size, dpi, symbology, rawPayload, null, null, format),
+          makeBlockers('invalid-barcode', bm.error, { required: true, format: format }));
+      }
+      payload = bm.text;
+    }
+
+    // The human-readable code line defaults to the canonical encoded value.
     const hadCodeText = fieldValueText(fields, 'codeText') !== '';
     let autoCodeText = false;
     if (!hadCodeText) {
@@ -1187,7 +1256,7 @@
     }
     const req = normalizeRequired({ fields: fields, required: requiredInput }, [], logoPresent, payload);
     if (!req.ok) {
-      return failResult(fitBase(templateId, size, dpi, symbology, payload, null, null),
+      return failResult(fitBase(templateId, size, dpi, symbology, payload, null, null, format),
         [{ type: req.type, message: req.error, field: req.field || null, required: true }]);
     }
     const requiredKeys = req.keys;
@@ -1209,22 +1278,7 @@
       }
     }
     if (missing.length) {
-      return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, null), missing);
-    }
-
-    // Validate code capacity / encodability for the selected symbology.
-    if (symbology === 'barcode') {
-      const bm = barcodeMetrics(payload, { dpi: dpi, set: input.set });
-      if (!bm.ok) {
-        return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, null),
-          makeBlockers('invalid-barcode', bm.error, { required: true }));
-      }
-    } else {
-      const qm = qrMetrics(payload, { dpi: dpi, ec: 'M', qz: FLOORS.qr.quietModulesEach });
-      if (!qm.ok) {
-        return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, null),
-          makeBlockers('invalid-qr', qm.error, { required: true }));
-      }
+      return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, null, format), missing);
     }
 
     // Logo geometry: required logos must pass source/floor checks; invalid optional
@@ -1235,7 +1289,7 @@
       const lg = logoGeometry(logoInput);
       if (lg.ok) { logo = lg; logoUsable = true; }
       else if (logoRequired) {
-        return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, null), [{
+        return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, null, format), [{
           type: lg.type || 'logo-invalid', field: 'logo', required: true, message: lg.error
         }]);
       }
@@ -1248,11 +1302,11 @@
     if (!safe.regions.length) {
       return failResult(fitBase(templateId, size, dpi, symbology, payload, requiredKeys, {
         area: safe.area, regions: safe.regions
-      }), makeBlockers('no-printable-area', 'Label has no printable area inside the safe edges and fold'));
+      }, format), makeBlockers('no-printable-area', 'Label has no printable area inside the safe edges and fold'));
     }
     const region = pickRegion(safe.regions);
     const geometryInfo = { area: safe.area, regions: safe.regions, selected: region };
-    const base = fitBase(templateId, size, dpi, symbology, payload, requiredKeys, geometryInfo);
+    const base = fitBase(templateId, size, dpi, symbology, payload, requiredKeys, geometryInfo, format);
 
     // Arrangement order: explicit request first, then template default order.
     let arrangements = template.arrangements.slice();
@@ -1266,7 +1320,7 @@
     }
 
     // Module/dot and bar-height preference before optional richness.
-    const tiers = symbology === 'barcode' ? [
+    const tiers = format !== 'qr' ? [
       { moduleTier: 'preferred', barHeight: FLOORS.barcode.preferredBarHeightMm },
       { moduleTier: 'preferred', barHeight: FLOORS.barcode.minBarHeightMm },
       { moduleTier: 'floor', barHeight: FLOORS.barcode.preferredBarHeightMm },
@@ -1329,6 +1383,8 @@
             region: region,
             dpi: dpi,
             symbology: symbology,
+            format: format,
+            set: input.set,
             payload: payload,
             arrangement: arr,
             activeKeys: variant.activeKeys,
@@ -1405,6 +1461,44 @@
     });
   }
 
+  /* ---------- Scanning grade wrapper ---------- */
+
+  const GRADE_SCAN_OK = 'Scan OK';
+  const GRADE_TEST_FIRST = 'Test first';
+  const GRADE_MAY_NOT_SCAN = 'May not scan';
+
+  function gradeLayoutResult(result) {
+    if (!result.ok) {
+      return {
+        grade: GRADE_MAY_NOT_SCAN,
+        gradeReason: result.reason || 'Layout does not fit the printable area'
+      };
+    }
+    if (result.format === 'qr') {
+      return {
+        grade: GRADE_SCAN_OK,
+        gradeReason: 'QR fits at the 3-dot/0.33 mm module floor with a 4-module quiet zone and ECC M'
+      };
+    }
+    const preferredModule = result.moduleTier === 'preferred';
+    const preferredHeight = +result.barHeight >= FLOORS.barcode.preferredBarHeightMm - FLOOR_EPS;
+    if (preferredModule && preferredHeight) {
+      return {
+        grade: GRADE_SCAN_OK,
+        gradeReason: 'Fits at the preferred 3-dot/0.33 mm module and ' + FLOORS.barcode.preferredBarHeightMm + ' mm bar height'
+      };
+    }
+    return {
+      grade: GRADE_TEST_FIRST,
+      gradeReason: 'Fits only with the hard floor (2-dot/0.25 mm module or ' + FLOORS.barcode.minBarHeightMm + ' mm bar height); test scan before production'
+    };
+  }
+
+  function fitLayout(input, options) {
+    const result = fitLayoutCore(input, options);
+    return Object.assign({}, result, gradeLayoutResult(result));
+  }
+
   const compileLayout = fitLayout;
 
   /* ---------- Tag capability table ---------- */
@@ -1412,11 +1506,10 @@
   function tagCapabilities(options) {
     const o = options || {};
     const dpi = finitePositive(o.dpi) || 203;
-    const payload = o.code !== undefined ? String(o.code)
-      : (o.payload !== undefined ? String(o.payload) : '001234567897');
-    const bm = barcodeMetrics(payload, { dpi: dpi, set: o.set });
-    const qm = qrMetrics(payload, { dpi: dpi, ec: 'M', qz: FLOORS.qr.quietModulesEach });
-    const widths = printedWidths({ dpi: dpi, code: payload, qrText: payload });
+    const payloads = resolvePayloads(o);
+    const widths = printedWidths(Object.assign({}, o, { dpi: dpi }));
+    const bm = widths.code128;
+    const qm = widths.qr;
     const common = {};
     if (o.fields !== undefined) common.fields = o.fields;
     if (o.required !== undefined) common.required = o.required;
@@ -1425,16 +1518,22 @@
     if (o.template !== undefined) common.template = o.template;
     if (o.measureText !== undefined) common.measureText = o.measureText;
 
-    function summarize(run, isQr) {
+    function summarize(run, format) {
+      const isQr = format === 'qr';
       if (!run.ok) {
         return {
+          format: format,
           fits: false, level: null, preferred: false, hardFloor: false,
-          reason: run.reason, blockers: run.blockers || []
+          grade: run.grade || GRADE_MAY_NOT_SCAN,
+          gradeReason: run.gradeReason || run.reason || 'Layout does not fit the printable area',
+          reason: run.reason,
+          blockers: run.blockers || []
         };
       }
       const modTier = run.code && run.code.moduleTier;
       const preferred = isQr ? false : modTier === 'preferred';
       return {
+        format: format,
         fits: true,
         level: isQr ? 'hard-floor' : (preferred ? 'preferred' : 'hard-floor'),
         preferred: preferred,
@@ -1444,7 +1543,10 @@
         moduleMm: run.code ? run.code.moduleMm : null,
         widthMm: run.code ? run.code.w : null,
         heightMm: run.code ? run.code.h : null,
+        barHeightMm: isQr ? (run.code ? run.code.h : null) : run.barHeight,
         arrangement: run.arrangement,
+        grade: run.grade,
+        gradeReason: run.gradeReason,
         reason: null,
         blockers: []
       };
@@ -1457,20 +1559,58 @@
       if (isJewel(w, h)) geometryLabel.rattail = geomFor(w, h);
       const safe = safeRegions(geometryLabel);
       const region = pickRegion(safe.regions);
-      const codeRun = bm.ok
-        ? fitLayout(Object.assign({}, common, { w: w, h: h, dpi: dpi, symbology: 'barcode', code: payload }))
-        : { ok: false, reason: 'Invalid Code 128 payload: ' + bm.error, blockers: [{ type: 'invalid-barcode', message: bm.error }] };
-      const qrRun = qm.ok
-        ? fitLayout(Object.assign({}, common, { w: w, h: h, dpi: dpi, symbology: 'qr', code: payload }))
-        : { ok: false, reason: 'Invalid QR payload: ' + qm.error, blockers: [{ type: 'invalid-qr', message: qm.error }] };
+      const formats = {};
+      Codecs.FORMAT_IDS.forEach(function (format) {
+        const run = fitLayout(Object.assign({}, common, {
+          w: w, h: h, dpi: dpi, format: format,
+          code: payloads[format],
+          set: format === 'code128' ? o.set : undefined
+        }));
+        formats[format] = summarize(run, format);
+      });
       return {
         tag: w + 'x' + h,
         size: [w, h],
         w: w, h: h,
         ratTail: !!isJewel(w, h),
         printable: region ? { region: region.id, x: region.x, y: region.y, w: region.w, h: region.h } : null,
-        code128: summarize(codeRun, false),
-        qr: summarize(qrRun, true)
+        formats: formats,
+        code128: Object.assign({}, formats.code128),
+        qr: Object.assign({}, formats.qr)
+      };
+    });
+
+    const formats = {};
+    Codecs.FORMAT_IDS.forEach(function (id) {
+      const meta = Codecs.formatMeta(id) || {};
+      const info = widths.formats[id] || {};
+      const fitsTags = tags.filter(function (t) { return t.formats[id].fits; }).map(function (t) { return t.tag; });
+      const preferredTags = tags.filter(function (t) {
+        return t.formats[id].fits && t.formats[id].preferred;
+      }).map(function (t) { return t.tag; });
+      const scanOkTags = tags.filter(function (t) {
+        return t.formats[id].grade === GRADE_SCAN_OK;
+      }).map(function (t) { return t.tag; });
+      const testFirstTags = tags.filter(function (t) {
+        return t.formats[id].grade === GRADE_TEST_FIRST;
+      }).map(function (t) { return t.tag; });
+      const mayNotScanTags = tags.filter(function (t) {
+        return t.formats[id].grade === GRADE_MAY_NOT_SCAN;
+      }).map(function (t) { return t.tag; });
+      formats[id] = {
+        id: id,
+        name: meta.name || id,
+        kind: meta.kind || (id === 'qr' ? '2d' : '1d'),
+        sample: meta.sample || Codecs.sample(id),
+        payload: payloads[id],
+        ok: !!info.ok,
+        error: info.error || null,
+        metrics: info,
+        fitsTags: fitsTags,
+        preferredTags: preferredTags,
+        scanOkTags: scanOkTags,
+        testFirstTags: testFirstTags,
+        mayNotScanTags: mayNotScanTags
       };
     });
 
@@ -1478,10 +1618,19 @@
     const codePreferred = tags.filter(function (t) { return t.code128.fits && t.code128.preferred; }).map(function (t) { return t.tag; });
     const qrFits = tags.filter(function (t) { return t.qr.fits; }).map(function (t) { return t.tag; });
 
+    const gradeTable = tags.map(function (t) {
+      const row = { tag: t.tag, size: t.size.slice(), grades: {}, reasons: {} };
+      Codecs.FORMAT_IDS.forEach(function (id) {
+        row.grades[id] = t.formats[id].grade;
+        row.reasons[id] = t.formats[id].gradeReason;
+      });
+      return row;
+    });
+
     return {
       ok: !!(bm.ok && qm.ok),
       dpi: dpi,
-      code: payload,
+      code: payloads.code128,
       code128: Object.assign({}, bm, {
         fitsTags: codeFits,
         preferredTags: codePreferred
@@ -1490,6 +1639,11 @@
         fitsTags: qrFits
       }),
       widths: widths,
+      formats: formats,
+      skippedFormats: Codecs.SKIPPED_FORMATS.map(function (f) {
+        return { id: f.id, name: f.name, reason: f.reason };
+      }),
+      gradeTable: gradeTable,
       tags: tags
     };
   }

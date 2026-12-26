@@ -179,7 +179,8 @@ function loadRenderer() {
   sb.window.localStorage = sb.localStorage;
   sb.globalThis = sb;
   vm.createContext(sb);
-  const src = fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
+  const src = fs.readFileSync(path.join(ROOT, 'js/label-codecs.js'), 'utf8') + '\n' +
+    fs.readFileSync(path.join(ROOT, 'barcode.js'), 'utf8') + '\n' +
     fs.readFileSync(path.join(ROOT, 'labeldesign.js'), 'utf8') +
     '\n;globalThis.__LD=LD;globalThis.__Barcode=Barcode;';
   vm.runInContext(src, sb, { filename: 'renderer-bundle.js' });
@@ -500,9 +501,10 @@ test('missing required values, code, or logo return explicit blockers', () => {
   assert.equal(badSize.ok, false);
   assert.equal(badSize.blockers[0].type, 'invalid-size');
 
-  const badSym = Fit.fitLayout({ size: [50, 25], fields: {}, code: CODE, symbology: 'ean13' });
+  const badSym = Fit.fitLayout({ size: [50, 25], fields: {}, code: CODE, symbology: 'datamatrix' });
   assert.equal(badSym.ok, false);
   assert.equal(badSym.blockers[0].type, 'unsupported-symbology');
+  assert.match(badSym.blockers[0].message, /Data Matrix.*Skipped/);
 
   const badArr = Fit.fitLayout({ size: [50, 25], fields: {}, code: CODE, arrangement: 'grid' });
   assert.equal(badArr.ok, false);
@@ -913,3 +915,332 @@ test('input parsing keeps leading zeros, accepts size strings, and defaults requ
   assert.equal(JSON.stringify(input), snap);
 });
 
+
+test('all 13 verified formats are offered and graded on every stock tag size', () => {
+  const C = require('../js/label-codecs.js');
+  const cap = Fit.tagCapabilities({ dpi: 203 });
+  const ids = C.FORMAT_IDS.slice();
+  assert.deepEqual(ids.slice().sort(), [
+    'codabar', 'code128', 'code39', 'code93', 'ean13', 'ean8', 'gs1-128',
+    'itf', 'itf14', 'msi', 'qr', 'upca', 'upce'
+  ]);
+  assert.equal(cap.ok, true);
+  assert.deepEqual(Object.keys(cap.formats).sort(), ids.slice().sort());
+  assert.deepEqual(cap.skippedFormats.map(s => s.id), ['datamatrix', 'pdf417', 'aztec', 'microqr']);
+  for (const s of cap.skippedFormats) assert.match(s.reason, /^Skipped:/);
+
+  const allowed = new Set(['Scan OK', 'Test first', 'May not scan']);
+  assert.equal(cap.gradeTable.length, Fit.TAG_SIZES.length);
+  assert.deepEqual(cap.gradeTable.map(r => r.tag), cap.tags.map(t => t.tag));
+  for (const row of cap.gradeTable) {
+    assert.equal(Object.keys(row.grades).length, ids.length);
+    for (const id of ids) {
+      assert.ok(allowed.has(row.grades[id]), row.tag + ' ' + id + ' grade');
+      assert.ok(typeof row.reasons[id] === 'string' && row.reasons[id].length > 0);
+    }
+  }
+
+  for (const t of cap.tags) {
+    assert.deepEqual(Object.keys(t.formats).sort(), ids.slice().sort());
+    assert.deepEqual(t.code128, t.formats.code128);
+    assert.deepEqual(t.qr, t.formats.qr);
+    for (const id of ids) {
+      const f = t.formats[id];
+      assert.equal(f.format, id);
+      assert.ok(allowed.has(f.grade), t.tag + ' ' + id + ' grade');
+      assert.ok(typeof f.gradeReason === 'string' && f.gradeReason.length > 0);
+      if (f.grade === 'May not scan') {
+        assert.equal(f.fits, false);
+        assert.ok(f.reason && f.reason.length > 0, t.tag + ' ' + id + ' reason');
+        assert.ok(Array.isArray(f.blockers) && f.blockers.length > 0);
+      } else {
+        assert.equal(f.fits, true);
+        assert.equal(f.reason, null);
+        assert.deepEqual(f.blockers, []);
+        assert.ok(f.widthMm > 0 && f.heightMm > 0);
+      }
+    }
+  }
+
+  assert.deepEqual(cap.formats.qr.scanOkTags, ['100x15', '92x15', '90x15', '50x50', '50x25', '38x25']);
+  assert.deepEqual(cap.formats.qr.mayNotScanTags, ['100x12', '92x12', '90x12', '63x11']);
+  assert.deepEqual(cap.formats.code128.scanOkTags, ['50x50', '50x25']);
+  assert.deepEqual(cap.formats.code128.testFirstTags, ['38x25']);
+  assert.deepEqual(cap.formats['gs1-128'].scanOkTags, []);
+  assert.deepEqual(cap.formats['gs1-128'].testFirstTags, ['50x50', '50x25', '38x25']);
+
+  const byTag = Object.fromEntries(cap.tags.map(t => [t.tag, t]));
+  assert.equal(byTag['90x15'].formats.ean8.grade, 'Test first');
+  assert.equal(byTag['90x15'].formats.upce.grade, 'Test first');
+  assert.equal(byTag['90x15'].formats.itf.grade, 'Test first');
+  assert.equal(byTag['90x15'].formats.ean13.grade, 'May not scan');
+  assert.equal(byTag['50x25'].formats.ean13.grade, 'Scan OK');
+  assert.equal(byTag['38x25'].formats.ean8.grade, 'Scan OK');
+  assert.equal(byTag['38x25'].formats.code128.grade, 'Test first');
+  assert.equal(byTag['100x12'].formats.qr.grade, 'May not scan');
+});
+
+test('fitLayout compiles every verified format with canonical codec output and grades', () => {
+  const C = require('../js/label-codecs.js');
+  const expected = {
+    code128: '001234567897',
+    'gs1-128': '(10)AB123',
+    code39: 'CODE39',
+    code93: 'TEST93',
+    ean13: '4006381333931',
+    ean8: '96385074',
+    upca: '042100005264',
+    upce: '04252614',
+    itf: '123456',
+    itf14: '18901234567897',
+    codabar: 'A123456B',
+    msi: '12345674',
+    qr: '001234567897'
+  };
+  for (const id of C.FORMAT_IDS) {
+    const code = C.sample(id);
+    const r = Fit.fitLayout({
+      size: [50, 25], format: id, code,
+      fields: { shopName: 'Mexigo' }, required: ['shopName']
+    });
+    assert.equal(r.ok, true, id + ': ' + r.reason);
+    assert.equal(r.format, id);
+    assert.equal(r.symbology, id === 'qr' ? 'qr' : 'barcode');
+    assert.equal(r.code.grade, undefined, 'grade lives on the result, not the element');
+    assert.ok(r.grade === 'Scan OK' || r.grade === 'Test first', id + ' grade ' + r.grade);
+    assert.ok(typeof r.gradeReason === 'string' && r.gradeReason.length > 0);
+    assert.ok(r.dpi === 203);
+
+    if (id === 'qr') {
+      assert.equal(r.grade, 'Scan OK');
+      assert.equal(r.code.type, 'qr');
+      assert.equal(r.code.ec, 'M');
+      assert.equal(r.code.qz, 4);
+      assert.equal(r.code.text, expected[id]);
+      assert.equal(r.code.version, 1);
+      assert.equal(r.code.modulesPerSide, 21);
+      assert.equal(r.code.totalModulesPerSide, 29);
+      assert.equal(r.code.moduleDots, 3);
+      assert.ok(r.code.w > 0 && close(r.code.w, r.code.h));
+    } else {
+      assert.equal(r.code.type, 'barcode');
+      assert.equal(r.code.sym, id);
+      assert.equal(r.code.text, expected[id], id + ' canonical text');
+      assert.ok(r.code.totalModules > 0);
+      assert.ok(r.code.symbolModules > 0);
+      assert.ok(r.code.quietModulesEach > 0);
+      assert.ok(r.code.w > 0 && r.code.h > 0);
+      assert.ok(close(r.code.w, r.code.totalModules * r.code.moduleMm));
+      if (id === 'itf14') assert.equal(r.code.bearer, true);
+      if (id === 'msi') {
+        assert.equal(Fit.fitLayout({
+          size: [50, 25], format: 'msi', code: '12345674',
+          fields: { shopName: 'Mexigo' }, required: ['shopName']
+        }).code.text, '12345674');
+      }
+    }
+    const pf = Fit.preflight(r.label);
+    assert.equal(pf.ok, true, id + ': ' + JSON.stringify(pf.issues));
+
+    // Grades are metadata-only: never encoded into the printable label or its elements.
+    const json = JSON.stringify(r.label);
+    assert.equal(json.includes('"grade"'), false, id + ' label must not contain grade');
+    assert.equal(json.includes('"gradeReason"'), false, id + ' label must not contain gradeReason');
+    for (const e of r.els) {
+      assert.equal('grade' in e, false);
+      assert.equal('gradeReason' in e, false);
+      assert.notEqual(e.text, 'Scan OK');
+      assert.notEqual(e.text, 'Test first');
+      assert.notEqual(e.text, 'May not scan');
+    }
+  }
+  assert.equal(Fit.fitLayout({
+    size: [50, 25], format: 'gs1-128', code: '(10)AB123',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  }).grade, 'Test first');
+});
+
+test('grading explains hard floors, failures, invalid payloads, and skipped formats', () => {
+  // Hard-floor 1D fit: 90x15 rat-tail front flap fits EAN-8 only at 2-dot modules.
+  const ratEan8 = Fit.fitLayout({
+    size: [90, 15], format: 'ean8', code: '96385074',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(ratEan8.ok, true, ratEan8.reason || '');
+  assert.equal(ratEan8.moduleTier, 'floor');
+  assert.equal(ratEan8.grade, 'Test first');
+  assert.match(ratEan8.gradeReason, /hard floor/);
+  assert.equal(ratEan8.code.moduleDots, 2);
+  assert.equal(Fit.preflight(ratEan8.label).ok, true);
+  const A = Fit.getPrintArea(ratEan8.label);
+  for (const e of ratEan8.els) {
+    const b = Fit.bbox(e);
+    assert.ok(b.x + b.w <= A.fold - 0.8 + 1e-4, 'stays before fold');
+    assert.ok(b.x + b.w <= A.tailStart - 0.8 + 1e-4, 'never enters tail');
+  }
+
+  // Physically too wide for the rat-tail front flap: explicit reason, May not scan.
+  const tooWide = Fit.fitLayout({
+    size: [90, 15], format: 'ean13', code: '4006381333931',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(tooWide.ok, false);
+  assert.equal(tooWide.format, 'ean13');
+  assert.equal(tooWide.grade, 'May not scan');
+  assert.equal(tooWide.gradeReason, tooWide.reason);
+  assert.ok(tooWide.blockers.some(b => b.type === 'code-too-wide' && b.required === true));
+  assert.match(tooWide.reason, /EAN-13 needs/);
+  assert.match(tooWide.reason, /25\.9 mm wide/);
+
+  const bad = [
+    ['code128', 'x'.repeat(81), 'invalid-barcode'],
+    ['gs1-128', '(01)89012345678903', 'invalid-barcode'],
+    ['code39', 'A*B', 'invalid-barcode'],
+    ['code93', 'abc', 'invalid-barcode'],
+    ['ean13', '4006381333932', 'invalid-barcode'],
+    ['ean13', ' 4006381333931', 'invalid-barcode'],
+    ['ean13', '4006381333931 ', 'invalid-barcode'],
+    ['ean8', '9638507A', 'invalid-barcode'],
+    ['upca', '042100005265', 'invalid-barcode'],
+    ['upce', '24252614', 'invalid-barcode'],
+    ['itf', '12345', 'invalid-barcode'],
+    ['itf14', '18901234567898', 'invalid-barcode'],
+    ['codabar', 'A1A56B', 'invalid-barcode'],
+    ['msi', '1234567A', 'invalid-barcode'],
+    ['qr', 'a'.repeat(2332), 'invalid-qr']
+  ];
+  for (const [format, code, type] of bad) {
+    const r = Fit.fitLayout({
+      size: [50, 50], format, code,
+      fields: { shopName: 'Mexigo' }, required: ['shopName']
+    });
+    assert.equal(r.ok, false, format + ' should reject ' + JSON.stringify(code));
+    assert.equal(r.format, format);
+    assert.equal(r.grade, 'May not scan');
+    assert.ok(r.gradeReason.length > 0);
+    assert.ok(r.blockers.some(b => b.type === type), format + ' blocker ' + type + ': ' + JSON.stringify(r.blockers));
+  }
+
+  const skipped = [
+    ['datamatrix', 'datamatrix', 'Data Matrix'],
+    ['Data Matrix', 'datamatrix', 'Data Matrix'],
+    ['pdf417', 'pdf417', 'PDF417'],
+    ['aztec', 'aztec', 'Aztec'],
+    ['micro-qr', 'microqr', 'Micro QR']
+  ];
+  for (const [input, id, name] of skipped) {
+    const r = Fit.fitLayout({
+      size: [50, 25], format: input, code: 'MX',
+      fields: { shopName: 'Mexigo' }, required: ['shopName']
+    });
+    assert.equal(r.ok, false, input + ' must be skipped');
+    assert.equal(r.grade, 'May not scan');
+    assert.ok(r.blockers.some(b => b.type === 'unsupported-symbology' &&
+      b.skipped && b.skipped.id === id && new RegExp(name + '.*Skipped').test(b.message)),
+    input + ' blocker: ' + JSON.stringify(r.blockers));
+  }
+  const unknown = Fit.fitLayout({
+    size: [50, 25], format: 'made-up', code: 'MX',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(unknown.ok, false);
+  assert.equal(unknown.grade, 'May not scan');
+  assert.ok(unknown.blockers.some(b => b.type === 'unsupported-symbology' && !b.skipped));
+
+  // Alias + codeType resolution to canonical format names.
+  const alias = Fit.fitLayout({
+    size: [50, 25], format: 'EAN-8', code: '9638507',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(alias.ok, true, alias.reason || '');
+  assert.equal(alias.format, 'ean8');
+  assert.equal(alias.code.text, '96385074');
+  assert.equal(alias.grade, 'Scan OK');
+  const byCodeType = Fit.fitLayout({
+    size: [50, 25], codeType: 'upce', code: '04252614',
+    fields: { shopName: 'Mexigo' }, required: ['shopName']
+  });
+  assert.equal(byCodeType.ok, true, byCodeType.reason || '');
+  assert.equal(byCodeType.format, 'upce');
+  assert.equal(byCodeType.code.text, '04252614');
+});
+
+test('printedWidths exposes all verified formats and skips unsupported ones', () => {
+  const C = require('../js/label-codecs.js');
+  const w = Fit.printedWidths({ dpi: 203 });
+  assert.deepEqual(Object.keys(w.formats).sort(), C.FORMAT_IDS.slice().sort());
+  for (const id of C.FORMAT_IDS) {
+    assert.equal(w.formats[id].ok, true, id + ': ' + w.formats[id].error);
+    assert.equal(w.formats[id].format, id);
+  }
+  assert.equal(w.formats.code128.totalModules, 121);
+  assert.equal(w.formats.ean8.quietModulesEach, 9);
+  assert.equal(w.formats.upce.quietModulesEach, 9);
+  assert.equal(w.formats.ean13.quietModulesEach, 11);
+  assert.equal(w.formats['gs1-128'].totalModules, 143);
+  assert.equal(w.formats.qr.totalModulesPerSide, 29);
+  assert.equal(w.formats.itf.totalModules, 71);
+  assert.equal(w.formats.itf14.totalModules, 127);
+  assert.equal(w.formats.msi.text, '12345674');
+  assert.equal(w.formats.datamatrix, undefined);
+  const override = Fit.printedWidths({ dpi: 203, payloads: { ean8: '9638507' } });
+  assert.equal(override.formats.ean8.text, '96385074');
+  assert.equal(override.formats.ean8.symbolModules, 67);
+});
+
+test('Barcode 1D/QR suite delegates to local verified codecs and keeps legacy paths', async () => {
+  const C = require('../js/label-codecs.js');
+  const B = RENDER.Barcode;
+  const w = Fit.printedWidths({ dpi: 203 });
+  for (const id of C.FORMAT_IDS) {
+    if (id === 'qr') continue;
+    const sample = C.sample(id);
+    const info = w.formats[id];
+    const v = B.validate(id, sample);
+    assert.equal(v.ok, true, id + ': ' + v.msg);
+    assert.equal(v.value, info.text, id + ' canonical value');
+    if (['ean13', 'ean8', 'upca', 'upce', 'itf', 'itf14', 'msi'].includes(id)) {
+      assert.equal(B.validate(id, sample + ' ').ok, false, id + ' must reject trailing space');
+    }
+    const b = B.bars(id, sample);
+    assert.equal(b.text, info.text, id + ' bars text');
+    assert.equal(b.quiet, info.quietModulesEach, id + ' quiet');
+    assert.equal(b.mods.reduce((sum, m) => sum + m[1], 0), info.symbolModules, id + ' modules');
+    assert.equal(b.mods.map(m => (m[0] ? '1' : '0').repeat(m[1])).join(''), info.bits, id + ' bits');
+    assert.ok(B.syms.some(([s]) => s === id), id + ' listed in Barcode.syms');
+  }
+  assert.equal(B.validate('ean13', '4006381333932').ok, false);
+  assert.equal(B.validate('ean13', ' 4006381333931').ok, false);
+  assert.equal(B.validate('code128', ' AB ').value, ' AB ');
+  assert.equal(B.validate('ean8', '9638507').value, '96385074');
+  assert.equal(B.validate('datamatrix', 'MX').ok, false);
+  assert.match(B.validate('datamatrix', 'MX').msg, /Data Matrix.*Skipped/);
+  assert.throws(() => B.bars('datamatrix', 'MX'), /Data Matrix/);
+  assert.equal(B.is2D('datamatrix'), true, 'legacy DataMatrix rendering path remains');
+  assert.equal(B.is2D('qr'), true);
+  assert.equal(B.is2D('ean13'), false);
+  assert.equal(B.ean13('400638133393').text, '4006381333931');
+  assert.equal(B.ean8('9638507').text, '96385074');
+  assert.equal(B.sample('gs1-128'), '(10)AB123');
+  assert.equal(B.validate('gs1-128', B.sample('gs1-128')).ok, true, 'sample GS1 must be valid');
+  assert.equal(B.check('mod10', '1234567'), '8');
+  assert.equal(B.check('mod43', 'CODE39').length, 1);
+
+  // Legacy Code 39 Extended still encodes locally.
+  const ext = B.bars('code39ext', 'Item #42');
+  assert.ok(ext.mods.length > 0);
+  assert.equal(B.validate('code39ext', 'Item #42').ok, true);
+
+  // QR is generated locally (no network/CDN), and svg/png output is real.
+  const m = await B.qr(CODE, { ec: 'M' });
+  assert.equal(m.n, 21);
+  assert.equal(m.version, 1);
+  assert.equal(m.dark(0, 0), true);
+  const svg = await B.qrSvg(CODE);
+  assert.match(svg, /^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg"/);
+  assert.ok(svg.includes('viewBox="0 0 29 29"'));
+  assert.ok(svg.includes('<path d="M'));
+  const png = await B.imageDataUrl('qr', CODE);
+  assert.ok(png && png.startsWith('data:image/png'));
+  await assert.rejects(() => B.qr(''), /QR/);
+});
