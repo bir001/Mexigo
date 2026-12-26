@@ -1,8 +1,10 @@
-/* Five sample jewellery rat-tail label designs (step 3 of the label catalogue).
+/* 25 sample jewellery rat-tail label templates = 5 layouts x 5 content sets.
    UI-free UMD: window.MX_LABEL_SAMPLES in the browser, require() in Node.
-   Every compiled label uses the existing element schema and is accepted by the
-   fit engine's strict preflight (safe edges, fold/tail exclusion, text floors,
-   Data Matrix quiet zone/module floor, no overlap). */
+   Every template is compiled by one shared auto-fitting layout engine into the
+   existing element schema and accepted by the fit engine's strict preflight.
+   Printable area defaults (total over two equal sides):
+     92x12 = 50 mm, 100x15 = 58 mm; other stock sizes keep the existing geomFor
+     values. Custom sizes / custom print areas auto-fit through the same engine. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./label-fit.js'));
   else root.MX_LABEL_SAMPLES = factory(root.MX_LABEL_FIT);
@@ -11,66 +13,149 @@
   if (!Fit) throw new Error('MX_LABEL_FIT must be loaded before label-samples.js');
 
   const DPI = 203;
-  const TYPE = Object.freeze({
-    hero: Object.freeze({ fs: 3.0, lsp: 1.08, b: 1 }),
-    strong: Object.freeze({ fs: 2.8, lsp: 1.06, b: 1 }),
-    body: Object.freeze({ fs: 2.5, lsp: 1.05, b: 0 }),
-    bodyBold: Object.freeze({ fs: 2.5, lsp: 1.05, b: 1 }),
-    micro: Object.freeze({ fs: 2.1, lsp: 1.05, b: 0 }),
-    microBold: Object.freeze({ fs: 2.1, lsp: 1.05, b: 1 })
+  const DOT_MM = 25.4 / DPI;
+  const MARGIN = 1.0;              // 1 mm minimum clear margin on every side
+  const LSP = 1.15;                // single-line text box line spacing
+  const CODE_LSP = 1.1;
+  const MIN_FS = 17 * DOT_MM;      // 17 printer dots = 2.127 mm (> 1.8 mm floor)
+  const SAFETY = 1.04;             // small width reserve for real canvas fonts
+  const PAD_Y = 0.25;              // extra breathing room inside the 1 mm margin
+
+  const PRINT_WIDTH_OVERRIDES = Object.freeze({
+    '92x12': 50,
+    '100x15': 58
   });
-  const lineH = t => t.fs * t.lsp;
-  const HERO_H = lineH(TYPE.hero);
-  const STRONG_H = lineH(TYPE.strong);
-  const BODY_H = lineH(TYPE.body);
-  const MICRO_H = lineH(TYPE.micro);
 
   const SAMPLE_FIELDS = Object.freeze({
     shopName: 'Asha Jewels',
     item: 'Gold Ring',
-    purity: '22K 916',
+    purity: '22K',
+    weight: '8.420 g',
     grossWeight: '8.420 g',
     netWeight: '7.950 g',
     price: '₹42,500',
+    making: '₹850',
+    huid: 'AB1234',
     code: '001234567897',
     codeText: '001234567897'
   });
 
   const FIELD_LABELS = Object.freeze({
+    shopName: 'Shop',
+    item: 'Item',
     purity: 'Purity',
-    price: 'Price',
+    weight: 'Weight',
     grossWeight: 'Gross',
     netWeight: 'Net',
-    item: 'Item',
-    shopName: 'Shop'
+    price: 'Price',
+    making: 'Making',
+    huid: 'HUID',
+    codeText: 'Code'
   });
 
-  const DESIGNS = Object.freeze([
-    Object.freeze({ id: 'ledger', name: 'Ledger Classic', summary: 'Serif-free editorial header and an aligned label/value weight table; Data Matrix on the back.' }),
-    Object.freeze({ id: 'crest', name: 'Atelier Crest', summary: 'Centred boutique hierarchy with a double rule ornament and a scan panel beside the price.' }),
-    Object.freeze({ id: 'spotlight', name: 'Price Spotlight', summary: 'Knockout black price band, quiet item/purity block and compact G/N weight column.' }),
-    Object.freeze({ id: 'heritage', name: 'Heritage Banner', summary: 'Knockout shop banner, ruled fields and a bracketed Data Matrix beside the price and weights.' }),
-    Object.freeze({ id: 'split', name: 'Modern Split', summary: 'Vertical accent bar, right-aligned price/item/purity and a clean scan column with G/N weights.' })
+  function row(key, label, fields) {
+    return Object.freeze({ key: key, label: label, fields: Object.freeze(fields) });
+  }
+
+  const CONTENT_SETS = Object.freeze([
+    Object.freeze({
+      id: 'A',
+      name: 'Item + purity · weight · price',
+      rows: Object.freeze([
+        row('itemPurity', 'Item', ['item', 'purity']),
+        row('weight', 'Weight', ['weight']),
+        row('price', 'Price', ['price'])
+      ]),
+      priority: Object.freeze({ item: 100, purity: 45, weight: 70, price: 90 }),
+      highlight: 'price'
+    }),
+    Object.freeze({
+      id: 'B',
+      name: 'Item + purity · gross weight · net weight',
+      rows: Object.freeze([
+        row('itemPurity', 'Item', ['item', 'purity']),
+        row('grossWeight', 'Gross', ['grossWeight']),
+        row('netWeight', 'Net', ['netWeight'])
+      ]),
+      priority: Object.freeze({ item: 100, purity: 45, grossWeight: 70, netWeight: 80 }),
+      highlight: 'netWeight'
+    }),
+    Object.freeze({
+      id: 'C',
+      name: 'Shop name · item + purity · price',
+      rows: Object.freeze([
+        row('shopName', 'Shop', ['shopName']),
+        row('itemPurity', 'Item', ['item', 'purity']),
+        row('price', 'Price', ['price'])
+      ]),
+      priority: Object.freeze({ shopName: 75, item: 100, purity: 45, price: 90 }),
+      highlight: 'price'
+    }),
+    Object.freeze({
+      id: 'D',
+      name: 'Item + purity · weight · making charges',
+      rows: Object.freeze([
+        row('itemPurity', 'Item', ['item', 'purity']),
+        row('weight', 'Weight', ['weight']),
+        row('making', 'Making', ['making'])
+      ]),
+      priority: Object.freeze({ item: 100, purity: 45, weight: 70, making: 80 }),
+      highlight: 'making'
+    }),
+    Object.freeze({
+      id: 'E',
+      name: 'Item + purity · weight · HUID',
+      rows: Object.freeze([
+        row('itemPurity', 'Item', ['item', 'purity']),
+        row('weight', 'Weight', ['weight']),
+        row('huid', 'HUID', ['huid'])
+      ]),
+      priority: Object.freeze({ item: 100, purity: 45, weight: 70, huid: 80 }),
+      highlight: 'huid'
+    })
   ]);
 
-  function round2(n) { return Math.round(n * 1000) / 1000; }
+  const LAYOUTS = Object.freeze([
+    Object.freeze({ id: 1, key: 'left-equal', name: 'Left-aligned equal lines', summary: 'Three equal lines sharing one left edge.' }),
+    Object.freeze({ id: 2, key: 'centre-equal', name: 'Centred equal lines', summary: 'Three equal lines centred on the flap.' }),
+    Object.freeze({ id: 3, key: 'highlight', name: 'Large highlight, two smaller', summary: 'One highlighted line with two smaller supporting lines.' }),
+    Object.freeze({ id: 4, key: 'bold-first', name: 'Bold first line, two regular', summary: 'Bold first line followed by two regular lines.' }),
+    Object.freeze({ id: 5, key: 'columns', name: 'Aligned label/value columns', summary: 'Labels left-aligned and values right-aligned in two columns.' })
+  ]);
 
-  function shell(w, h) {
-    const L = {
-      name: 'Sample label', w: w, h: h, dpi: DPI, unit: 'mm', paper: 'gap', gap: 3,
-      mode: 'auto', dir: 0, tear: 'off', shape: 'rect', mirror: false, mirrorCopy: false,
-      flip: false, across: 1, gapMm: 3, bg: null, els: []
-    };
-    const g = Fit.geomFor(w, h);
-    if (g) L.rattail = g;
-    return L;
+  const DESIGNS = [];
+  LAYOUTS.forEach(function (layout) {
+    CONTENT_SETS.forEach(function (content) {
+      const number = DESIGNS.length + 1;
+      DESIGNS.push(Object.freeze({
+        id: 'l' + layout.id + '-' + content.id.toLowerCase(),
+        number: number,
+        layoutId: layout.id,
+        layoutKey: layout.key,
+        layoutName: layout.name,
+        contentId: content.id,
+        name: String(number).padStart(2, '0') + ' · ' + layout.name + ' — ' + content.id,
+        summary: layout.summary + ' Content set ' + content.id + ': ' + content.name + '.'
+      }));
+    });
+  });
+  Object.freeze(DESIGNS);
+
+  function round3(n) { return Math.round(n * 1000) / 1000; }
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function lineBox(fs, lsp) { return round3(fs * lsp + 0.01); }
+  function measure(textValue, fs, bold) {
+    return Fit.modelMeasureText(String(textValue == null ? '' : textValue), fs, { b: bold ? 1 : 0 }) * SAFETY + 0.02;
+  }
+  function boxFitsText(textValue, fs, bold, width) {
+    return measure(textValue, fs, bold) <= width + 1e-6;
   }
 
   function normalizeFields(input, codeOverride) {
     const src = Object.assign({}, SAMPLE_FIELDS, input || {});
     const code = String(codeOverride !== undefined ? codeOverride : (src.code || '')).trim();
     const out = {};
-    ['shopName', 'item', 'purity', 'grossWeight', 'netWeight', 'price', 'codeText'].forEach(function (k) {
+    ['shopName', 'item', 'purity', 'weight', 'grossWeight', 'netWeight', 'price', 'making', 'huid', 'codeText'].forEach(function (k) {
       const v = src[k];
       out[k] = v === undefined || v === null ? '' : String(v).trim();
     });
@@ -79,638 +164,420 @@
     return out;
   }
 
-  function bar(id, x, y, w, h) {
-    return {
-      id: id, type: 'shape', x: round2(x), y: round2(y), w: round2(w), h: round2(h),
-      kind: 'rect', fill: 'black', outlineMm: 0, rot: 0
-    };
-  }
-
-  function text(id, x, y, w, textValue, type, opts) {
-    const o = opts || {};
-    const h = lineH(type);
-    return {
-      id: id, type: 'text', x: round2(x), y: round2(y), w: round2(w), h: round2(h),
-      text: String(textValue), fs: type.fs, b: type.b ? 1 : 0, i: 0, u: 0,
-      al: o.al || 'l', font: o.font || 'sans', inv: o.inv ? 1 : 0,
-      lsp: type.lsp, ltr: 0, fit: 0,
-      field: o.field || undefined,
-      required: !!o.required,
-      textTier: o.required ? 'primary' : 'secondary',
-      humanCode: o.humanCode ? true : undefined
-    };
-  }
-
-  function dataMatrix(ctx) {
-    const m = Fit.datamatrixMetrics(ctx.code, { dpi: DPI, qz: 1 });
-    if (!m.ok) return { ok: false, error: m.error || 'Invalid Data Matrix value' };
-    ctx.allPreferred = ctx.regions.every(function (r) {
-      return r.w + 1e-6 >= m.preferredSideMm && r.h + 1e-6 >= m.preferredSideMm;
-    });
-    if (!ctx.allPreferred && !(m.minSideMm <= Math.min(ctx.front.w, ctx.front.h))) {
-      return { ok: false, error: 'Code does not fit the printable flap' };
+  function printAreaConfig(w, h, options) {
+    const pa = options && options.printArea;
+    if (pa !== undefined && pa !== null) {
+      let fold, tailStart, top = 0, bottom = 0;
+      if (typeof pa === 'number') {
+        const total = +pa;
+        if (!(total > 0) || !isFinite(total)) return null;
+        tailStart = clamp(total, 0.5, w);
+        fold = tailStart / 2;
+      } else if (typeof pa === 'object') {
+        let total = pa.total !== undefined ? +pa.total : (pa.printW !== undefined ? +pa.printW : (pa.width !== undefined ? +pa.width : NaN));
+        if (isFinite(total) && total > 0) {
+          tailStart = clamp(total, 0.5, w);
+          fold = pa.fold !== undefined ? +pa.fold : (pa.front !== undefined ? +pa.front : tailStart / 2);
+        } else {
+          fold = pa.fold !== undefined ? +pa.fold : (pa.front !== undefined ? +pa.front : w / 2);
+          tailStart = pa.tailStart !== undefined ? +pa.tailStart : (pa.back !== undefined ? fold + +pa.back : w);
+        }
+        if (!isFinite(fold) || !isFinite(tailStart) || fold <= 0 || tailStart <= 0) return null;
+        fold = clamp(fold, 0.25, w);
+        tailStart = clamp(tailStart, fold, w);
+        top = pa.top !== undefined ? +pa.top : 0;
+        bottom = pa.bottom !== undefined ? +pa.bottom : 0;
+        if (!isFinite(top) || !isFinite(bottom) || top < 0 || bottom < 0 || top + bottom >= h - 0.1) return null;
+      } else return null;
+      return { fold: fold, tailStart: tailStart, top: top, bottom: bottom };
     }
-    const tier = ctx.allPreferred ? 'preferred' : 'floor';
-    const side = ctx.allPreferred ? m.preferredSideMm : m.minSideMm;
-    const dots = ctx.allPreferred ? m.preferredDotsPerModule : m.minDotsPerModule;
-    return {
-      ok: true,
-      tier: tier,
-      side: side,
-      metrics: m,
-      element: function (x, y) {
-        return {
-          id: 'code-datamatrix', type: 'barcode', sym: 'datamatrix',
-          x: round2(x), y: round2(y), w: side, h: side,
-          text: ctx.code, qz: 1, show: 0, set: 'auto', fs: 0, rot: 0,
-          role: 'code', required: true, fit: 0,
-          moduleTier: tier, moduleDots: dots, moduleMm: side / m.totalModulesPerSide,
-          modulesPerSide: m.modulesPerSide, symbolModules: m.modulesPerSide,
-          quietModulesEach: m.quietModulesEach, quietModules: m.quietModules,
-          totalModulesPerSide: m.totalModulesPerSide, totalModules: m.totalModulesPerSide
-        };
-      }
-    };
-  }
-
-  function addCodeText(els, ctx, B, codeText, y, opts) {
-    const o = opts || {};
-    if (!codeText) return;
-    const type = TYPE.micro;
-    els.push(text('code-human', B.x, y, B.w, codeText, type, {
-      al: o.al || 'c', font: 'mono', field: 'codeText', humanCode: true
-    }));
-  }
-
-  function maxRows(h, rowH, gap) {
-    if (h + 1e-6 < rowH) return 0;
-    return Math.floor((h + gap + 1e-6) / (rowH + gap));
-  }
-
-  /* ---------- 1. Ledger Classic ----------
-     One strict printer-dot grid shared by both flaps:
-       - 203 dpi => 1 dot = 25.4/203 mm; all x/y/w/h/fs values are whole dots.
-       - Both flaps use the same 7-dot side/top/bottom frame and a 72-dot
-         content block vertically centred in that frame.
-       - Flap 1: three 20-dot text lines on a 26-dot pitch with one 2-dot
-         rule centred in the 6-dot gap between the shop and item lines.
-       - Flap 2: 48-dot Data Matrix on the left (16 modules x 3 dots incl.
-         1-module quiet zone), price top aligned to matrix top, two-row weight
-         table with labels left / values right, and the sans code line centred
-         under the full flap-2 block.
-     Text sizes: exactly two (20 dots bold/regular, 17 dots regular). */
-  const LEDGER_DOTS = Object.freeze({
-    dpi: DPI,
-    mm: 25.4 / DPI,
-    margin: 7,
-    flapDots: Object.freeze({ 55: 220, 38: 152 }),
-    blockH: 72,
-    linePitch: 26,
-    ruleY: 22,
-    ruleH: 2,
-    rowPitch: 18,
-    rowH: 17,
-    colGap: 2,
-    labelGap: 2,
-    codeGap: 2,
-    fontSize: Object.freeze({ display: 20, small: 17 })
-  });
-
-  function dmm(dots) { return dots * LEDGER_DOTS.mm; }
-
-  function ledgerGrid(w, h) {
+    const key = w + 'x' + h;
+    if (PRINT_WIDTH_OVERRIDES[key]) {
+      const total = PRINT_WIDTH_OVERRIDES[key];
+      return { fold: total / 2, tailStart: total, top: 0, bottom: 0 };
+    }
     const g = Fit.geomFor(w, h);
-    if (!g) return null;
-    const printW = g.printW;
-    const flapKey = printW === 55 ? 55 : printW === 38 ? 38 : null;
-    if (!flapKey) return null;
-    const flapDots = LEDGER_DOTS.flapDots[flapKey];
-    const heightDots = Math.round(h / LEDGER_DOTS.mm);
-    const margin = LEDGER_DOTS.margin;
-    const frontX = margin;
-    const backX = flapDots + margin;
-    const contentW = flapDots - margin * 2;
-    const frameTop = margin;
-    const frameBottom = heightDots - margin;
-    const frameH = frameBottom - frameTop;
-    return {
-      w: w, h: h, dpi: DPI, mm: LEDGER_DOTS.mm,
-      flapDots: flapDots,
-      heightDots: heightDots,
-      margin: margin,
-      frontX: frontX,
-      frontRight: frontX + contentW,
-      backX: backX,
-      backRight: backX + contentW,
-      contentW: contentW,
-      frameTop: frameTop,
-      frameBottom: frameBottom,
-      frameH: frameH
-    };
+    if (g) return { fold: g.fold, tailStart: g.printW, top: 0, bottom: 0 };
+    // Custom physical label with no explicit area: keep the existing stock rule.
+    const pw = w >= 90 ? 55 : w >= 62 ? 38 : Math.min(w, Math.round(w * 0.6 * 10) / 10);
+    const total = clamp(pw, Math.min(2, w), w);
+    return { fold: total / 2, tailStart: total, top: 0, bottom: 0 };
   }
 
-  function ledgerText(id, xD, yD, wD, hD, fsD, textValue, opts) {
+  function makeLabel(w, h, cfg, name) {
+    const L = {
+      name: name || 'Sample label', w: w, h: h, dpi: DPI, unit: 'mm', paper: 'gap', gap: 3,
+      mode: 'auto', dir: 0, tear: 'off', shape: 'rect', mirror: false, mirrorCopy: false,
+      flip: false, across: 1, gapMm: 3, bg: null, els: []
+    };
+    L.rattail = {
+      printW: round3(cfg.tailStart),
+      fold: round3(cfg.fold),
+      tail: round3(Math.max(0, w - cfg.tailStart))
+    };
+    if (cfg.top > 0 || cfg.bottom > 0) {
+      L.printArea = {
+        fold: round3(cfg.fold), front: round3(cfg.fold),
+        back: round3(cfg.tailStart - cfg.fold),
+        tailStart: round3(cfg.tailStart), top: round3(cfg.top), bottom: round3(cfg.bottom)
+      };
+    }
+    return L;
+  }
+
+  function makeText(id, x, y, w, h, textValue, fs, lsp, b, al, opts) {
     const o = opts || {};
-    const fs = dmm(fsD);
-    return {
+    const el = {
       id: id, type: 'text',
-      x: dmm(xD), y: dmm(yD), w: dmm(wD), h: dmm(hD),
-      text: String(textValue), fs: fs, b: o.b ? 1 : 0, i: 0, u: 0,
-      al: o.al || 'l', font: 'sans', inv: 0,
-      lsp: hD / fsD, ltr: 0, fit: 0,
+      x: round3(x), y: round3(y), w: round3(w), h: round3(h),
+      text: String(textValue), fs: round3(fs), b: b ? 1 : 0, i: 0, u: 0,
+      al: al || 'l', font: 'sans', inv: 0, lsp: lsp, ltr: 0, fit: 0,
       field: o.field || undefined,
-      required: !!o.required,
-      textTier: o.required ? 'primary' : 'secondary',
-      humanCode: o.humanCode ? true : undefined
+      required: false, textTier: 'secondary'
     };
+    if (o.fields) el.fields = o.fields.slice();
+    if (o.humanCode) el.humanCode = true;
+    return el;
   }
 
-  function ledgerBar(id, xD, yD, wD, hD) {
-    return {
-      id: id, type: 'shape',
-      x: dmm(xD), y: dmm(yD), w: dmm(wD), h: dmm(hD),
-      kind: 'rect', fill: 'black', outlineMm: 0, rot: 0
-    };
-  }
-
-  function buildLedger(ctx, inc) {
-    const f = ctx.fields;
-    const grid = ledgerGrid(ctx.w, ctx.h);
-    if (!grid) return null;
-    const els = [];
-    const D = LEDGER_DOTS;
-    const big = D.fontSize.display;
-    const small = D.fontSize.small;
-    // The grid block is fixed regardless of which optional fields are present.
-    const blockH = D.blockH;
-    const blockTop = grid.frameTop + (grid.frameH - blockH) / 2;
-    if (!Number.isInteger(blockTop)) return null;
-
-    // Flap 1 shared left edge, equal 26-dot line pitch, 2-dot rule in the gap.
-    if (inc.shopName) {
-      els.push(ledgerText('shop', grid.frontX, blockTop, grid.contentW,
-        big, big, f.shopName, { field: 'shopName', required: true, b: true }));
-    }
-    if (inc.shopName && inc.item) {
-      els.push(ledgerBar('rule-shop', grid.frontX, blockTop + D.ruleY, grid.contentW, D.ruleH));
-    }
-    if (inc.item) {
-      els.push(ledgerText('item', grid.frontX, blockTop + D.linePitch, grid.contentW,
-        big, big, f.item, { field: 'item', required: true, b: true }));
-    }
-    if (inc.purity) {
-      els.push(ledgerText('purity', grid.frontX, blockTop + D.linePitch * 2, grid.contentW,
-        big, big, f.purity, { field: 'purity', required: true }));
-    }
-
-    // Flap 2: Data Matrix on the left, one aligned text column beside it.
-    const dmSize = Math.round(ctx.dm.side / D.mm);
-    if (Math.abs(dmSize * D.mm - ctx.dm.side) > 1e-6) return null;
-    const dmEl = ctx.dm.element(dmm(grid.backX), dmm(blockTop));
-    dmEl.x = dmm(grid.backX);
-    dmEl.y = dmm(blockTop);
-    dmEl.w = dmm(dmSize);
-    dmEl.h = dmm(dmSize);
-    els.push(dmEl);
-
-    const colX = grid.backX + dmSize + D.colGap;
-    const colW = grid.backRight - colX;
-    if (colW <= 0) return null;
-
-    if (inc.price) {
-      els.push(ledgerText('back-price', colX, blockTop, colW, D.rowH, big, f.price, {
-        al: 'r', field: 'price', required: true, b: true
-      }));
-    }
-
-    // Two-column weight table: labels left, values right on one edge.
-    const weightRows = [];
-    if (inc.grossWeight) weightRows.push({ key: 'grossWeight', label: 'Gross', short: 'G', row: 1 });
-    if (inc.netWeight) weightRows.push({ key: 'netWeight', label: 'Net', short: 'N', row: 2 });
-    const fullLabels = weightRows.every(function (r) {
-      return ledgerMeasure(r.label, small) + ledgerMeasure(f[ r.key ], small) + D.labelGap <= colW;
-    });
-    let maxLabelDots = 0;
-    weightRows.forEach(function (r) {
-      const txt = fullLabels ? r.label : r.short;
-      maxLabelDots = Math.max(maxLabelDots, Math.ceil(ledgerMeasure(txt, small) - 1e-9));
-    });
-    const labelW = fullLabels ? Math.max(48, maxLabelDots) : Math.max(14, maxLabelDots);
-    const valX = colX + labelW + D.labelGap;
-    const valW = grid.backRight - valX;
-    if (valW <= 0) return null;
-    weightRows.forEach(function (r) {
-      const rowY = blockTop + D.rowPitch * r.row;
-      els.push(ledgerText('lbl-' + r.key, colX, rowY, labelW, D.rowH, small,
-        fullLabels ? r.label : r.short, { al: 'l' }));
-      els.push(ledgerText('val-' + r.key, valX, rowY, valW, D.rowH, small, f[r.key], {
-        al: 'r', field: r.key
-      }));
-    });
-
-    // Human-readable code: same sans family, solid black, centred under flap 2.
-    if (inc.codeText) {
-      const codeY = blockTop + D.rowPitch * 2 + D.rowH + D.codeGap;
-      els.push(ledgerText('code-human', grid.backX, codeY,
-        grid.contentW, small, small, f.codeText, {
-          al: 'c', field: 'codeText', humanCode: true
-        }));
-    }
-    return els;
-  }
-
-  // Conservative monospace-free model width used only to pick full vs short table
-  // labels; preflight performs the real width check on the finished element.
-  function ledgerMeasure(textValue, fsDots) {
-    const text = String(textValue == null ? '' : textValue);
-    let ratio = 0;
-    for (const ch of text) {
-      const cp = ch.codePointAt(0);
-      if (cp > 126) ratio += 0.72;
-      else if (ch === ' ') ratio += 0.32;
-      else if ('.liI!:;|,\''.indexOf(ch) >= 0) ratio += 0.3;
-      else if ('ftrj'.indexOf(ch) >= 0) ratio += 0.4;
-      else if ('mwMW@%#'.indexOf(ch) >= 0) ratio += 0.88;
-      else if (ch >= '0' && ch <= '9') ratio += 0.62;
-      else if (ch >= 'A' && ch <= 'Z') ratio += 0.68;
-      else if (ch >= 'a' && ch <= 'z') ratio += 0.56;
-      else ratio += 0.68;
-    }
-    return ratio * fsDots;
-  }
-
-  function libraryStack(els, ctx, x, y0, w, h, keys, inc, used, prefix) {
-    if (!keys.length) return;
-    const f = ctx.fields;
-    const gap = 0.15;
-    const total = keys.length * BODY_H + (keys.length - 1) * gap;
-    let y = y0 + Math.max(0, (h - total) / 2);
-    keys.forEach(function (key) {
-      const type = key === 'price' ? TYPE.bodyBold : TYPE.body;
-      const val = key === 'price'
-        ? f[key]
-        : (w >= 16 ? FIELD_LABELS[key] + ' ' + f[key] : (key === 'grossWeight' ? 'G ' : key === 'netWeight' ? 'N ' : '') + f[key]);
-      els.push(text(prefix + '-' + key, x, y, w, val, type, {
-        al: 'r', field: key, required: true
-      }));
-      used[key] = true;
-      y += BODY_H + gap;
-    });
-  }
-
-  /* ---------- 2. Atelier Crest ---------- */
-  function buildCrest(ctx, inc) {
-    const F = ctx.front, B = ctx.back, S = ctx.dm.side, f = ctx.fields;
-    const els = [];
-    const used = {};
-    let y = F.y;
-
-    if (inc.shopName) {
-      els.push(text('shop', F.x, y, F.w, f.shopName, TYPE.bodyBold, { al: 'c', field: 'shopName', required: true }));
-      used.shopName = true;
-      y += BODY_H + 0.12;
-      els.push(bar('orn-1', F.x + F.w * 0.32, y, F.w * 0.36, 0.16));
-      y += 0.16 + 0.10;
-      els.push(bar('orn-2', F.x + F.w * 0.14, y, F.w * 0.72, 0.16));
-      y += 0.16 + 0.14;
-    }
-    if (inc.item) {
-      els.push(text('item', F.x, y, F.w, f.item, TYPE.strong, { al: 'c', field: 'item', required: true }));
-      used.item = true;
-      y += STRONG_H + 0.12;
-    }
-    if (inc.purity) {
-      els.push(text('purity', F.x, y, F.w, f.purity, TYPE.body, { al: 'c', field: 'purity', required: true }));
-      used.purity = true;
-      y += BODY_H + 0.12;
-    }
-    if (inc.grossWeight && y + BODY_H <= F.y + F.h + 1e-6) {
-      els.push(text('gross', F.x, y, F.w, 'Gross ' + f.grossWeight, TYPE.body, { al: 'c', field: 'grossWeight', required: true }));
-      used.grossWeight = true;
-      y += BODY_H + 0.12;
-    }
-
-    let upperH = B.h;
-    if (inc.codeText) {
-      upperH -= MICRO_H + 0.18;
-      addCodeText(els, ctx, B, f.codeText, B.y + B.h - MICRO_H);
-      used.codeText = true;
-    }
-    if (upperH + 1e-6 < S) return null;
-    els.push(ctx.dm.element(B.x, B.y + (upperH - S) / 2));
-    const colX = B.x + S + 0.30;
-    const colW = B.w - S - 0.30;
-    const pool = ['price', 'grossWeight', 'netWeight'].filter(function (k) {
-      return inc[k] && !used[k];
-    });
-    const cap = maxRows(Math.min(upperH, S), BODY_H, 0.15);
-    const show = pool.slice(0, cap);
-    libraryStack(els, ctx, colX, B.y + (upperH - S) / 2, colW, S, show, inc, used, 'back');
-    return els;
-  }
-
-  /* ---------- 3. Price Spotlight ---------- */
-  function buildSpotlight(ctx, inc) {
-    const F = ctx.front, B = ctx.back, S = ctx.dm.side, f = ctx.fields;
-    const els = [];
-    const used = {};
-    let y = F.y;
-
-    if (inc.price) {
-      els.push(text('price-band', F.x, y, F.w, f.price, TYPE.hero, {
-        al: 'c', inv: true, field: 'price', required: true
-      }));
-      used.price = true;
-      y += HERO_H + 0.15;
-    }
-    if (inc.item) {
-      els.push(text('item', F.x, y, F.w, f.item, TYPE.strong, { al: 'l', field: 'item', required: true }));
-      used.item = true;
-      y += STRONG_H + 0.12;
-    }
-    if (inc.purity) {
-      els.push(text('purity', F.x, y, F.w, f.purity, TYPE.body, { al: 'l', field: 'purity', required: true }));
-      used.purity = true;
-      y += BODY_H + 0.12;
-    }
-
-    // Back: shop header, then code + weight column.
-    let by = B.y;
-    if (inc.shopName) {
-      els.push(text('shop', B.x, by, B.w, f.shopName, TYPE.bodyBold, { al: 'l', field: 'shopName', required: true }));
-      used.shopName = true;
-      by += BODY_H + 0.10;
-      els.push(bar('rule-shop', B.x, by, B.w, 0.14));
-      by += 0.14 + 0.14;
-    }
-    let availH = (B.y + B.h) - by;
-    let reserveCode = false;
-    if (inc.codeText && availH + 1e-6 >= S + 0.18 + MICRO_H) reserveCode = true;
-    const upperH = availH - (reserveCode ? MICRO_H + 0.18 : 0);
-    if (upperH + 1e-6 < S) return null;
-    const dmY = by + (upperH - S) / 2;
-    els.push(ctx.dm.element(B.x, dmY));
-    if (reserveCode) {
-      addCodeText(els, ctx, B, f.codeText, by + upperH + 0.18);
-      used.codeText = true;
-    }
-    const colX = B.x + S + 0.30;
-    const colW = B.w - S - 0.30;
-    const pool = ['grossWeight', 'netWeight'].filter(function (k) { return inc[k] && !used[k]; });
-    const cap = maxRows(Math.min(upperH, S), BODY_H, 0.15);
-    const show = pool.slice(0, cap);
-    const gap = 0.15;
-    const total = show.length * BODY_H + Math.max(0, show.length - 1) * gap;
-    let wy = by + (upperH - total) / 2;
-    show.forEach(function (key) {
-      const longLabel = FIELD_LABELS[key];
-      const full = colW >= 16 ? longLabel + ' ' + f[key] : (key === 'grossWeight' ? 'G ' : 'N ') + f[key];
-      els.push(text('back-' + key, colX, wy, colW, full, TYPE.body, {
-        al: 'l', field: key, required: true
-      }));
-      used[key] = true;
-      wy += BODY_H + gap;
-    });
-    return els;
-  }
-
-  /* ---------- 4. Heritage Banner ---------- */
-  function buildHeritage(ctx, inc) {
-    const F = ctx.front, B = ctx.back, S = ctx.dm.side, f = ctx.fields;
-    const els = [];
-    const used = {};
-    let y = F.y;
-
-    if (inc.shopName) {
-      els.push(text('shop-band', F.x, y, F.w, f.shopName, TYPE.bodyBold, {
-        al: 'c', inv: true, field: 'shopName', required: true
-      }));
-      used.shopName = true;
-      y += BODY_H + 0.14;
-    }
-    if (inc.item) {
-      els.push(text('item', F.x, y, F.w, f.item, TYPE.strong, { al: 'l', field: 'item', required: true }));
-      used.item = true;
-      y += STRONG_H + 0.10;
-    }
-    if (inc.purity) {
-      els.push(text('purity', F.x, y, F.w, f.purity, TYPE.body, { al: 'l', field: 'purity', required: true }));
-      used.purity = true;
-      y += BODY_H + 0.12;
-    }
-    // Optional aligned weight row on taller tags.
-    const rowGap = 0.15;
-    const cap = maxRows((F.y + F.h) - y, BODY_H, rowGap);
-    const labelCol = 6.4;
-    let placed = 0;
-    for (const key of ['grossWeight', 'netWeight']) {
-      if (!inc[key] || placed >= cap) continue;
-      const lh = lineH(TYPE.micro);
-      els.push(text('lbl-' + key, F.x, y + (BODY_H - lh) / 2, labelCol, FIELD_LABELS[key], TYPE.micro, { al: 'l' }));
-      els.push(text('val-' + key, F.x + labelCol + 0.25, y, F.w - labelCol - 0.25, f[key], TYPE.body, {
-        al: 'r', field: key, required: true
-      }));
-      used[key] = true;
-      y += BODY_H + rowGap;
-      placed++;
-    }
-
-    // Back: bracketed Data Matrix, human code below, price and weights at right.
-    let upperH = B.h;
-    if (inc.codeText) {
-      upperH -= MICRO_H + 0.18;
-      addCodeText(els, ctx, B, f.codeText, B.y + B.h - MICRO_H);
-      used.codeText = true;
-    }
-    if (upperH + 1e-6 < S + 0.48) return null;
-    const dmY = B.y + (upperH - S) / 2;
-    els.push(ctx.dm.element(B.x, dmY));
-    els.push(bar('brk-top', B.x, dmY - 0.12 - 0.12, S, 0.12));
-    els.push(bar('brk-bot', B.x, dmY + S + 0.12, S, 0.12));
-    const colX = B.x + S + 0.30;
-    const colW = B.w - S - 0.30;
-    const pool = ['price', 'grossWeight', 'netWeight'].filter(function (k) {
-      return inc[k] && !used[k];
-    });
-    const rcap = maxRows(upperH, BODY_H, 0.15);
-    const show = pool.slice(0, rcap);
-    const gap = 0.15;
-    const total = show.length * BODY_H + Math.max(0, show.length - 1) * gap;
-    let ry = B.y + (upperH - total) / 2;
-    show.forEach(function (key) {
-      let val = f[key];
-      if (key !== 'price' && colW >= 16) val = FIELD_LABELS[key] + ' ' + val;
-      else if (key !== 'price' && colW < 16) val = (key === 'grossWeight' ? 'G ' : 'N ') + val;
-      els.push(text('back-' + key, colX, ry, colW, val, key === 'price' ? TYPE.bodyBold : TYPE.body, {
-        al: 'l', field: key, required: true
-      }));
-      used[key] = true;
-      ry += BODY_H + gap;
-    });
-    return els;
-  }
-
-  /* ---------- 5. Modern Split ---------- */
-  function buildSplit(ctx, inc) {
-    const F = ctx.front, B = ctx.back, S = ctx.dm.side, f = ctx.fields;
-    const els = [];
-    const used = {};
-    let y = F.y;
-
-    // Full-height accent bar on the front flap.
-    els.push(bar('accent', F.x, F.y, 0.34, F.h));
-    const tx = F.x + 0.34 + 0.28;
-    const tw = F.w - 0.34 - 0.28;
-
-    if (inc.price) {
-      els.push(text('price', tx, y, tw, f.price, TYPE.hero, { al: 'r', field: 'price', required: true }));
-      used.price = true;
-      y += HERO_H + 0.12;
-    }
-    if (inc.item) {
-      els.push(text('item', tx, y, tw, f.item, TYPE.strong, { al: 'r', field: 'item', required: true }));
-      used.item = true;
-      y += STRONG_H + 0.10;
-    }
-    if (inc.purity) {
-      els.push(text('purity', tx, y, tw, f.purity, TYPE.body, { al: 'r', field: 'purity', required: true }));
-      used.purity = true;
-      y += BODY_H + 0.12;
-    }
-
-    // Back: shop right-aligned over a rule, code + weights below.
-    let by = B.y;
-    if (inc.shopName) {
-      els.push(text('shop', B.x, by, B.w, f.shopName, TYPE.bodyBold, { al: 'r', field: 'shopName', required: true }));
-      used.shopName = true;
-      by += BODY_H + 0.10;
-      els.push(bar('rule-shop', B.x, by, B.w, 0.14));
-      by += 0.14 + 0.14;
-    }
-    let availH = (B.y + B.h) - by;
-    let reserveCode = false;
-    if (inc.codeText && availH + 1e-6 >= S + 0.18 + MICRO_H) reserveCode = true;
-    const upperH = availH - (reserveCode ? MICRO_H + 0.18 : 0);
-    if (upperH + 1e-6 < S) return null;
-    const dmY = by + (upperH - S) / 2;
-    els.push(ctx.dm.element(B.x, dmY));
-    if (reserveCode) {
-      addCodeText(els, ctx, B, f.codeText, by + upperH + 0.18, { al: 'l' });
-      used.codeText = true;
-    }
-    const colX = B.x + S + 0.30;
-    const colW = B.w - S - 0.30;
-    const pool = ['grossWeight', 'netWeight'].filter(function (k) { return inc[k] && !used[k]; });
-    const cap = maxRows(Math.min(upperH, S), BODY_H, 0.15);
-    const show = pool.slice(0, cap);
-    const gap = 0.15;
-    const total = show.length * BODY_H + Math.max(0, show.length - 1) * gap;
-    let wy = by + (upperH - total) / 2;
-    show.forEach(function (key) {
-      const val = colW >= 16 ? FIELD_LABELS[key] + ' ' + f[key] : (key === 'grossWeight' ? 'G ' : 'N ') + f[key];
-      els.push(text('back-' + key, colX, wy, colW, val, TYPE.body, { al: 'l', field: key, required: true }));
-      used[key] = true;
-      wy += BODY_H + gap;
-    });
-    return els;
-  }
-
-  const BUILDERS = Object.freeze({
-    ledger: buildLedger,
-    crest: buildCrest,
-    spotlight: buildSpotlight,
-    heritage: buildHeritage,
-    split: buildSplit
-  });
-
-  // Lower-priority fields are dropped first when a tag is too small.
-  const DROP_PRIORITY = Object.freeze([
-    'codeText', 'netWeight', 'grossWeight', 'price', 'purity', 'item', 'shopName'
-  ]);
-  const PRIORITY_SCORE = Object.freeze({
-    shopName: 100, item: 95, purity: 85, price: 90,
-    grossWeight: 55, netWeight: 50, codeText: 40
-  });
-
-  function subsets() {
-    const keys = DROP_PRIORITY.slice();
+  function activeRows(content, fields, active) {
     const out = [];
-    for (let mask = (1 << keys.length) - 1; mask >= 0; mask--) {
-      const inc = {};
-      let score = 0;
-      keys.forEach(function (k, i) {
-        if (mask & (1 << i)) { inc[k] = true; score += PRIORITY_SCORE[k]; }
+    content.rows.forEach(function (def) {
+      const keys = def.fields.filter(function (k) { return active[k] && fields[k] !== ''; });
+      if (!keys.length) return;
+      const textValue = keys.map(function (k) { return fields[k]; }).join(' ');
+      out.push({
+        key: def.key, label: def.label, text: textValue,
+        fields: keys, primaryField: keys[0]
       });
-      out.push({ inc: inc, score: score, count: keys.filter(k => inc[k]).length });
-    }
-    out.sort(function (a, b) {
-      if (b.score !== a.score) return b.score - a.score;
-      return b.count - a.count;
     });
     return out;
   }
-  const SUBSETS = subsets();
+
+  function equalBlock(rows, layout, box) {
+    const n = rows.length;
+    function styles() {
+      return rows.map(function (r, i) {
+        return { b: layout.id === 4 && i === 0 ? 1 : 0, al: layout.id === 2 ? 'c' : 'l' };
+      });
+    }
+    const st = styles();
+    const fitH = box.h - 2 * PAD_Y;
+    if (!(fitH > 0)) return null;
+    let chosen = null;
+    for (let fs = 6.0; fs >= MIN_FS - 1e-6; fs -= 0.05) {
+      fs = round3(fs);
+      if (fs + 1e-6 < MIN_FS) break;
+      const h = lineBox(fs, LSP);
+      const gap = Math.max(0.28, fs * 0.16);
+      const totalH = n * h + (n - 1) * gap;
+      if (totalH > fitH - 0.01) continue;
+      let widthsOk = true;
+      for (let i = 0; i < n; i++) {
+        if (!boxFitsText(rows[i].text, fs, st[i].b, box.w)) { widthsOk = false; break; }
+      }
+      if (!widthsOk) continue;
+      chosen = { fs: fs, h: h, gap: gap, totalH: totalH, st: st };
+      break;
+    }
+    if (!chosen) return null;
+    const els = [];
+    let y = box.y + (box.h - chosen.totalH) / 2;
+    rows.forEach(function (r, i) {
+      els.push(makeText('line-' + r.key, box.x, y, box.w, chosen.h, r.text, chosen.fs, LSP,
+        chosen.st[i].b, chosen.st[i].al, { field: r.primaryField, fields: r.fields }));
+      y += chosen.h + chosen.gap;
+    });
+    return els;
+  }
+
+  function highlightBlock(rows, content, box) {
+    const n = rows.length;
+    let hi = rows.findIndex(function (r) { return r.key === content.highlight; });
+    if (hi < 0) hi = 0;
+    const RATIO = 1.35;
+    const fitH = box.h - 2 * PAD_Y;
+    if (!(fitH > 0)) return null;
+    let chosen = null;
+    for (let sfs = 4.0; sfs >= MIN_FS - 1e-6; sfs -= 0.05) {
+      sfs = round3(sfs);
+      const hfs = round3(sfs * RATIO);
+      if (sfs + 1e-6 < MIN_FS) break;
+      const gap = Math.max(0.28, sfs * 0.16);
+      let totalH = (n - 1) * gap;
+      let widthsOk = true;
+      for (let i = 0; i < n; i++) {
+        const fs = i === hi ? hfs : sfs;
+        const b = i === hi ? 1 : 0;
+        totalH += lineBox(fs, LSP);
+        if (!boxFitsText(rows[i].text, fs, b, box.w)) { widthsOk = false; break; }
+      }
+      if (!widthsOk || totalH > fitH - 0.01) continue;
+      chosen = { sfs: sfs, hfs: hfs, gap: gap, totalH: totalH, hi: hi };
+      break;
+    }
+    if (!chosen) return null;
+    const els = [];
+    let y = box.y + (box.h - chosen.totalH) / 2;
+    rows.forEach(function (r, i) {
+      const fs = i === chosen.hi ? chosen.hfs : chosen.sfs;
+      const b = i === chosen.hi ? 1 : 0;
+      const h = lineBox(fs, LSP);
+      els.push(makeText('line-' + r.key, box.x, y, box.w, h, r.text, fs, LSP,
+        b, 'l', { field: r.primaryField, fields: r.fields }));
+      y += h + chosen.gap;
+    });
+    return els;
+  }
+
+  function columnsBlock(rows, box) {
+    const n = rows.length;
+    const fitH = box.h - 2 * PAD_Y;
+    if (!(fitH > 0)) return null;
+    let chosen = null;
+    for (let fs = 6.0; fs >= MIN_FS - 1e-6; fs -= 0.05) {
+      fs = round3(fs);
+      if (fs + 1e-6 < MIN_FS) break;
+      let labelW = 0;
+      let valueW = 0;
+      for (let i = 0; i < n; i++) {
+        labelW = Math.max(labelW, measure(rows[i].label, fs, 0));
+        valueW = Math.max(valueW, measure(rows[i].text, fs, 1));
+      }
+      const gap = Math.max(0.30, fs * 0.18);
+      if (labelW + gap + valueW > box.w - 0.02) continue;
+      const h = lineBox(fs, LSP);
+      const rowGap = Math.max(0.28, fs * 0.16);
+      const totalH = n * h + (n - 1) * rowGap;
+      if (totalH > fitH - 0.01) continue;
+      chosen = { fs: fs, h: h, gap: gap, rowGap: rowGap, totalH: totalH, labelW: labelW };
+      break;
+    }
+    if (!chosen) return null;
+    const els = [];
+    const labelW = Math.ceil(chosen.labelW * 1000) / 1000;
+    const valueX = box.x + labelW + chosen.gap;
+    const valueW = box.w - labelW - chosen.gap;
+    let y = box.y + (box.h - chosen.totalH) / 2;
+    rows.forEach(function (r) {
+      els.push(makeText('lbl-' + r.key, box.x, y, labelW, chosen.h, r.label, chosen.fs, LSP,
+        0, 'l'));
+      els.push(makeText('val-' + r.key, valueX, y, valueW, chosen.h, r.text, chosen.fs, LSP,
+        1, 'r', { field: r.primaryField, fields: r.fields }));
+      y += chosen.h + chosen.rowGap;
+    });
+    return els;
+  }
+
+  function buildSide1(rows, layout, content, box) {
+    if (!rows.length) return null;
+    if (layout.id === 3) return highlightBlock(rows, content, box);
+    if (layout.id === 5) return columnsBlock(rows, box);
+    return equalBlock(rows, layout, box);
+  }
+
+  function makeDataMatrixElement(code, side, tier, dots, info, x, y) {
+    const sideR = round3(side);
+    return {
+      id: 'code-datamatrix', type: 'barcode', sym: 'datamatrix',
+      x: round3(x), y: round3(y), w: sideR, h: sideR,
+      text: code, qz: 1, show: 0, set: 'auto', fs: 0, rot: 0,
+      role: 'code', required: true, fit: 0,
+      moduleTier: tier, moduleDots: dots, moduleMm: side / info.totalModulesPerSide,
+      modulesPerSide: info.modulesPerSide, symbolModules: info.modulesPerSide,
+      quietModulesEach: info.quietModulesEach, quietModules: info.quietModules,
+      totalModulesPerSide: info.totalModulesPerSide, totalModules: info.totalModulesPerSide
+    };
+  }
+
+  function buildSide2(ctx, includeCode) {
+    const box = ctx.backBox;
+    const info = Fit.datamatrixMetrics(ctx.code, { dpi: ctx.dpi, qz: 1 });
+    if (!info.ok) return { error: info.error || 'Invalid Data Matrix value' };
+    const tiers = [
+      { tier: 'preferred', side: info.preferredSideMm, dots: info.preferredDotsPerModule },
+      { tier: 'floor', side: info.minSideMm, dots: info.minDotsPerModule }
+    ];
+    const attempts = [];
+    if (includeCode) attempts.push([0, true], [1, true]);
+    attempts.push([0, false], [1, false]);
+    const codeRatio = measure(ctx.fields.codeText, 1, 0) - 0.02;
+    for (let a = 0; a < attempts.length; a++) {
+      const ti = attempts[a][0];
+      const withCode = attempts[a][1];
+      const t = tiers[ti];
+      if (!(t.side > 0) || !isFinite(t.side)) continue;
+      const side = round3(t.side);
+      if (side > box.w + 1e-6 || side > box.h + 1e-6) continue;
+      let gap = 0.4;
+      let codeFs = 0;
+      let codeH = 0;
+      let codeY = 0;
+      if (withCode) {
+        const availH = box.h - side - gap;
+        if (availH + 1e-6 < MIN_FS * CODE_LSP) continue;
+        const maxHFs = (availH - 0.01) / CODE_LSP;
+        const maxWFs = (box.w - 0.02) / Math.max(1e-9, codeRatio);
+        codeFs = Math.floor(Math.min(2.8, maxHFs, maxWFs) * 100) / 100;
+        if (codeFs + 1e-6 < MIN_FS) continue;
+        codeH = lineBox(codeFs, CODE_LSP);
+        if (boxFitsText(ctx.fields.codeText, codeFs, 0, box.w) === false) continue;
+        if (codeH > availH + 1e-6) continue;
+      }
+      const totalH = side + (withCode ? gap + codeH : 0);
+      if (totalH > box.h + 1e-6) continue;
+      const dmY = box.y + (box.h - totalH) / 2;
+      const dmX = box.x + (box.w - side) / 2;
+      const els = [makeDataMatrixElement(ctx.code, side, t.tier, t.dots, info, dmX, dmY)];
+      let codeIncluded = false;
+      if (withCode) {
+        codeY = dmY + side + gap;
+        els.push(makeText('code-human', box.x, codeY, box.w, codeH, ctx.fields.codeText,
+          codeFs, CODE_LSP, 0, 'c', { field: 'codeText', humanCode: true }));
+        codeIncluded = true;
+      }
+      return {
+        els: els, tier: t.tier, side: side, dots: t.dots, metrics: info,
+        codeIncluded: codeIncluded, codeFs: codeFs
+      };
+    }
+    return null;
+  }
+
+  function buildTemplate(ctx, design, content, active, includeCode) {
+    const layout = LAYOUTS.find(function (l) { return l.id === design.layoutId; });
+    if (!layout) return null;
+    const rows = activeRows(content, ctx.fields, active);
+    const side1 = buildSide1(rows, layout, content, ctx.frontBox);
+    if (!side1) return null;
+    const side2 = buildSide2(Object.assign({}, ctx, { includeCode: includeCode }), includeCode);
+    if (!side2 || side2.error || !side2.els) return null;
+    const els = side1.concat(side2.els);
+    const included = [];
+    rows.forEach(function (r) {
+      r.fields.forEach(function (k) { if (included.indexOf(k) < 0) included.push(k); });
+    });
+    if (side2.codeIncluded && included.indexOf('codeText') < 0) included.push('codeText');
+    return {
+      els: els, rows: rows, side1: side1, side2: side2, included: included,
+      dm: { side: side2.side, tier: side2.tier, metrics: side2.metrics },
+      code: side2.els.find(function (e) { return e.role === 'code'; }),
+      codeText: side2.codeIncluded ? side2.els.find(function (e) { return e.humanCode; }) : null
+    };
+  }
 
   function compileSample(designId, size, fieldsInput, options) {
-    const design = DESIGNS.find(function (d) { return d.id === designId; });
-    if (!design) return { ok: false, designId: designId, reason: 'Unknown sample design "' + designId + '"', blockers: [] };
-    const w = Array.isArray(size) ? +size[0] : +size.w;
-    const h = Array.isArray(size) ? +size[1] : +size.h;
+    const design = DESIGNS.find(function (d) { return d.id === designId || d.number === designId; });
+    if (!design) return { ok: false, designId: designId, reason: 'Unknown sample template "' + designId + '"', blockers: [] };
+    const w = Array.isArray(size) ? +size[0] : (size && size.w !== undefined ? +size.w : +size);
+    const h = Array.isArray(size) ? +size[1] : (size && size.h !== undefined ? +size.h : +size);
     const opts = options || {};
     const dpi = +opts.dpi || DPI;
+    if (!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h)) {
+      return { ok: false, designId: design.id, design: design, reason: 'Label width and height must be positive', blockers: [] };
+    }
     const fields = normalizeFields(fieldsInput, opts.code);
-    if (!fields.code) return { ok: false, designId: designId, design: design, reason: 'Code is required', blockers: [] };
-    if (!Fit.isJewel(w, h)) return { ok: false, designId: designId, design: design, size: [w, h], reason: 'Not a jewellery rat-tail size', blockers: [] };
+    if (!fields.code) return { ok: false, designId: design.id, design: design, reason: 'Code is required', blockers: [] };
+    const cfg = printAreaConfig(w, h, opts);
+    if (!cfg) return { ok: false, designId: design.id, design: design, size: [w, h], reason: 'Custom printable area is invalid', blockers: [] };
 
-    const label = shell(w, h);
-    label.name = design.name + ' ' + w + '×' + h;
+    const label = makeLabel(w, h, cfg, design.name + ' ' + w + '×' + h);
     label.dpi = dpi;
     const geo = Fit.safeRegions(label);
     const front = geo.regions.find(function (r) { return r.id === 'front'; });
     const back = geo.regions.find(function (r) { return r.id === 'back'; });
-    if (!front || !back) return { ok: false, designId: designId, design: design, size: [w, h], reason: 'Rat-tail printable flaps are missing', blockers: [] };
-
-    const ctx = { w: w, h: h, dpi: dpi, fields: fields, code: fields.code, front: front, back: back, regions: geo.regions, allPreferred: false };
-    ctx.dm = dataMatrix(ctx);
-    if (!ctx.dm.ok) {
-      return {
-        ok: false, designId: designId, design: design, size: [w, h], dpi: dpi, reason: ctx.dm.error,
-        blockers: [{ type: 'code-fit', message: ctx.dm.error }]
-      };
+    if (!front || !back) {
+      return { ok: false, designId: design.id, design: design, size: [w, h], reason: 'Printable flaps are missing', blockers: [] };
     }
-    const builder = BUILDERS[design.id];
-    let lastBlockers = [];
-    for (const sub of SUBSETS) {
-      // Required design-side anchors (item, shop, purity, price) are kept ahead
-      // of the optional human-readable code line and weights by the sort above.
-      const els = builder(ctx, sub.inc);
-      if (!els) continue;
-      const trial = Object.assign({}, label, { els: els });
-      const pf = Fit.preflight(trial, { dpi: dpi });
-      if (!pf.ok) { lastBlockers = pf.issues; continue; }
-      const includedFields = [];
-      trial.els.forEach(function (e) {
-        if (e.type === 'text' && e.field && includedFields.indexOf(e.field) < 0) includedFields.push(e.field);
+    const A = geo.area;
+    const sideY = +A.top || 0;
+    const sideH = h - sideY - (+A.bottom || 0);
+    const frontSide = { x: 0, y: sideY, w: A.fold, h: sideH };
+    const backSide = { x: A.fold, y: sideY, w: A.tailStart - A.fold, h: sideH };
+    const frontBox = { x: frontSide.x + MARGIN, y: frontSide.y + MARGIN, w: frontSide.w - 2 * MARGIN, h: frontSide.h - 2 * MARGIN };
+    const backBox = { x: backSide.x + MARGIN, y: backSide.y + MARGIN, w: backSide.w - 2 * MARGIN, h: backSide.h - 2 * MARGIN };
+    if (!(frontBox.w > 0) || !(frontBox.h > 0) || !(backBox.w > 0) || !(backBox.h > 0)) {
+      return { ok: false, designId: design.id, design: design, size: [w, h], reason: 'Printable flaps are smaller than the 1 mm margins', blockers: [] };
+    }
+
+    const content = CONTENT_SETS.find(function (c) { return c.id === design.contentId; });
+    const layout = LAYOUTS.find(function (l) { return l.id === design.layoutId; });
+    const ctx = {
+      w: w, h: h, dpi: dpi, fields: fields, code: fields.code,
+      front: front, back: back, area: A, frontBox: frontBox, backBox: backBox
+    };
+
+    const contentFields = [];
+    content.rows.forEach(function (r) {
+      r.fields.forEach(function (k) {
+        if (fields[k] !== '' && contentFields.indexOf(k) < 0) contentFields.push(k);
       });
-      const allTextFields = ['shopName', 'item', 'purity', 'grossWeight', 'netWeight', 'price', 'codeText'];
+    });
+    const active = {};
+    contentFields.forEach(function (k) { active[k] = true; });
+    const dropOrder = contentFields.slice().sort(function (a, b) {
+      return content.priority[a] - content.priority[b];
+    });
+    const initialCode = fields.codeText !== '';
+    const droppedFields = [];
+    let lastBlockers = [];
+
+    function finish(activeMap, built, preflight) {
+      const includedFields = [];
+      contentFields.forEach(function (k) { if (activeMap[k]) includedFields.push(k); });
+      if (built.side2.codeIncluded) includedFields.push('codeText');
+      const dropped = droppedFields.slice();
+      if (initialCode && !built.side2.codeIncluded) dropped.push('codeText');
+      const labels = dropped.map(function (k) { return FIELD_LABELS[k] || k; });
+      const note = labels.length ? 'Omitted to fit: ' + labels.join(', ') : '';
+      const trialLabel = Object.assign({}, label, { els: built.els });
       return {
         ok: true,
         designId: design.id,
+        number: design.number,
         designName: design.name,
         design: design,
         size: [w, h],
         w: w, h: h, dpi: dpi,
-        label: trial,
-        els: trial.els,
-        code: trial.els.find(function (e) { return e.role === 'code'; }),
-        codeText: trial.els.find(function (e) { return e.humanCode; }) || null,
+        label: trialLabel,
+        els: built.els,
+        code: built.code,
+        codeText: built.codeText,
+        contentSet: design.contentId,
+        layoutId: design.layoutId,
         includedFields: includedFields,
-        droppedFields: allTextFields.filter(function (k) { return fields[k] !== '' && includedFields.indexOf(k) < 0; }),
-        dm: { side: ctx.dm.side, tier: ctx.dm.tier, metrics: ctx.dm.metrics },
-        preflight: pf,
+        droppedFields: dropped,
+        note: note,
+        dm: built.dm,
+        preflight: preflight,
+        printable: {
+          total: A.tailStart, front: A.fold, back: A.tailStart - A.fold,
+          tail: A.tail, top: sideY, bottom: +A.bottom || 0
+        },
         reason: null,
         blockers: []
       };
+    }
+
+    for (let step = 0; step <= dropOrder.length; step++) {
+      let includeCode = initialCode;
+      let built = buildTemplate(ctx, design, content, active, includeCode);
+      // If the code line cannot fit even at the minimum size, drop the code
+      // line first (lowest priority side-2 item) while keeping side-1 content.
+      if (!built && includeCode) {
+        includeCode = false;
+        built = buildTemplate(ctx, design, content, active, includeCode);
+      }
+      if (built) {
+        const trial = Object.assign({}, label, { els: built.els });
+        const pf = Fit.preflight(trial, { dpi: dpi, measureText: opts.measureText });
+        if (pf.ok) return finish(active, built, pf);
+        lastBlockers = pf.issues;
+      }
+      const next = dropOrder.find(function (k) { return active[k]; });
+      if (!next) break;
+      active[next] = false;
+      droppedFields.push(next);
     }
     return {
       ok: false, designId: design.id, designName: design.name, design: design,
@@ -724,12 +591,23 @@
     return DESIGNS.map(function (d) { return compileSample(d.id, size, fields, options); });
   }
 
+  function printWidthFor(w, h, options) {
+    const cfg = printAreaConfig(+w, +h, options || null);
+    return cfg ? { total: cfg.tailStart, front: cfg.fold, back: cfg.tailStart - cfg.fold } : null;
+  }
+
   return Object.freeze({
     DESIGNS: DESIGNS,
+    LAYOUTS: LAYOUTS,
+    CONTENT_SETS: CONTENT_SETS,
     SAMPLE_FIELDS: SAMPLE_FIELDS,
-    SAMPLE_SIZES: Object.freeze([[100, 15], [90, 12], [63, 11]]),
+    SAMPLE_SIZES: Object.freeze([[92, 12], [100, 15]]),
     JEWEL_SIZES: Fit.JEWEL_SIZES,
     DPI: DPI,
+    MARGIN: MARGIN,
+    MIN_FS: MIN_FS,
+    PRINT_WIDTH_OVERRIDES: PRINT_WIDTH_OVERRIDES,
+    printWidthFor: printWidthFor,
     compileSample: compileSample,
     compileAll: compileAll
   });

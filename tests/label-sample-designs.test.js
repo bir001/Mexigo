@@ -221,10 +221,157 @@ function allCases() {
 
 const CASES = allCases();
 
-test('all 5 sample designs compile and pass strict preflight on all 7 jewellery sizes', () => {
-  assert.equal(Samples.DESIGNS.length, 5);
-  assert.equal(Samples.JEWEL_SIZES.length, 7);
-  assert.equal(CASES.length, 35);
+const CONTENT_FIELDS = Object.freeze({
+  A: Object.freeze(['item', 'purity', 'weight', 'price']),
+  B: Object.freeze(['item', 'purity', 'grossWeight', 'netWeight']),
+  C: Object.freeze(['shopName', 'item', 'purity', 'price']),
+  D: Object.freeze(['item', 'purity', 'weight', 'making']),
+  E: Object.freeze(['item', 'purity', 'weight', 'huid'])
+});
+
+const FIELD_LABELS = Object.freeze({
+  shopName: 'Shop', item: 'Item', purity: 'Purity', weight: 'Weight',
+  grossWeight: 'Gross', netWeight: 'Net', price: 'Price', making: 'Making',
+  huid: 'HUID', codeText: 'Code'
+});
+
+const EXPECTED_PRINT_WIDTHS = Object.freeze({
+  '100x15': 58,
+  '92x12': 50,
+  '100x12': 55,
+  '92x15': 55,
+  '90x15': 55,
+  '90x12': 55,
+  '63x11': 38
+});
+
+function resFor(design, size, fields, options) {
+  const res = Samples.compileSample(design.id, size, fields || Samples.SAMPLE_FIELDS, options);
+  assert.equal(res.ok, true, design.id + ' ' + SIZE_LABEL(size) + ': ' + res.reason);
+  return res;
+}
+
+function frontEls(res) {
+  const fold = res.label.rattail.fold;
+  return res.els.filter(e => e.x < fold);
+}
+
+function backEls(res) {
+  const fold = res.label.rattail.fold;
+  return res.els.filter(e => e.x >= fold);
+}
+
+function frontTexts(res) {
+  return frontEls(res).filter(e => e.type === 'text');
+}
+
+function rowsByY(els) {
+  const map = new Map();
+  for (const e of els) {
+    const key = Math.round(e.y * 1000) / 1000;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(e);
+  }
+  return [...map.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([y, items]) => ({ y, items }));
+}
+
+function bounds(els) {
+  return {
+    xMin: Math.min.apply(null, els.map(e => e.x)),
+    xMax: Math.max.apply(null, els.map(e => e.x + e.w)),
+    yMin: Math.min.apply(null, els.map(e => e.y)),
+    yMax: Math.max.apply(null, els.map(e => e.y + e.h))
+  };
+}
+
+function contentFields(design) {
+  return CONTENT_FIELDS[design.contentId];
+}
+
+function expectedIncluded(design) {
+  return contentFields(design).concat(['codeText']);
+}
+
+function dropOrder(design) {
+  const content = Samples.CONTENT_SETS.find(c => c.id === design.contentId);
+  return contentFields(design).slice().sort((a, b) => content.priority[a] - content.priority[b]);
+}
+
+function assertGeometry(res, size, tag) {
+  const fold = res.label.rattail.fold;
+  const tailStart = res.label.rattail.printW;
+  const boxes = res.els.map(e => ({ id: e.id, b: Fit.bbox(e) }));
+  for (const item of boxes) {
+    const id = tag + ' ' + item.id;
+    const b = item.b;
+    assert.ok(b.w > 0 && b.h > 0, id + ' has positive size');
+    const onFront = b.x + b.w <= fold - 1 + EPS;
+    const onBack = b.x >= fold + 1 - EPS;
+    assert.ok(onFront || onBack, id + ' crosses fold or 1 mm fold margin: ' + JSON.stringify(b));
+    if (onFront) {
+      assert.ok(b.x >= 1 - EPS, id + ' front left margin');
+    } else {
+      assert.ok(b.x >= fold + 1 - EPS, id + ' back left margin');
+    }
+    assert.ok(b.x + b.w <= tailStart - 1 + EPS, id + ' right/tail margin');
+    assert.ok(b.y >= 1 - EPS, id + ' top margin');
+    assert.ok(b.y + b.h <= size[1] - 1 + EPS, id + ' bottom margin');
+  }
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      const a = boxes[i].b, b = boxes[j].b;
+      const ix = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+      const iy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+      if (ix > EPS && iy > EPS) {
+        assert.fail(tag + ': ' + boxes[i].id + ' overlaps ' + boxes[j].id + ' by ' +
+          ix.toFixed(3) + 'x' + iy.toFixed(3) + ' mm');
+      }
+    }
+  }
+}
+
+test('25 templates are 5 layouts x 5 content sets, numbered 1-25', () => {
+  assert.equal(Samples.LAYOUTS.length, 5);
+  assert.equal(Samples.CONTENT_SETS.length, 5);
+  assert.equal(Samples.DESIGNS.length, 25);
+  assert.deepEqual(Samples.DESIGNS.map(d => d.number), Array.from({ length: 25 }, (_, i) => i + 1));
+  assert.equal(new Set(Samples.DESIGNS.map(d => d.id)).size, 25);
+  assert.equal(new Set(Samples.DESIGNS.map(d => d.layoutId + ':' + d.contentId)).size, 25);
+  assert.equal(Samples.compileAll([100, 15], Samples.SAMPLE_FIELDS).length, 25);
+  for (let i = 0; i < Samples.DESIGNS.length; i++) {
+    const d = Samples.DESIGNS[i];
+    assert.equal(d.layoutId, Math.floor(i / 5) + 1, d.id + ' layout order');
+    assert.equal(d.contentId, 'ABCDE'[i % 5], d.id + ' content order');
+    assert.ok(d.name.indexOf(String(d.number).padStart(2, '0')) === 0, d.id + ' numbered name');
+    assert.ok(d.summary.length > 0, d.id + ' summary');
+  }
+});
+
+test('printable areas default to 50 mm for 92x12 and 58 mm for 100x15; other stock sizes keep current values', () => {
+  assert.deepEqual(Samples.SAMPLE_SIZES, [[92, 12], [100, 15]]);
+  for (const size of Samples.JEWEL_SIZES) {
+    const key = SIZE_LABEL(size);
+    const expected = EXPECTED_PRINT_WIDTHS[key];
+    const pw = Samples.printWidthFor(size[0], size[1]);
+    assert.equal(pw.total, expected, key + ' total');
+    assert.equal(pw.front, expected / 2, key + ' front');
+    assert.equal(pw.back, expected / 2, key + ' back');
+  }
+  for (const c of CASES) {
+    const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
+    const expected = EXPECTED_PRINT_WIDTHS[SIZE_LABEL(c.size)];
+    assert.equal(c.res.printable.total, expected, tag + ' printable total');
+    assert.equal(c.res.printable.front, expected / 2, tag + ' printable front');
+    assert.equal(c.res.printable.back, expected / 2, tag + ' printable back');
+    assert.equal(c.res.label.rattail.printW, expected, tag + ' rattail printW');
+    assert.equal(c.res.label.rattail.fold, expected / 2, tag + ' rattail fold');
+  }
+});
+
+test('all 25 templates compile and pass strict preflight on all 7 jewellery sizes', () => {
+  assert.equal(CASES.length, 175);
   for (const c of CASES) {
     const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
     assert.equal(c.res.ok, true, tag + ': ' + c.res.reason);
@@ -233,350 +380,272 @@ test('all 5 sample designs compile and pass strict preflight on all 7 jewellery 
     assert.equal(c.res.label.w, c.size[0], tag);
     assert.equal(c.res.label.h, c.size[1], tag);
     assert.ok(c.res.els.length > 0, tag);
-  }
-});
-
-test('elements stay inside safe front/back flaps, clear of fold and tail, on all 7 sizes', () => {
-  for (const c of CASES) {
-    const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    const label = c.res.label;
-    const geo = Fit.safeRegions(label);
-    const regions = geo.regions;
-    assert.ok(regions.length >= 2, tag + ' has front and back regions');
-    const fold = geo.area.fold;
-    const tailStart = geo.area.tailStart;
-    assert.ok(tailStart > fold, tag + ' tail starts after fold');
-    for (const e of c.res.els) {
-      const b = Fit.bbox(e);
-      const id = tag + ' element ' + e.id;
-      assert.ok(b.w > 0 && b.h > 0, id + ' has positive size');
-      const inside = regions.some(r =>
-        b.x >= r.x - EPS && b.y >= r.y - EPS &&
-        b.x + b.w <= r.x + r.w + EPS && b.y + b.h <= r.y + r.h + EPS);
-      assert.ok(inside, id + ' outside safe flaps: ' + JSON.stringify(b));
-      // Explicitly never crosses the fold or touches the non-printable tail.
-      assert.ok(b.x + b.w <= fold - 0.8 + EPS || b.x >= fold + 0.8 - EPS, id + ' crosses fold');
-      assert.ok(b.x + b.w <= tailStart - 0.8 + EPS, id + ' enters tail');
-      assert.ok(b.y >= 0.8 - EPS && b.y + b.h <= c.size[1] - 0.8 + EPS, id + ' violates safe edge');
+    assert.equal(c.res.els.some(e => e.type === 'line'), false, tag + ' has no decorative lines');
+    assert.equal(c.res.els.filter(e => e.role === 'code').length, 1, tag + ' has one Data Matrix');
+    assert.equal(c.res.els.filter(e => e.humanCode).length, 1, tag + ' has one code number');
+    for (const t of c.res.els.filter(e => e.type === 'text')) {
+      assert.ok(+t.fs >= 1.8 - EPS, tag + ' ' + t.id + ' font ' + t.fs + ' mm below 1.8 mm');
+      assert.ok(+t.fs >= Fit.EFFECTIVE_TEXT_FLOORS.secondary - EPS,
+        tag + ' ' + t.id + ' font ' + t.fs + ' mm below the secondary floor');
+      assert.equal(+t.fit || 0, 0, tag + ' ' + t.id + ' must not use shrink-to-fit');
+      assert.equal(t.font, 'sans', tag + ' ' + t.id + ' uses the shared sans family');
+      assert.notEqual(t.inv, 1, tag + ' ' + t.id + ' is solid black, not knockout');
     }
   }
 });
 
-test('no two elements overlap on any sample size', () => {
+test('elements stay inside the 1 mm margin, clear of fold and tail, and never overlap on all 175 cases', () => {
+  for (const c of CASES) {
+    assertGeometry(c.res, c.size, c.design.id + ' ' + SIZE_LABEL(c.size));
+  }
+});
+
+test('side 1 uses at most 3 lines, is vertically centred, and follows each layout alignment rule', () => {
   for (const c of CASES) {
     const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    const boxes = c.res.els.map(e => ({ id: e.id, b: Fit.bbox(e) }));
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i].b, b = boxes[j].b;
-        const ix = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
-        const iy = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
-        if (ix > EPS && iy > EPS) {
-          assert.fail(tag + ': ' + boxes[i].id + ' overlaps ' + boxes[j].id + ' by ' + ix.toFixed(3) + 'x' + iy.toFixed(3) + ' mm');
+    const res = c.res;
+    const front = frontTexts(res);
+    assert.ok(front.length > 0, tag + ' has side 1 text');
+    const rows = rowsByY(front);
+    assert.ok(rows.length <= 3, tag + ' has ' + rows.length + ' lines (max 3)');
+
+    const fb = bounds(front);
+    assert.ok(Math.abs((fb.yMin + fb.yMax) / 2 - c.size[1] / 2) < 0.01, tag + ' front block vertically centred');
+    const bb = bounds(backEls(res));
+    assert.ok(Math.abs((bb.yMin + bb.yMax) / 2 - c.size[1] / 2) < 0.01, tag + ' back block vertically centred');
+
+    const layout = c.design.layoutId;
+    if (layout === 1 || layout === 2 || layout === 4) {
+      const expectedAl = layout === 2 ? 'c' : 'l';
+      const first = front[0];
+      for (const t of front) {
+        assert.equal(t.al, expectedAl, tag + ' ' + t.id + ' alignment');
+        assert.ok(Math.abs(t.x - first.x) < EPS, tag + ' ' + t.id + ' shares left edge');
+        assert.ok(Math.abs(t.w - first.w) < EPS, tag + ' ' + t.id + ' shares line width');
+        assert.ok(Math.abs(t.fs - first.fs) < EPS, tag + ' ' + t.id + ' equal line size');
+        if (layout === 4) {
+          assert.equal(t.b, rows[0].items.indexOf(t) >= 0 ? 1 : 0, tag + ' ' + t.id + ' bold-first rule');
+        } else {
+          assert.equal(t.b, 0, tag + ' ' + t.id + ' regular weight');
         }
+      }
+      for (let i = 2; i < rows.length; i++) {
+        const p1 = rows[1].y - rows[0].y;
+        const p2 = rows[i].y - rows[i - 1].y;
+        assert.ok(Math.abs(p1 - p2) < 0.002, tag + ' equal line pitch');
+      }
+    } else if (layout === 3) {
+      const bold = front.filter(t => t.b === 1);
+      assert.equal(bold.length, 1, tag + ' has one highlight line');
+      const hi = bold[0];
+      for (const t of front) {
+        if (t === hi) continue;
+        assert.equal(t.b, 0, tag + ' ' + t.id + ' supporting line is regular');
+        assert.ok(hi.fs > t.fs + EPS, tag + ' highlight is larger than supporting lines');
+      }
+      const content = Samples.CONTENT_SETS.find(x => x.id === c.design.contentId);
+      const highlightValue = Samples.SAMPLE_FIELDS[content.highlight];
+      assert.ok(hi.text.indexOf(highlightValue) >= 0, tag + ' highlight shows ' + content.highlight);
+    } else if (layout === 5) {
+      const labels = front.filter(t => t.field === undefined);
+      const values = front.filter(t => t.field !== undefined);
+      assert.equal(labels.length, values.length, tag + ' label/value pairs');
+      assert.ok(labels.length > 0 && labels.length <= 3, tag + ' has 1-3 rows');
+      const labelX = labels[0].x;
+      const valueRight = values[0].x + values[0].w;
+      const fs0 = labels[0].fs;
+      for (const l of labels) {
+        assert.equal(l.al, 'l', tag + ' label left aligned');
+        assert.ok(Math.abs(l.x - labelX) < EPS, tag + ' labels share left edge');
+        assert.ok(Math.abs(l.fs - fs0) < EPS, tag + ' labels share size');
+      }
+      for (const v of values) {
+        assert.equal(v.al, 'r', tag + ' value right aligned');
+        assert.ok(Math.abs((v.x + v.w) - valueRight) < EPS, tag + ' values share right edge');
+        assert.ok(Math.abs(v.fs - fs0) < EPS, tag + ' values share size');
+      }
+      assert.ok(Math.abs(labelX - 1) < EPS, tag + ' labels start at 1 mm left margin');
+      assert.ok(Math.abs(valueRight - (res.label.rattail.fold - 1)) < EPS, tag + ' values end at 1 mm right margin');
+      for (const row of rows) {
+        assert.equal(row.items.length, 2, tag + ' each row has label and value');
+        const l = row.items.find(t => t.field === undefined);
+        const v = row.items.find(t => t.field !== undefined);
+        assert.ok(l && v, tag + ' row has label and value');
+        assert.ok(Math.abs(l.y - v.y) < EPS, tag + ' label/value row aligned');
+        assert.ok(v.x > l.x + l.w - EPS, tag + ' value column clears label column');
       }
     }
   }
 });
 
-test('text meets minimum readable size, never shrinks, and core fields stay on small tags', () => {
+test('side 2 has one Data Matrix and a centred code number on every size', () => {
   for (const c of CASES) {
     const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    const texts = c.res.els.filter(e => e.type === 'text');
-    assert.ok(texts.length > 0, tag);
-    for (const t of texts) {
-      assert.ok(+t.fs >= 1.8, tag + ' ' + t.id + ' font ' + t.fs + ' mm below 1.8 mm');
-      assert.equal(+t.fit || 0, 0, tag + ' ' + t.id + ' must not use shrink-to-fit');
-      assert.ok(t.text && t.text.length > 0, tag + ' ' + t.id + ' has text');
-    }
-    for (const key of CORE_FIELDS) {
-      assert.ok(c.res.includedFields.indexOf(key) >= 0, tag + ' should keep core field ' + key);
-    }
-  }
-  for (const design of Samples.DESIGNS) {
-    const large = CASES.find(c => c.design.id === design.id && c.size[0] === 100 && c.size[1] === 15).res;
-    const small = CASES.find(c => c.design.id === design.id && c.size[0] === 63 && c.size[1] === 11).res;
-    const minFs = res => Math.min.apply(null, res.els.filter(e => e.type === 'text').map(e => +e.fs));
-    if (design.id === 'ledger') {
-      // Ledger Classic fits all seven fields on 63x11; an oversized code line is dropped whole.
-      assert.deepEqual(small.droppedFields, [], 'ledger keeps all fields on 63x11');
-    } else {
-      assert.ok(small.droppedFields.length > 0, design.id + ' drops lower-priority fields on 63x11');
-    }
-    assert.ok(minFs(small) >= minFs(large) - EPS, design.id + ' must drop fields instead of shrinking text on 63x11');
-  }
-});
-
-test('Data Matrix fits the preferred module tier with quiet zone on every size', () => {
-  for (const c of CASES) {
-    const tag = c.design.id + ' ' + SIZE_LABEL(c.size);
-    const codes = c.res.els.filter(e => e.role === 'code');
-    assert.equal(codes.length, 1, tag + ' has exactly one code symbol');
+    const res = c.res;
+    const back = backEls(res);
+    const dms = back.filter(e => e.role === 'code');
+    const codes = back.filter(e => e.humanCode);
+    assert.equal(dms.length, 1, tag + ' has one Data Matrix');
+    assert.equal(codes.length, 1, tag + ' has one code number');
+    assert.equal(back.filter(e => e.type === 'text').length, 1, tag + ' has only the code text on side 2');
+    const dm = dms[0];
     const code = codes[0];
-    assert.equal(code.type, 'barcode');
-    assert.equal(code.sym, 'datamatrix');
-    assert.equal(code.text, Samples.SAMPLE_FIELDS.code);
-    assert.ok(Math.abs(code.w - code.h) < EPS, tag + ' Data Matrix must be square');
-    assert.ok(code.qz >= 1, tag + ' quiet zone >= 1 module');
 
-    const metrics = Fit.datamatrixMetrics(Samples.SAMPLE_FIELDS.code, { dpi: DPI, qz: code.qz });
+    assert.equal(dm.type, 'barcode');
+    assert.equal(dm.sym, 'datamatrix');
+    assert.equal(dm.text, Samples.SAMPLE_FIELDS.code);
+    assert.ok(Math.abs(dm.w - dm.h) < EPS, tag + ' Data Matrix must be square');
+    assert.ok(dm.qz >= 1, tag + ' quiet zone >= 1 module');
+    const metrics = Fit.datamatrixMetrics(Samples.SAMPLE_FIELDS.code, { dpi: DPI, qz: dm.qz });
     assert.equal(metrics.ok, true, tag + ' Data Matrix metrics valid');
-    assert.equal(code.moduleTier, 'preferred', tag + ' uses preferred 3-dot module');
-    assert.ok(code.moduleDots >= metrics.preferredDotsPerModule, tag + ' module dots below preferred tier');
-    assert.ok(code.moduleMm >= metrics.preferredModuleMm - EPS, tag + ' module size below preferred tier');
-    assert.ok(code.w >= metrics.preferredSideMm - EPS, tag + ' symbol side below preferred tier');
-    assert.ok(Math.abs(code.w - metrics.totalModulesPerSide * (code.w / metrics.totalModulesPerSide)) < 1e-6);
-    assert.equal(code.quietModulesEach, 1, tag + ' one-module quiet zone on each side');
-    assert.equal(code.totalModulesPerSide, metrics.totalModulesPerSide, tag);
-    assert.equal(code.modulesPerSide, metrics.modulesPerSide, tag);
+    assert.equal(dm.moduleTier, 'preferred', tag + ' uses preferred 3-dot module');
+    assert.ok(dm.moduleDots >= metrics.preferredDotsPerModule, tag + ' module dots below preferred tier');
+    assert.ok(dm.moduleMm >= metrics.preferredModuleMm - EPS, tag + ' module size below preferred tier');
+    assert.ok(dm.w >= metrics.preferredSideMm - EPS, tag + ' symbol side below preferred tier');
+    assert.equal(dm.quietModulesEach, 1, tag + ' one-module quiet zone on each side');
+    assert.equal(dm.totalModulesPerSide, metrics.totalModulesPerSide, tag);
+    assert.equal(dm.modulesPerSide, metrics.modulesPerSide, tag);
 
-    const matrix = Codecs.datamatrixMatrix(Samples.SAMPLE_FIELDS.code, { qz: code.qz });
+    const matrix = Codecs.datamatrixMatrix(Samples.SAMPLE_FIELDS.code, { qz: dm.qz });
     assert.equal(matrix.ok, true, tag + ' ECC200 encode');
     const decoded = matrix.decode();
     assert.equal(decoded.ok, true, tag + ' ECC200 self-check');
     assert.equal(decoded.ecValid, true, tag + ' ECC200 error correction valid');
     assert.equal(decoded.value, Samples.SAMPLE_FIELDS.code, tag + ' decoded code matches');
 
-    const b = Fit.bbox(code);
-    const geo = Fit.safeRegions(c.res.label);
-    const back = geo.regions.find(r => r.id === 'back');
-    assert.ok(back, tag + ' back flap region');
-    assert.ok(b.x >= back.x - EPS && b.y >= back.y - EPS &&
-      b.x + b.w <= back.x + back.w + EPS && b.y + b.h <= back.y + back.h + EPS,
-    tag + ' Data Matrix inside back safe flap');
-  }
-});
-
-const DOT_MM = 25.4 / DPI;
-const LM = Object.freeze({
-  margin: 7, blockH: 72, display: 20, small: 17, linePitch: 26,
-  ruleY: 22, ruleH: 2, rowPitch: 18, rowH: 17, colGap: 2, labelGap: 2, codeGap: 2
-});
-
-function mmToDots(v) { return v / DOT_MM; }
-function isWholeDot(v) { const d = mmToDots(v); return Math.abs(d - Math.round(d)) < 1e-6; }
-function dotsOf(v) { return Math.round(mmToDots(v)); }
-function ledgerRes(size, fields) {
-  const res = Samples.compileSample('ledger', size, fields || Samples.SAMPLE_FIELDS);
-  assert.equal(res.ok, true, 'ledger ' + SIZE_LABEL(size) + ': ' + res.reason);
-  return res;
-}
-function ledgerEl(res, id) {
-  const e = res.els.find(el => el.id === id);
-  assert.ok(e, 'ledger ' + SIZE_LABEL(res.size) + ' missing ' + id);
-  return e;
-}
-function ledgerFlapDots(size) {
-  const g = Fit.geomFor(size[0], size[1]);
-  return Math.round((g.printW / 2) / DOT_MM);
-}
-function ledgerFront(res) {
-  return res.els.filter(e => ['shop', 'rule-shop', 'item', 'purity'].indexOf(e.id) >= 0);
-}
-function ledgerBack(res) {
-  return res.els.filter(e => ['shop', 'rule-shop', 'item', 'purity'].indexOf(e.id) < 0);
-}
-function ledgerBounds(els) {
-  return {
-    xMin: Math.min.apply(null, els.map(e => mmToDots(e.x))),
-    xMax: Math.max.apply(null, els.map(e => mmToDots(e.x + e.w))),
-    yMin: Math.min.apply(null, els.map(e => mmToDots(e.y))),
-    yMax: Math.max.apply(null, els.map(e => mmToDots(e.y + e.h)))
-  };
-}
-
-test('Ledger Classic snaps every element to the 203 dpi dot grid and centres one shared block on both flaps', () => {
-  for (const size of Samples.JEWEL_SIZES) {
-    const tag = 'ledger ' + SIZE_LABEL(size);
-    const res = ledgerRes(size);
-    const flapDots = ledgerFlapDots(size);
-    const heightDots = Math.round(size[1] / DOT_MM);
-
-    for (const e of res.els) {
-      for (const key of ['x', 'y', 'w', 'h']) {
-        assert.ok(isWholeDot(e[key]), tag + ' ' + e.id + '.' + key + ' is not a whole dot: ' + e[key]);
-      }
-      if (e.type === 'text') {
-        assert.ok(isWholeDot(e.fs), tag + ' ' + e.id + '.fs is not a whole dot: ' + e.fs);
-        assert.ok(Math.abs(e.lsp - e.h / e.fs) < 1e-9, tag + ' ' + e.id + ' line box does not match its grid height');
-      }
-    }
-    const sizes = [...new Set(res.els.filter(e => e.type === 'text').map(e => dotsOf(e.fs)))];
-    assert.ok(sizes.length <= 3, tag + ' uses ' + sizes.length + ' text sizes');
-    assert.deepEqual(sizes.sort((a, b) => a - b), [LM.small, LM.display], tag + ' text sizes');
-
-    const front = ledgerBounds(ledgerFront(res));
-    const back = ledgerBounds(ledgerBack(res));
-    assert.equal(front.xMin, LM.margin, tag + ' front left margin');
-    assert.equal(flapDots - front.xMax, LM.margin, tag + ' front right margin');
-    assert.equal(back.xMin, flapDots + LM.margin, tag + ' back left margin');
-    assert.equal(2 * flapDots - back.xMax, LM.margin, tag + ' back right margin');
-
-    assert.equal(front.yMin, back.yMin, tag + ' flaps share the top content line');
-    assert.equal(front.yMax, back.yMax, tag + ' flaps share the bottom content line');
-    assert.equal(front.yMax - front.yMin, LM.blockH, tag + ' front block height');
-    assert.equal(back.yMax - back.yMin, LM.blockH, tag + ' back block height');
-    assert.equal(front.yMin, heightDots - front.yMax, tag + ' content vertically centred');
-    assert.equal(back.yMin, heightDots - back.yMax, tag + ' flap 2 content vertically centred');
-    assert.equal(front.yMin - LM.margin, (heightDots - LM.margin) - front.yMax, tag + ' centred inside the frame');
-    assert.equal(back.yMin - LM.margin, (heightDots - LM.margin) - back.yMax, tag + ' flap 2 centred inside the frame');
-  }
-});
-
-test('Ledger Classic flap 1 has one left edge, equal line pitch and >= 2 dot rule gaps on all 7 sizes', () => {
-  for (const size of Samples.JEWEL_SIZES) {
-    const tag = 'ledger ' + SIZE_LABEL(size);
-    const res = ledgerRes(size);
-    const shop = ledgerEl(res, 'shop');
-    const item = ledgerEl(res, 'item');
-    const purity = ledgerEl(res, 'purity');
-    const rule = ledgerEl(res, 'rule-shop');
-    const frontTexts = [shop, item, purity];
-    const flapDots = ledgerFlapDots(size);
-    const contentWDots = flapDots - 2 * LM.margin;
-
-    for (const t of frontTexts) {
-      assert.equal(t.al, 'l', tag + ' ' + t.id + ' left aligned');
-      assert.equal(dotsOf(t.x), LM.margin, tag + ' ' + t.id + ' shares the left edge');
-      assert.equal(dotsOf(t.w), contentWDots, tag + ' ' + t.id + ' spans the content width');
-      assert.equal(dotsOf(t.fs), LM.display, tag + ' ' + t.id + ' display size');
-      assert.equal(dotsOf(t.h), LM.display, tag + ' ' + t.id + ' line box');
-    }
-    assert.equal(dotsOf(rule.x), LM.margin, tag + ' rule shares the left edge');
-    assert.equal(dotsOf(rule.w), contentWDots, tag + ' rule spans the content width');
-    assert.equal(dotsOf(rule.h), LM.ruleH, tag + ' rule height');
-    assert.equal(rule.fill, 'black', tag + ' rule is solid black');
-
-    const yShop = dotsOf(shop.y), yItem = dotsOf(item.y), yPurity = dotsOf(purity.y);
-    assert.equal(yItem - yShop, LM.linePitch, tag + ' shop-to-item pitch');
-    assert.equal(yPurity - yItem, LM.linePitch, tag + ' item-to-purity pitch');
-    assert.equal(dotsOf(rule.y), yShop + LM.ruleY, tag + ' rule sits in the shop/item gap');
-
-    for (const t of frontTexts) {
-      const tTop = dotsOf(t.y), tBottom = tTop + dotsOf(t.h);
-      const rTop = dotsOf(rule.y), rBottom = rTop + dotsOf(rule.h);
-      const gap = rTop >= tBottom ? rTop - tBottom : tTop >= rBottom ? tTop - rBottom : -1;
-      assert.ok(gap >= 2, tag + ' rule gap to ' + t.id + ' is ' + gap + ' dots (need >= 2)');
-    }
-  }
-});
-
-test('Ledger Classic flap 2 puts Data Matrix on the left with price top and weight baseline aligned on all 7 sizes', () => {
-  for (const size of Samples.JEWEL_SIZES) {
-    const tag = 'ledger ' + SIZE_LABEL(size);
-    const res = ledgerRes(size);
-    const flapDots = ledgerFlapDots(size);
-    const dm = ledgerEl(res, 'code-datamatrix');
-    const price = ledgerEl(res, 'back-price');
-    const lblGross = ledgerEl(res, 'lbl-grossWeight');
-    const valGross = ledgerEl(res, 'val-grossWeight');
-    const lblNet = ledgerEl(res, 'lbl-netWeight');
-    const valNet = ledgerEl(res, 'val-netWeight');
-
-    assert.equal(dotsOf(dm.x), flapDots + LM.margin, tag + ' Data Matrix at the left of the back frame');
-    assert.equal(dotsOf(dm.w), 48, tag + ' Data Matrix 48 dots wide');
-    assert.equal(dotsOf(dm.h), 48, tag + ' Data Matrix 48 dots high');
-    assert.equal(price.y, dm.y, tag + ' price top aligns with matrix top');
-
-    const colX = dotsOf(dm.x + dm.w) + LM.colGap;
-    const backRight = 2 * flapDots - LM.margin;
-    for (const e of [price, lblGross, valGross, lblNet, valNet]) {
-      assert.ok(dotsOf(e.x) >= colX, tag + ' ' + e.id + ' in the text column beside the matrix');
-      assert.ok(dotsOf(e.x + e.w) <= backRight, tag + ' ' + e.id + ' stays inside the back frame');
-    }
-    assert.equal(dotsOf(price.x), colX, tag + ' price column starts beside the matrix');
-    assert.equal(price.al, 'r', tag + ' price right aligned');
-    assert.equal(price.x + price.w, colX * DOT_MM + (backRight - colX) * DOT_MM, tag + ' price box spans the text column');
-    assert.ok(Math.abs(dotsOf(price.x + price.w) - backRight) < 1e-6, tag + ' price shares the right edge');
-
-    // Two-column weight table: labels share the left edge, values share one right edge.
-    assert.equal(dotsOf(lblGross.x), colX, tag + ' gross label left aligned');
-    assert.equal(dotsOf(lblNet.x), colX, tag + ' net label left aligned');
-    assert.equal(lblGross.al, 'l', tag + ' gross label left aligned');
-    assert.equal(lblNet.al, 'l', tag + ' net label left aligned');
-    assert.equal(valGross.al, 'r', tag + ' gross value right aligned');
-    assert.equal(valNet.al, 'r', tag + ' net value right aligned');
-    assert.ok(Math.abs(valGross.x + valGross.w - valNet.x - valNet.w) < EPS, tag + ' values share one right edge');
-    assert.ok(Math.abs(valGross.x + valGross.w - (price.x + price.w)) < EPS, tag + ' values share the price right edge');
-    assert.ok(valGross.x > lblGross.x + lblGross.w - EPS, tag + ' value column clears the label column');
-    assert.equal(valGross.y, lblGross.y, tag + ' gross label/value row aligned');
-    assert.equal(valNet.y, lblNet.y, tag + ' net label/value row aligned');
-    assert.equal(dotsOf(valNet.y) - dotsOf(valGross.y), LM.rowPitch, tag + ' weight row pitch');
-
-    // Decimal points line up on the shared right edge.
-    function decimalX(v) {
-      const idx = v.text.indexOf('.');
-      assert.ok(idx >= 0, tag + ' ' + v.id + ' has a decimal point');
-      const suffix = v.text.slice(idx);
-      return (v.x + v.w) - Fit.modelMeasureText(suffix, v.fs, { b: v.b });
-    }
-    assert.ok(Math.abs(decimalX(valGross) - decimalX(valNet)) < EPS, tag + ' weight decimals line up');
-
-    // Last baseline (net row) lines up with the bottom of the matrix within half a dot.
-    const lastBaseline = valNet.y + valNet.fs * 0.72;
-    const matrixBottom = dm.y + dm.h;
-    assert.ok(Math.abs(mmToDots(lastBaseline - matrixBottom)) <= 0.5,
-      tag + ' last baseline is ' + mmToDots(lastBaseline - matrixBottom).toFixed(3) + ' dots from matrix bottom');
-  }
-});
-
-test('Ledger Classic code line uses the shared sans family, solid black, centred under flap 2, and drops cleanly if it cannot fit', () => {
-  for (const size of Samples.JEWEL_SIZES) {
-    const tag = 'ledger ' + SIZE_LABEL(size);
-    const res = ledgerRes(size);
-    const flapDots = ledgerFlapDots(size);
-    const backLeft = flapDots + LM.margin;
-    const backRight = 2 * flapDots - LM.margin;
-    const code = ledgerEl(res, 'code-human');
-    const shop = ledgerEl(res, 'shop');
-    const dm = ledgerEl(res, 'code-datamatrix');
-    const valNet = ledgerEl(res, 'val-netWeight');
-
-    assert.equal(code.type, 'text', tag + ' code line is text');
-    assert.equal(code.font, shop.font, tag + ' code font matches other text');
-    assert.equal(code.font, 'sans', tag + ' code uses the shared sans family');
-    for (const e of res.els.filter(el => el.type === 'text')) {
-      assert.equal(e.font, code.font, tag + ' ' + e.id + ' shares the code font family');
-      assert.notEqual(e.inv, 1, tag + ' ' + e.id + ' is solid black, not knockout');
-    }
+    assert.equal(code.type, 'text');
+    assert.equal(code.field, 'codeText');
+    assert.equal(code.text, Samples.SAMPLE_FIELDS.codeText);
     assert.equal(code.al, 'c', tag + ' code line centred');
-    assert.equal(dotsOf(code.x), backLeft, tag + ' code box starts at the back frame');
-    assert.equal(dotsOf(code.x + code.w), backRight, tag + ' code box ends at the back frame');
-    assert.ok(Math.abs(mmToDots(code.x + code.w / 2) - (backLeft + backRight) / 2) < EPS, tag + ' code centred across the whole flap 2 block');
-    assert.ok(dotsOf(code.y) >= dotsOf(dm.y + dm.h) + LM.codeGap, tag + ' code clears the matrix');
-    assert.ok(dotsOf(code.y) >= dotsOf(valNet.y + valNet.h) + LM.codeGap, tag + ' code clears the weight table');
-    assert.ok(dotsOf(code.y + code.h) <= Math.round(size[1] / DOT_MM) - LM.margin, tag + ' code stays inside the bottom frame');
-    assert.ok(Fit.modelMeasureText(code.text, code.fs, { b: code.b }) <= code.w + EPS, tag + ' code fits its box without shrinking');
-  }
+    assert.equal(code.font, 'sans', tag + ' code uses the shared sans family');
+    assert.notEqual(code.inv, 1, tag + ' code line is solid black');
+    for (const t of res.els.filter(e => e.type === 'text')) {
+      assert.equal(t.font, code.font, tag + ' ' + t.id + ' shares the code font family');
+      assert.notEqual(t.inv, 1, tag + ' ' + t.id + ' is solid black, not knockout');
+    }
 
-  // An overlong human-readable code is dropped whole rather than squeezed or misaligned.
-  const long = Object.assign({}, Samples.SAMPLE_FIELDS, { codeText: '1234567890123456789012345678901234567890' });
-  const dropped = ledgerRes([63, 11], long);
-  assert.equal(dropped.els.some(e => e.humanCode), false, 'overlong code line dropped');
-  assert.ok(dropped.droppedFields.indexOf('codeText') >= 0, 'droppedFields reports codeText');
-  assert.equal(dropped.preflight.ok, true, 'layout still valid with code dropped');
+    const fold = res.label.rattail.fold;
+    const tailStart = res.label.rattail.printW;
+    assert.ok(Math.abs(code.x - (fold + 1)) < EPS, tag + ' code box starts at the back 1 mm margin');
+    assert.ok(Math.abs((code.x + code.w) - (tailStart - 1)) < EPS, tag + ' code box ends at the back 1 mm margin');
+    assert.ok(Math.abs((code.x + code.w / 2) - ((fold + tailStart) / 2)) < EPS,
+      tag + ' code centred across the whole flap 2 block');
+    assert.ok(code.y >= dm.y + dm.h - EPS, tag + ' code clears the Data Matrix');
+    assert.ok(Fit.modelMeasureText(code.text, code.fs, { b: code.b }) <= code.w + EPS,
+      tag + ' code fits its box without shrinking');
+    assert.ok(code.fs >= Fit.EFFECTIVE_TEXT_FLOORS.secondary - EPS, tag + ' code above text floor');
+  }
 });
 
-test('the five designs produce distinct layouts', () => {
-  for (const size of [[100, 15], [63, 11]]) {
+test('an overlong code number is dropped cleanly with a short note, never squeezed', () => {
+  const long = Object.assign({}, Samples.SAMPLE_FIELDS, {
+    codeText: '1234567890123456789012345678901234567890'
+  });
+  for (const size of [[63, 11], [92, 12], [100, 15]]) {
+    for (const design of Samples.DESIGNS) {
+      const tag = design.id + ' ' + SIZE_LABEL(size);
+      const res = resFor(design, size, long);
+      assert.equal(res.preflight.ok, true, tag + ' preflight');
+      assert.equal(res.els.some(e => e.humanCode), false, tag + ' code line dropped');
+      assert.ok(res.droppedFields.indexOf('codeText') >= 0, tag + ' droppedFields reports codeText');
+      assert.ok(res.note.indexOf('Code') >= 0, tag + ' note mentions Code');
+      assert.equal(res.els.filter(e => e.role === 'code').length, 1, tag + ' Data Matrix kept');
+    }
+  }
+});
+
+test('content sets show their own fields and drop lowest-priority items with a short note', () => {
+  for (const design of Samples.DESIGNS) {
+    const res = resFor(design, [100, 15]);
+    const expected = expectedIncluded(design);
+    assert.deepEqual(res.includedFields.slice().sort(), expected.slice().sort(), design.id + ' included fields');
+    assert.deepEqual(res.droppedFields, [], design.id + ' no drops on 100x15');
+    assert.equal(res.note, '', design.id + ' no note when nothing dropped');
+    const text = res.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
+    for (const key of contentFields(design)) {
+      assert.ok(text.indexOf(Samples.SAMPLE_FIELDS[key]) >= 0, design.id + ' shows ' + key);
+    }
+    const includedValues = new Set(contentFields(design).map(k => Samples.SAMPLE_FIELDS[k]));
+    for (const key of ['shopName', 'item', 'purity', 'weight', 'grossWeight', 'netWeight', 'price', 'making', 'huid']) {
+      if (contentFields(design).indexOf(key) >= 0) continue;
+      if (includedValues.has(Samples.SAMPLE_FIELDS[key])) continue;
+      assert.equal(text.indexOf(Samples.SAMPLE_FIELDS[key]) < 0, true, design.id + ' should not show ' + key);
+    }
+  }
+
+  let droppedAny = false;
+  for (const design of Samples.DESIGNS) {
+    const res = resFor(design, [63, 11]);
+    const expected = expectedIncluded(design);
+    const dropped = res.droppedFields.slice();
+    const included = res.includedFields.slice();
+    assert.deepEqual(included.concat(dropped).sort(), expected.slice().sort(), design.id + ' fields partition');
+    assert.equal(new Set(included.concat(dropped)).size, expected.length, design.id + ' no duplicate fields');
+    const contentDropped = dropped.filter(k => k !== 'codeText');
+    const order = dropOrder(design);
+    assert.deepEqual(contentDropped, order.slice(0, contentDropped.length), design.id + ' drops lowest priority first');
+    if (dropped.length) {
+      droppedAny = true;
+      const labels = dropped.map(k => FIELD_LABELS[k]);
+      assert.equal(res.note, 'Omitted to fit: ' + labels.join(', '), design.id + ' note');
+      assert.ok(res.note.length < 80, design.id + ' short note');
+      const text = res.els.filter(e => e.type === 'text').map(e => e.text).join(' | ');
+      for (const key of contentDropped) {
+        assert.equal(text.indexOf(Samples.SAMPLE_FIELDS[key]) < 0, true, design.id + ' dropped ' + key + ' still shown');
+      }
+    } else {
+      assert.equal(res.note, '', design.id + ' no note when nothing dropped');
+    }
+  }
+  assert.ok(droppedAny, 'at least one template drops a field on 63x11');
+});
+
+test('custom sizes and custom printable areas auto-fit all 25 templates', () => {
+  assert.deepEqual(Samples.printWidthFor(92, 12, { printArea: 44 }), { total: 44, front: 22, back: 22 });
+  const cases = [
+    { size: [80, 12], options: {}, expected: null },
+    { size: [70, 10], options: {}, expected: null },
+    { size: [60, 10], options: {}, expected: null },
+    { size: [92, 12], options: { printArea: 44 }, expected: 44 },
+    { size: [100, 15], options: { printArea: 50 }, expected: 50 },
+    { size: [80, 12], options: { printArea: { total: 40 } }, expected: 40 },
+    { size: [100, 15], options: { printArea: { total: 58, top: 1, bottom: 1 } }, expected: 58 }
+  ];
+  for (const c of cases) {
+    for (const design of Samples.DESIGNS) {
+      const tag = design.id + ' ' + SIZE_LABEL(c.size) + ' ' + JSON.stringify(c.options);
+      const res = resFor(design, c.size, Samples.SAMPLE_FIELDS, c.options);
+      assert.equal(res.preflight.ok, true, tag + ' preflight');
+      assert.ok(res.els.length > 0, tag + ' has elements');
+      assert.ok(res.printable.front > 0 && res.printable.back > 0, tag + ' has two printable sides');
+      assert.ok(Math.abs(res.printable.front - res.printable.back) < EPS, tag + ' equal sides');
+      if (c.expected !== null) assert.equal(res.printable.total, c.expected, tag + ' requested printable area');
+      assertGeometry(res, c.size, tag);
+      if (res.droppedFields.length) {
+        assert.ok(res.note.indexOf('Omitted to fit:') === 0, tag + ' drop note');
+      }
+    }
+  }
+});
+
+test('the 25 templates produce distinct layouts on 100x15 and 92x12', () => {
+  for (const size of [[100, 15], [92, 12]]) {
     const prints = Samples.DESIGNS.map(design => {
-      const res = Samples.compileSample(design.id, size, Samples.SAMPLE_FIELDS);
-      assert.equal(res.ok, true, design.id + ' ' + SIZE_LABEL(size));
+      const res = resFor(design, size);
       return res.els.map(e => [
         e.id, e.type, (+e.x).toFixed(2), (+e.y).toFixed(2), (+e.w).toFixed(2), (+e.h).toFixed(2),
-        e.al || '', e.inv ? 1 : 0, e.sym || '', e.text || ''
+        e.al || '', e.b || 0, e.inv ? 1 : 0, e.sym || '', e.text || ''
       ].join('|')).join('\n');
     });
-    assert.equal(new Set(prints).size, 5, 'expected 5 unique geometries at ' + SIZE_LABEL(size));
+    assert.equal(new Set(prints).size, 25, 'expected 25 unique geometries at ' + SIZE_LABEL(size));
   }
 });
 
-test('real label renderer draws each sample and leaves the tail blank', async () => {
+test('real label renderer draws all 25 templates and leaves the tail blank', async () => {
   const sampleSizes = [[100, 15], [63, 11]];
   for (const design of Samples.DESIGNS) {
     for (const size of sampleSizes) {
-      const res = Samples.compileSample(design.id, size, Samples.SAMPLE_FIELDS);
-      assert.equal(res.ok, true);
+      const res = resFor(design, size);
       const cv = await RENDER.LD.bitmap(res.label, Samples.SAMPLE_FIELDS, DPI);
       const dm = DPI / 25.4;
       assert.equal(cv.width, Math.round(size[0] * dm));
@@ -598,4 +667,19 @@ test('real label renderer draws each sample and leaves the tail blank', async ()
       assert.equal(tailInk, 0, design.id + ' ' + SIZE_LABEL(size) + ' printed ink in tail');
     }
   }
+});
+
+test('label-samples.html shows all 25 numbered templates with size selector and print buttons', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'label-samples.html'), 'utf8');
+  assert.ok(html.indexOf('S.DESIGNS.length') >= 0, 'loops over all 25 designs');
+  assert.ok(html.indexOf('id="size-select"') >= 0, 'has size selector');
+  assert.ok(html.indexOf('value="92x12"') >= 0, 'has 92x12 option');
+  assert.ok(html.indexOf('value="100x15"') >= 0, 'has 100x15 option');
+  assert.ok(html.indexOf('value="custom"') >= 0, 'has custom option');
+  assert.ok(html.indexOf('id="custom-w"') >= 0 && html.indexOf('id="custom-h"') >= 0, 'has custom size inputs');
+  assert.ok(html.indexOf('id="custom-area"') >= 0, 'has custom printable area input');
+  assert.ok(html.indexOf('design.number') >= 0, 'numbers templates 1-25');
+  assert.ok(html.indexOf('Print ') >= 0, 'has Print buttons');
+  assert.ok(html.indexOf('S.compileSample') >= 0, 'compiles samples');
+  assert.ok(html.indexOf('S.printWidthFor') >= 0, 'shows printable areas');
 });
