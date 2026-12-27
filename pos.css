@@ -2034,7 +2034,7 @@ body.piccrop-open{overflow:hidden}
 .formnoimg{font:600 12px Sora,system-ui,sans-serif;color:var(--mut);text-align:center;padding:18px 10px}
 .formpvbox{margin-bottom:8px}
 .formfrow{display:flex;align-items:center;gap:8px;border-bottom:1px dashed var(--ln);padding:2px 0}
-.formfrow .chk{flex:1;min-width:0;border:0;padding:5px 0;margin:0}
+.formfrow .fchk{flex:1;min-width:0;border:0;padding:5px 0;margin:0}
 .formfrow .formfreq{flex:0 0 auto;gap:5px;font-size:12px;color:var(--mut)}
 .formfrow .formfreq input{width:16px;height:16px}
 .formfmove{width:34px;min-width:34px;height:34px;min-height:34px;border:1.5px solid var(--ln);border-radius:9px;background:var(--sf);color:var(--ink);font:700 14px Sora,system-ui,sans-serif}
@@ -2105,3 +2105,6 @@ body.piccrop-open{overflow:hidden}
 #ld .ldb .btn{padding:0 8px;line-height:1}
 #ld .ldb .btn svg{flex:none}
 #ld .ldb .btn span{display:block;line-height:1}
+.formfields ~ .ldnewacts{position:static;background:none}
+.fchk{display:flex;align-items:center;gap:9px;margin:0;font-size:13.5px;font-weight:600;color:var(--ink)}
+.fchk input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:var(--b)}

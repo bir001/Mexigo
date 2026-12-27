@@ -708,6 +708,7 @@ function loadFormsUI(sharedStorage, options) {
         continue;
       }
       const node = mkNode(tag, id);
+      if (id === "formstatus") node.innerHTML = sheetHtml.slice(m.index + m[0].length).split(/<label|<div class="tplfacts"/)[0];
       if (tag === 'input') {
         node.value = decode((/\bvalue="([^"]*)"/.exec(attrs) || [])[1] || '');
         node.checked = /\bchecked\b/.test(attrs);
