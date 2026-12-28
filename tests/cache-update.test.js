@@ -131,6 +131,7 @@ test('service worker bumps the cache and installs versioned shell files with cac
   assert.ok(sw.info.F.includes('js/label-codecs.js?v=' + V));
   assert.ok(sw.info.F.includes('js/label-fit.js?v=' + V));
   assert.ok(sw.info.F.includes('js/label-samples.js?v=' + V));
+  assert.ok(sw.info.F.includes('js/label-forms.js?v=' + V));
   assert.ok(sw.info.F.includes('labeldesign.js?v=' + V));
 
   await sw.fire('install');
