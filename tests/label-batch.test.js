@@ -530,3 +530,590 @@ test('UI Quick Labels entry exists, renders English mobile batch form, and reuse
   // Legacy storage untouched by the UI path.
   assert.equal(storage.get('mx_pos_v2'), JSON.stringify({ set: { name: 'Mexigo' }, labels: [], prods: [] }));
 });
+
+/* -------------------------------------------------------------------------- */
+/* Step 6: print / reprint linkage                                            */
+/* -------------------------------------------------------------------------- */
+
+async function waitUntil(fn, timeout) {
+  const limit = timeout || 2000;
+  const start = Date.now();
+  let last;
+  while (Date.now() - start < limit) {
+    try { last = await fn(); if (last) return last; } catch (e) { last = e; }
+    await new Promise(r => setTimeout(r, 5));
+  }
+  throw new Error('Timed out waiting' + (last instanceof Error ? ': ' + last.message : ''));
+}
+
+function makePrintSandbox(opts) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const ROOT = path.join(__dirname, '..');
+  const o = opts || {};
+  const storage = new Map();
+  const localStorage = {
+    getItem: k => storage.has(k) ? storage.get(k) : null,
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: k => storage.delete(k)
+  };
+  const doc = {
+    documentElement: { dataset: {} }, body: {}, head: { appendChild() {} },
+    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener: () => {}, removeEventListener: () => {},
+    createElement: () => ({ style: {}, getContext: () => ({}) })
+  };
+  const sb = {
+    console, setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, Map, Set, WeakMap,
+    Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array, Float32Array, Float64Array, ArrayBuffer, TextEncoder, TextDecoder, URL, Blob,
+    btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    atob: s => Buffer.from(s, 'base64').toString('binary'),
+    location: { hash: '#labels' }, navigator: { onLine: false, userAgent: '' }, localStorage,
+    sessionStorage: { getItem: () => null, setItem: () => {} },
+    document: doc, window: { document: doc, localStorage, addEventListener: () => {}, matchMedia: () => ({ matches: false }), scrollTo: () => {} },
+    V: {}, AFTER: {},
+    DB: {
+      d: {
+        set: Object.assign({ name: 'Mexigo', paper: '58', lpLang: 'tspl', lpDpi: 203, lpDelay: 0, lpX: 0, lpY: 0, lpGap: 0, lpCalW: 50, lpCalH: 25 }, o.settings || {}),
+        labels: [], prods: []
+      },
+      save() {}
+    },
+    toast: () => {}, openSheet: () => {}, closeAll: () => {},
+    uid: (() => { let i = 0; return () => 'u' + (++i); })(),
+    esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    I: () => '', $: () => null, $$: () => [], fmtD: t => String(t), go: () => {},
+    performance: { now: () => 0 },
+    Thermal: { fast: true, last: {}, send: o.send || (async () => {}) }
+  };
+  sb.window.localStorage = localStorage; sb.globalThis = sb;
+  const ctx = vm.createContext(sb);
+  const src = fs.readFileSync(path.join(ROOT, 'print.js'), 'utf8') +
+    '\n;globalThis.__LP=LabelPrint;globalThis.__PQ=PrintQueue;';
+  vm.runInContext(src, sb, { filename: 'print.js' });
+  return { sb, storage, localStorage, LP: sb.__LP, PQ: sb.__PQ };
+}
+
+function makeQuickSandbox(opts) {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const vm = require('node:vm');
+  const ROOT = path.join(__dirname, '..');
+  const storage = new Map();
+  const localStorage = {
+    getItem: k => storage.has(k) ? storage.get(k) : null,
+    setItem: (k, v) => storage.set(k, String(v)),
+    removeItem: k => storage.delete(k)
+  };
+  storage.set('mx_pos_v2', JSON.stringify({ set: { name: 'Mexigo' }, labels: [], prods: [] }));
+  const sheet = { innerHTML: '', scrollTop: 0 };
+  const doc = {
+    documentElement: { dataset: {} }, body: {}, head: { appendChild() {} },
+    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
+    addEventListener: () => {}, removeEventListener: () => {},
+    createElement: () => ({ style: {}, getContext: () => ({}) })
+  };
+  const idb = new FakeIndexedDB();
+  const control = { confirmResult: true, printerReady: true };
+  const confirms = [], prompts = [], sent = [], toasts = [];
+  const sb = {
+    console, setTimeout, clearTimeout, setInterval, clearInterval, Date, Math, JSON, Promise, Map, Set, WeakMap,
+    Uint8Array, Uint8ClampedArray, Uint16Array, Uint32Array, Float32Array, Float64Array, ArrayBuffer, TextEncoder, TextDecoder, URL, Blob,
+    btoa: s => Buffer.from(s, 'binary').toString('base64'),
+    atob: s => Buffer.from(s, 'base64').toString('binary'),
+    location: { hash: '#labels' }, navigator: { onLine: false, userAgent: '' }, localStorage,
+    sessionStorage: { getItem: () => null, setItem: () => {} },
+    document: doc, window: { document: doc, localStorage, addEventListener: () => {}, matchMedia: () => ({ matches: false }), scrollTo: () => {} },
+    V: {}, AFTER: {}, indexedDB: idb,
+    DB: {
+      d: {
+        set: { name: 'Mexigo', paper: '58', lpLang: 'tspl', lpDpi: 203, lpDelay: 0, lpX: 0, lpY: 0, lpGap: 0, lpCalW: 50, lpCalH: 25 },
+        labels: [], prods: []
+      },
+      save() { throw new Error('DB.save must not be called'); }
+    },
+    toast: m => toasts.push(String(m)), render: () => {}, closeAll: () => {},
+    openSheet: html => { sheet.innerHTML = html; },
+    uid: (() => { let i = 0; return () => 'uid' + (++i); })(),
+    esc: s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
+    I: () => '', $: () => null, $$: () => [], fmtD: t => String(t), go: () => {},
+    confirm: () => { throw new Error('native confirm must not be used when mxConfirm exists'); },
+    mxConfirm: (msg, o) => { confirms.push({ msg, opts: o }); return Promise.resolve(control.confirmResult); },
+    Thermal: { fast: true, last: {}, send: async bytes => { sent.push(bytes); } },
+    performance: { now: () => 0 }
+  };
+  sb.window.localStorage = localStorage; sb.globalThis = sb;
+  const ctx = vm.createContext(sb);
+  const bundle = [
+    'js/label-codecs.js', 'js/label-fit.js', 'js/label-samples.js', 'js/label-forms.js', 'js/label-batch.js',
+    'barcode.js', 'labeldesign.js', 'js/templates.js', 'print.js'
+  ].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join('\n') +
+    '\n;globalThis.__LD=LD;globalThis.__BATCH=MX_LABEL_BATCH;globalThis.__FORMS=MX_LABEL_FORMS;globalThis.__LP=LabelPrint;globalThis.__PQ=PrintQueue;';
+  vm.runInContext(bundle, sb, { filename: 'label-step6-ui-bundle.js' });
+  sb.printerOk = async () => { prompts.push({ ok: true }); return control.printerReady; };
+  sb.printerPrompt = (resume, msg) => { prompts.push({ resume, msg }); };
+  const LD = sb.__LD, Q = sb.__BATCH;
+  const rendered = [];
+  LD.bitmap = async function (label, vars) {
+    rendered.push({ code: vars && vars.code, w: label.w, h: label.h });
+    return {
+      width: Math.max(1, Math.round((+label.w || 10) * 4)),
+      height: Math.max(1, Math.round((+label.h || 10) * 4)),
+      getContext: () => ({ drawImage() {} })
+    };
+  };
+  LD.fitCv = cv => cv;
+  LD.bits = cv => ({ W: cv.width, H: cv.height, rb: Math.ceil(cv.width / 8), d: new Uint8Array(Math.ceil(cv.width / 8) * cv.height) });
+  return { sb, storage, idb, LD, Q, F: sb.__FORMS, LP: sb.__LP, PQ: sb.__PQ, control, confirms, prompts, sent, toasts, sheet, rendered };
+}
+
+function fillQuickDraft(LD, item, price, gross, stone, copies, rowIndex) {
+  const st = LD._quick, id = st.rows[rowIndex || 0].id;
+  LD.quickSet(id, 'item', item);
+  LD.quickSet(id, 'purity', '22K 916');
+  LD.quickSet(id, 'price', price);
+  LD.quickSet(id, 'gross', gross);
+  LD.quickSet(id, 'stone', stone);
+  LD.quickSet(id, 'copies', copies);
+  return id;
+}
+
+test('Step 6 print helpers expose exact stock/printable geometry, job metadata and status text', () => {
+  assert.equal(B.printGeometry({ template: { wMm: 100, hMm: 15 } }).printW, 58);
+  assert.equal(B.printGeometry({ template: { wMm: 92, hMm: 12 } }).printW, 50);
+  assert.equal(B.printGeometry({ template: { wMm: 100, hMm: 15 } }).w, 100);
+  assert.equal(B.printGeometry({ template: { wMm: 100, hMm: 15 } }).h, 15);
+  assert.equal(B.printCopies({ copies: 2 }), 2);
+  assert.equal(B.printCopies({ copies: 0 }), 1);
+  assert.equal(B.printStatusText({ print: { status: 'not_printed' } }), 'Not printed');
+  assert.equal(B.printStatusText({ print: { status: 'printed', count: 2 } }), 'Printed 2 copies');
+  assert.equal(B.printStatusText({ print: { status: 'printed', count: 4, lastAction: 'reprinted' } }), 'Reprinted 4 copies');
+  assert.equal(B.printStatusText({ print: { status: 'failed' } }), 'Print failed');
+  assert.equal(B.printStatusText({ print: { status: 'failed', lastAttempt: 'cancelled' } }), 'Print cancelled');
+  const piece = { code: '001234567897', batchId: 'batch-1', copies: 2, template: { wMm: 100, hMm: 15 } };
+  assert.equal(B.isPiecePrinted(piece), false);
+  assert.equal(B.isPiecePrinted({ print: { status: 'printed', count: 2 } }), true);
+  const meta = B.printJobMeta(piece, { lang: 'tspl' });
+  assert.equal(meta.kind, 'label-piece');
+  assert.equal(meta.pieceCode, piece.code);
+  assert.equal(meta.code, piece.code);
+  assert.equal(meta.batchId, 'batch-1');
+  assert.deepEqual(meta.codes, [piece.code]);
+  assert.equal(meta.pieces.length, 1);
+  assert.equal(meta.pieces[0].code, piece.code);
+  assert.equal(meta.pieces[0].copies, 2);
+  assert.equal(meta.w, 100);
+  assert.equal(meta.h, 15);
+  assert.equal(meta.printW, 58);
+  assert.equal(meta.lang, 'tspl');
+  const many = B.printJobMeta([piece, { code: '001234567897', batchId: 'batch-1', copies: 1, template: { wMm: 92, hMm: 12 } }], { lang: 'cpcl' });
+  assert.equal(many.codes.length, 1);
+  assert.equal(many.pieces.length, 2);
+  assert.equal(many.copies, 3);
+  assert.equal(many.pieces[1].printW, 50);
+});
+
+test('Step 6 recordPrintResult stores print metadata and append-only events without changing lifecycle state', async () => {
+  const idb = new FakeIndexedDB();
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[1].gross = '5.000';
+    s.rows[1].stone = '0.100';
+  });
+  const saved = await B.saveBatch(st, { indexedDB: idb, now: 10000, deviceId: 'dev-1', userId: 'u1' });
+  assert.equal(saved.ok, true, (saved.errors || []).join('; '));
+  const codeA = saved.pieces[0].code, codeB = saved.pieces[1].code;
+  const beforeA = plain(await B.getPiece(codeA, { indexedDB: idb }));
+  const beforeB = plain(await B.getPiece(codeB, { indexedDB: idb }));
+
+  let r = await B.recordPrintResult(codeA, { ok: true, copies: 2, jobId: 'job-a1' }, { indexedDB: idb, at: 11000, requestId: 'req-a1' });
+  assert.equal(r.ok, true, (r.errors || []).join('; '));
+  assert.equal(r.type, 'printed');
+  let p = await B.getPiece(codeA, { indexedDB: idb });
+  assert.equal(p.status, 'Draft');
+  assert.equal(p.version, beforeA.version);
+  assert.deepEqual(p.fields, beforeA.fields);
+  assert.deepEqual(p.template, beforeA.template);
+  assert.equal(p.print.status, 'printed');
+  assert.equal(p.print.count, 2);
+  assert.equal(p.print.lastAt, 11000);
+  assert.equal(p.print.lastAction, 'printed');
+  let ev = await B.listEvents(codeA, { indexedDB: idb });
+  assert.equal(ev.length, 2);
+  assert.equal(ev[1].type, 'printed');
+  assert.equal(ev[1].from, 'Draft');
+  assert.equal(ev[1].to, 'Draft');
+  assert.equal(ev[1].seq, 2);
+  assert.equal(ev[1].meta.printW, 58);
+  assert.equal(ev[1].meta.copies, 2);
+
+  // Replaying the same request is idempotent.
+  const dup = await B.recordPrintResult(codeA, { ok: true, copies: 2, jobId: 'job-a1' }, { indexedDB: idb, at: 11500, requestId: 'req-a1' });
+  assert.equal(dup.duplicate, true);
+  p = await B.getPiece(codeA, { indexedDB: idb });
+  assert.equal(p.print.count, 2);
+  assert.equal((await B.listEvents(codeA, { indexedDB: idb })).length, 2);
+
+  // A second successful run is a reprint with the same code and no new piece.
+  r = await B.recordPrintResult(codeA, { ok: true, copies: 2, jobId: 'job-a2' }, { indexedDB: idb, at: 12000, requestId: 'req-a2' });
+  assert.equal(r.type, 'reprinted');
+  p = await B.getPiece(codeA, { indexedDB: idb });
+  assert.equal(p.print.count, 4);
+  assert.equal(p.print.lastAction, 'reprinted');
+  ev = await B.listEvents(codeA, { indexedDB: idb });
+  assert.equal(ev.length, 3);
+  assert.equal(ev[2].type, 'reprinted');
+  assert.equal((await B.listPieces({ indexedDB: idb })).length, 2);
+
+  // Failure and cancellation leave the lifecycle Draft and keep an append-only failure event.
+  r = await B.recordPrintResult(codeB, { ok: false, error: 'Paper jam', copies: 2, jobId: 'job-b1' }, { indexedDB: idb, at: 13000, requestId: 'req-b1' });
+  assert.equal(r.ok, true, (r.errors || []).join('; '));
+  assert.equal(r.type, 'print_failed');
+  let pb = await B.getPiece(codeB, { indexedDB: idb });
+  assert.equal(pb.status, 'Draft');
+  assert.equal(pb.version, beforeB.version);
+  assert.deepEqual(pb.fields, beforeB.fields);
+  assert.deepEqual(pb.template, beforeB.template);
+  assert.equal(pb.print.status, 'failed');
+  assert.equal(pb.print.count, 0);
+  assert.equal(pb.print.lastAttempt, 'failed');
+  assert.equal(pb.print.lastError, 'Paper jam');
+  let evB = await B.listEvents(codeB, { indexedDB: idb });
+  assert.equal(evB.length, 2);
+  assert.equal(evB[1].type, 'print_failed');
+
+  r = await B.recordPrintResult(codeB, { ok: true, copies: 2, jobId: 'job-b2' }, { indexedDB: idb, at: 14000, requestId: 'req-b2' });
+  assert.equal(r.type, 'printed');
+  pb = await B.getPiece(codeB, { indexedDB: idb });
+  assert.equal(pb.print.status, 'printed');
+  assert.equal(pb.print.count, 2);
+  assert.equal(pb.status, 'Draft');
+
+  const prevA = plain(await B.getPiece(codeA, { indexedDB: idb }));
+  r = await B.recordPrintResult(codeA, { ok: false, cancelled: true, copies: 2, jobId: 'job-a3' }, { indexedDB: idb, at: 15000, requestId: 'req-a3' });
+  assert.equal(r.type, 'print_failed');
+  p = await B.getPiece(codeA, { indexedDB: idb });
+  assert.equal(p.status, 'Draft');
+  assert.equal(p.print.status, 'failed');
+  assert.equal(p.print.lastAttempt, 'cancelled');
+  assert.equal(p.print.count, prevA.print.count);
+  assert.equal(p.print.lastPrintedAt, prevA.print.lastPrintedAt);
+  ev = await B.listEvents(codeA, { indexedDB: idb });
+  assert.equal(ev[ev.length - 1].type, 'print_failed');
+  assert.equal(ev[ev.length - 1].meta.cancelled, true);
+
+  r = await B.recordPrintResult(codeA, { ok: true, copies: 2, jobId: 'job-a4' }, { indexedDB: idb, at: 16000, requestId: 'req-a4' });
+  assert.equal(r.type, 'reprinted');
+  p = await B.getPiece(codeA, { indexedDB: idb });
+  assert.equal(p.print.count, 6);
+  assert.equal(p.status, 'Draft');
+  assert.equal(Q_activeCounts(await B.listPieces({ indexedDB: idb })).activeInventory, 0);
+  function Q_activeCounts(list) { return B.activeCounts(list); }
+
+  const missing = await B.recordPrintResult('999999999999', { ok: true }, { indexedDB: idb });
+  assert.equal(missing.ok, false);
+  assert.match(missing.errors[0], /not found/i);
+});
+
+test('Step 6 LabelPrint.bytes uses exact stock sizes and PrintQueue keeps callbacks for retry/reprint/cancel', async () => {
+  let attempt = 0;
+  const env = makePrintSandbox({
+    send: async () => {
+      attempt++;
+      if (attempt === 1) throw new Error('Offline');
+    }
+  });
+  const { LP, PQ, sb } = env;
+  const bits = { W: 800, H: 120, rb: 100, d: new Uint8Array(100 * 120) };
+  const t100 = { w: 100, h: 15, gap: 3, paper: 'gap', mode: 'auto', dir: 0, flip: false, tear: 'off' };
+  const t92 = { w: 92, h: 12, gap: 3, paper: 'gap', mode: 'auto', dir: 0, flip: false, tear: 'off' };
+  const b100 = Buffer.from(LP.bytes(t100, bits, 1)).toString('binary');
+  const b92 = Buffer.from(LP.bytes(t92, bits, 1)).toString('binary');
+  assert.match(b100, /SIZE 100 mm,15 mm/);
+  assert.match(b92, /SIZE 92 mm,12 mm/);
+  assert.equal(B.printGeometry({ template: { wMm: 100, hMm: 15 } }).printW, 58);
+  assert.equal(B.printGeometry({ template: { wMm: 92, hMm: 12 } }).printW, 50);
+
+  const calls = [];
+  const id = PQ.enqueue({
+    name: 'Gold Ring', copies: 2, bytes: new Uint8Array([1, 2, 3]),
+    meta: {
+      kind: 'label-piece', code: '001234567897', pieceCode: '001234567897', batchId: 'batch-1',
+      codes: ['001234567897'], pieces: [{ code: '001234567897' }], w: 100, h: 15, printW: 58, lang: 'tspl'
+    }
+  }, r => calls.push(r));
+  await waitUntil(() => calls.length === 1);
+  assert.equal(calls[0].ok, false);
+  assert.equal(calls[0].error, 'Offline');
+  let q = PQ.q();
+  assert.equal(q.length, 1);
+  assert.equal(q[0].id, id);
+  assert.equal(q[0].status, 'error');
+  assert.match(PQ.item(q[0]), /001234567897/);
+  assert.match(PQ.item(q[0]), /Batch batch-1/);
+
+  // Retry keeps the original callback; success invokes it again and stores metadata in history.
+  assert.equal(PQ.retry(id), true);
+  await waitUntil(() => calls.length === 2);
+  assert.equal(calls[1].ok, true);
+  assert.equal(PQ.q().length, 0);
+  const hist = PQ.hist();
+  assert.equal(hist.length, 1);
+  assert.equal(hist[0].meta.kind, 'label-piece');
+  assert.equal(hist[0].meta.codes[0], '001234567897');
+  assert.match(PQ.histBody(), /001234567897/);
+  assert.match(PQ.histBody(), /Batch batch-1/);
+
+  // History reprint accepts a callback and keeps the same piece metadata.
+  const rc = [];
+  const rid = PQ.reprint(hist[0].id, r => rc.push(r));
+  assert.ok(rid);
+  await waitUntil(() => rc.length === 1);
+  assert.equal(rc[0].ok, true);
+  assert.equal(PQ.hist().length, 2);
+  assert.equal(PQ.hist()[0].meta.code, '001234567897');
+
+  // Cancel while active invokes the cancelled callback once and never adds history on late send.
+  let resolveSend;
+  const pending = new Promise(r => { resolveSend = r; });
+  sb.Thermal.send = () => pending;
+  const cc = [];
+  const cid = PQ.enqueue({ name: 'Cancel me', copies: 1, bytes: new Uint8Array([9]), meta: { kind: 'label-piece', code: 'cancel-code' } }, r => cc.push(r));
+  await waitUntil(() => PQ.q().some(j => j.id === cid && j.status === 'active'));
+  assert.equal(PQ.cancel(cid), true);
+  assert.equal(cc.length, 1);
+  assert.equal(cc[0].ok, false);
+  assert.equal(cc[0].cancelled, true);
+  assert.equal(cc[0].error, 'Cancelled');
+  resolveSend();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(PQ.hist().length, 2);
+  assert.equal(cc.length, 1);
+  assert.equal(PQ.q().length, 0);
+
+  // clearErrors drops failed jobs and their retained callbacks.
+  const bad = makePrintSandbox({ send: async () => { throw new Error('No printer'); } });
+  let badCalls = 0;
+  const badId = bad.PQ.enqueue({ name: 'Bad', copies: 1, bytes: new Uint8Array([7]), meta: { kind: 'label-piece', code: 'bad' } }, () => { badCalls++; });
+  await waitUntil(() => badCalls === 1);
+  assert.equal(bad.PQ.q().length, 1);
+  bad.PQ.clearErrors();
+  assert.equal(bad.PQ.q().length, 0);
+  assert.equal(bad.PQ._cb[badId], undefined);
+  assert.equal(bad.PQ.retry(badId), false);
+  // Pause holds jobs until resume.
+  bad.sb.Thermal.send = async () => {};
+  bad.PQ.pause();
+  bad.PQ.enqueue({ name: 'Paused', copies: 1, bytes: new Uint8Array([8]), meta: { kind: 'label-piece', code: 'paused' } });
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(bad.PQ.q()[0].status, 'pending');
+  assert.equal(bad.PQ.hist().length, 0);
+  bad.PQ.resume();
+  await waitUntil(() => bad.PQ.hist().length === 1);
+});
+
+test('Step 6 Quick Labels UI prints selected Drafts, respects copies, retries failures and reprints same code', async () => {
+  const env = makeQuickSandbox();
+  const { LD, Q, PQ, idb, storage, control, confirms, prompts, sent, sheet, rendered } = env;
+  LD.quickOpen(F.BUILT_INS[0].id);
+  fillQuickDraft(LD, 'Gold Ring', '42500', '8.420', '0.470', '2');
+  LD.quickAddRow();
+  fillQuickDraft(LD, 'Gold Chain', '51000', '5.100', '0.100', '2', 1);
+  await LD.quickSave();
+  const pieces = await Q.listDrafts({ indexedDB: idb });
+  assert.equal(pieces.length, 2);
+  const codes = pieces.map(p => p.code);
+  assert.equal(new Set(codes).size, 2);
+  const before = {};
+  pieces.forEach(p => { before[p.code] = plain(p); });
+  await LD.quickLoadDrafts();
+  const html = LD.quickPage();
+  assert.match(html, /Print selected/);
+  assert.match(html, /Saved Drafts/);
+  assert.match(html, /Not printed/);
+  assert.match(html, /class="[^"]*ql-pick/);
+  assert.doesNotMatch(html, /class="[^"]*\bchk\b/);
+
+  LD.quickPick(codes[0], true);
+  assert.deepEqual(Array.from(LD.quickSelectedCodes()), [codes[0]]);
+  assert.match(LD.quickDraftsHtml(), /Print selected \(1\)/);
+  LD.quickPickAll(true);
+  assert.equal(LD.quickSelectedCodes().length, 2);
+
+  // Confirmation cancel: nothing queued, printed or recorded.
+  control.confirmResult = false;
+  const cancelled = await LD.quickPrintPieces([codes[0]]);
+  assert.equal(cancelled.cancelled, true);
+  assert.equal(confirms.length, 1);
+  assert.match(confirms[0].msg, /Print 2 copies of/);
+  assert.equal(sent.length, 0);
+  assert.equal((await Q.getPiece(codes[0], { indexedDB: idb })).print.status, 'not_printed');
+
+  // Confirmed selection prints each piece with its own copies and code.
+  control.confirmResult = true;
+  rendered.length = 0;
+  const res = await LD.quickPrintPieces(codes);
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  assert.equal(res.queued, 2);
+  await waitUntil(() => PQ.hist().length === 2);
+  assert.equal(sent.length, 2);
+  assert.deepEqual(rendered.map(r => r.code).sort(), codes.slice().sort());
+  sent.forEach(bytes => {
+    const s = Buffer.from(bytes).toString('binary');
+    assert.match(s, /SIZE 100 mm,15 mm/);
+    const half = bytes.length / 2;
+    assert.equal(half, Math.floor(half));
+    assert.equal(Buffer.compare(Buffer.from(bytes.slice(0, half)), Buffer.from(bytes.slice(half))), 0);
+  });
+  await waitUntil(async () => {
+    const a = await Q.getPiece(codes[0], { indexedDB: idb });
+    const b = await Q.getPiece(codes[1], { indexedDB: idb });
+    return a.print.status === 'printed' && b.print.status === 'printed';
+  });
+  const hist = PQ.hist();
+  assert.equal(hist.length, 2);
+  hist.forEach(h => {
+    assert.equal(h.meta.kind, 'label-piece');
+    assert.equal(h.meta.codes.length, 1);
+    assert.ok(codes.includes(h.meta.code));
+    assert.equal(h.meta.pieceCode, h.meta.code);
+    assert.equal(h.meta.batchId, pieces[0].batchId);
+    assert.equal(h.meta.w, 100);
+    assert.equal(h.meta.h, 15);
+    assert.equal(h.meta.printW, 58);
+    assert.equal(h.meta.lang, 'tspl');
+    assert.equal(h.copies, 2);
+  });
+  assert.notEqual(hist[0].meta.code, hist[1].meta.code);
+  let after = await Q.listPieces({ indexedDB: idb });
+  assert.equal(after.length, 2);
+  after.forEach(p => {
+    assert.equal(p.status, 'Draft');
+    assert.equal(p.version, before[p.code].version);
+    assert.deepEqual(p.fields, before[p.code].fields);
+    assert.deepEqual(p.template, before[p.code].template);
+    assert.equal(p.print.status, 'printed');
+    assert.equal(p.print.count, 2);
+  });
+  assert.equal(B.activeCounts(after).activeInventory, 0);
+  for (const code of codes) {
+    const ev = await Q.listEvents(code, { indexedDB: idb });
+    assert.equal(ev.length, 2);
+    assert.equal(ev[1].type, 'printed');
+  }
+  assert.match(PQ.histBody(), new RegExp(codes[0]));
+  assert.match(PQ.histBody(), /Piece /);
+  assert.match(PQ.histBody(), /Batch /);
+
+  // Reprint keeps the same code, adds no piece and logs a reprint event.
+  const rep = await LD.quickPrintPieces([codes[0]]);
+  assert.equal(rep.queued, 1);
+  await waitUntil(() => PQ.hist().length === 3);
+  await waitUntil(async () => {
+    const p = await Q.getPiece(codes[0], { indexedDB: idb });
+    return p.print.lastAction === 'reprinted' && p.print.count === 4;
+  });
+  const rp = await Q.getPiece(codes[0], { indexedDB: idb });
+  assert.equal(rp.status, 'Draft');
+  assert.equal(rp.version, 1);
+  assert.deepEqual(rp.fields, before[codes[0]].fields);
+  assert.equal((await Q.listPieces({ indexedDB: idb })).length, 2);
+  const evR = await Q.listEvents(codes[0], { indexedDB: idb });
+  assert.equal(evR[evR.length - 1].type, 'reprinted');
+  assert.equal(evR[evR.length - 1].from, 'Draft');
+  assert.equal(evR[evR.length - 1].to, 'Draft');
+
+  // Detail sheet shows print status and history in English.
+  await LD.quickOpenSaved(codes[0]);
+  await waitUntil(() => sheet.innerHTML.includes('Draft ' + codes[0]));
+  assert.match(sheet.innerHTML, /Reprinted 4 copies/);
+  assert.match(sheet.innerHTML, /Reprint/);
+  assert.match(sheet.innerHTML, /Printing or reprinting keeps the same code/);
+  assert.doesNotMatch(sheet.innerHTML, /arrive in later steps/);
+  assert.doesNotMatch(sheet.innerHTML, /class="[^"]*\bchk\b/);
+
+  // Failed print stays Draft and can be retried from the queue.
+  env.sb.Thermal.send = async () => { throw new Error('Paper jam'); };
+  const failRes = await LD.quickPrintPieces([codes[1]]);
+  assert.equal(failRes.queued, 1);
+  await waitUntil(async () => {
+    const p = await Q.getPiece(codes[1], { indexedDB: idb });
+    return p.print.status === 'failed';
+  });
+  const fp = await Q.getPiece(codes[1], { indexedDB: idb });
+  assert.equal(fp.status, 'Draft');
+  assert.equal(fp.version, 1);
+  assert.deepEqual(fp.fields, before[codes[1]].fields);
+  assert.equal(fp.print.lastError, 'Paper jam');
+  assert.equal(fp.print.count, 2);
+  const evF = await Q.listEvents(codes[1], { indexedDB: idb });
+  assert.equal(evF[evF.length - 1].type, 'print_failed');
+  const errJob = PQ.q().find(j => j.meta && j.meta.code === codes[1] && j.status === 'error');
+  assert.ok(errJob);
+  env.sb.Thermal.send = async bytes => { sent.push(bytes); };
+  assert.equal(PQ.retry(errJob.id), true);
+  await waitUntil(() => PQ.hist().length === 4);
+  await waitUntil(async () => {
+    const p = await Q.getPiece(codes[1], { indexedDB: idb });
+    return p.print.status === 'printed' && p.print.count === 4;
+  });
+  const evRetry = await Q.listEvents(codes[1], { indexedDB: idb });
+  assert.equal(evRetry[evRetry.length - 1].type, 'reprinted');
+  assert.equal((await Q.getPiece(codes[1], { indexedDB: idb })).status, 'Draft');
+
+  // Printer readiness guard blocks sending without touching print state.
+  const countBeforeGuard = (await Q.getPiece(codes[0], { indexedDB: idb })).print.count;
+  control.printerReady = false;
+  const guardRes = await LD.quickPrintPieces([codes[0]]);
+  assert.equal(guardRes.printer, false);
+  assert.ok(prompts.some(p => p.resume && p.msg));
+  assert.equal(sent.length, 4);
+  assert.equal((await Q.getPiece(codes[0], { indexedDB: idb })).print.count, countBeforeGuard);
+  control.printerReady = true;
+
+  // Paused queue shows Paused and sends on resume.
+  PQ.pause();
+  sent.length = 0;
+  const pauseRes = await LD.quickPrintPieces([codes[0]]);
+  assert.equal(pauseRes.queued, 1);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(sent.length, 0);
+  assert.match(LD.quickDraftsHtml(), /Print queue is paused/);
+  assert.match(LD.quickDraftsHtml(), /Paused/);
+  PQ.resume();
+  await waitUntil(() => PQ.hist().length === 5);
+  await waitUntil(async () => {
+    const p = await Q.getPiece(codes[0], { indexedDB: idb });
+    return p.print.count === 6;
+  });
+  assert.equal(sent.length, 1);
+
+  // Queue cancellation records a cancelled failure attempt and never printed status.
+  let resolvePending;
+  env.sb.Thermal.send = () => new Promise(r => { resolvePending = r; });
+  const cancelRes = await LD.quickPrintPieces([codes[1]]);
+  assert.equal(cancelRes.queued, 1);
+  const activeJob = PQ.q().find(j => j.meta && j.meta.code === codes[1]);
+  assert.ok(activeJob);
+  assert.equal(PQ.cancel(activeJob.id), true);
+  await waitUntil(async () => {
+    const p = await Q.getPiece(codes[1], { indexedDB: idb });
+    return p.print.status === 'failed' && p.print.lastAttempt === 'cancelled';
+  });
+  const cp = await Q.getPiece(codes[1], { indexedDB: idb });
+  assert.equal(cp.status, 'Draft');
+  assert.equal(cp.print.count, 4);
+  const evC = await Q.listEvents(codes[1], { indexedDB: idb });
+  assert.equal(evC[evC.length - 1].type, 'print_failed');
+  assert.equal(evC[evC.length - 1].meta.cancelled, true);
+  resolvePending(new Uint8Array([1]));
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(PQ.hist().length, 5);
+
+  // Legacy storage and active label counts remain untouched.
+  assert.equal(storage.get('mx_pos_v2'), JSON.stringify({ set: { name: 'Mexigo' }, labels: [], prods: [] }));
+  assert.deepEqual(env.sb.DB.d.labels, []);
+  assert.equal(B.activeCounts(await Q.listPieces({ indexedDB: idb })).activeInventory, 0);
+});

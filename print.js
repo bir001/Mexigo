@@ -460,7 +460,7 @@ function langTestBytes(lang){const A=s=>[...String(s)].map(c=>c.charCodeAt(0)),t
 
 /* ------------------------------ PRINT QUEUE ------------------------------ */
 const PrintQueue={
- KEY:'mx_print_queue_v1',HKEY:'mx_print_history_v1',PKEY:'mx_print_queue_paused_v1',busy:false,
+ KEY:'mx_print_queue_v1',HKEY:'mx_print_history_v1',PKEY:'mx_print_queue_paused_v1',busy:false,_cb:{},
  get paused(){try{return localStorage.getItem(this.PKEY)==='1'}catch(e){return false}},
  set paused(v){try{localStorage.setItem(this.PKEY,v?'1':'0')}catch(e){}},
  q(){try{const a=JSON.parse(localStorage.getItem(this.KEY)||'[]');return Array.isArray(a)?a:[]}catch(e){return[]}},
@@ -476,21 +476,22 @@ const PrintQueue={
   this.busy=true;const id=q[i].id;q[i].status='active';q[i].tries=(q[i].tries||0)+1;this.setQ(q);this.paint();
   try{await Thermal.send(this.unb64(q[i].data));const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='done';this.addHistory(j)}this.setQ(cur.filter(x=>x.id!==id));this.paint();
    if(this._cb&&this._cb[id]){const cb=this._cb[id];delete this._cb[id];try{cb({ok:true,job:j,timing:Thermal.last})}catch(e){}}
-   const d=(typeof Thermal!=='undefined'&&Thermal.fast)?0:LabelPrint.profile().lpDelay;if(d>0)await new Promise(r=>setTimeout(r,d))}
-  catch(e){const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='error';j.error=e&&e.message?e.message:String(e)}this.setQ(cur);this.paint();toast('Print queue: '+((e&&e.message)||e));
-   if(this._cb&&this._cb[id]){const cb=this._cb[id];delete this._cb[id];try{cb({ok:false,error:(e&&e.message)||String(e),job:j,timing:Thermal.last})}catch(x){}}}
+   const d=(typeof Thermal!=='undefined'&&Thermal.fast)?0:(typeof LabelPrint!=='undefined'?LabelPrint.profile().lpDelay:0);if(d>0)await new Promise(r=>setTimeout(r,d))}
+  catch(e){const cur=this.q(),j=cur.find(x=>x.id===id);if(j){j.status='error';j.error=e&&e.message?e.message:String(e);this.setQ(cur);this.paint();toast('Print queue: '+((e&&e.message)||e));
+    const cb=this._cb&&this._cb[id];if(typeof cb==='function'){try{cb({ok:false,error:(e&&e.message)||String(e),job:j,timing:Thermal.last})}catch(x){}}}}
   this.busy=false;if(!this.paused)this.process()},
  pause(){this.paused=true;this.paint();toast('Print queue paused')},
  resume(){this.paused=false;this.paint();this.process();toast('Print queue resumed')},
- retry(id){const q=this.q(),j=q.find(x=>x.id===id);if(!j)return;j.status='pending';j.error='';this.setQ(q);this.paint();this.process()},
- cancel(id){this.setQ(this.q().filter(x=>x.id!==id));this.paint();toast('Job cancelled')},
- clearErrors(){this.setQ(this.q().filter(x=>x.status!=='error'));this.paint()},
+ retry(id,cb){const q=this.q(),j=q.find(x=>x.id===id);if(!j)return false;j.status='pending';j.error='';if(typeof cb==='function'){this._cb=this._cb||{};this._cb[id]=cb}this.setQ(q);this.paint();this.process();return true},
+ cancel(id){const q=this.q(),j=q.find(x=>x.id===id);if(!j)return false;this.setQ(q.filter(x=>x.id!==id));this.paint();const cb=this._cb&&this._cb[id];if(this._cb)delete this._cb[id];toast('Job cancelled');if(typeof cb==='function'){try{cb({ok:false,cancelled:true,error:'Cancelled',job:j})}catch(e){}}if(!this.busy)this.process();return true},
+ clearErrors(){const q=this.q(),removed=q.filter(x=>x.status==='error').map(x=>x.id);this.setQ(q.filter(x=>x.status!=='error'));if(this._cb)removed.forEach(id=>{delete this._cb[id]});this.paint()},
  addHistory(job){const a=this.hist();a.unshift({id:uid(),ts:Date.now(),name:job.name,copies:job.copies,data:job.data,meta:job.meta||{}});this.setHist(a.slice(0,30))},
- reprint(id){const h=this.hist().find(x=>x.id===id);if(!h)return toast('History item not found');this.enqueue({name:h.name,copies:h.copies,bytes:this.unb64(h.data),meta:h.meta});toast('Reprint queued')},
+ reprint(id,cb){const h=this.hist().find(x=>x.id===id);if(!h){toast('History item not found');return null}const nid=this.enqueue({name:h.name,copies:h.copies,bytes:this.unb64(h.data),meta:h.meta},cb);toast('Reprint queued');return nid},
+ metaText(meta){const m=meta||{};const codes=Array.isArray(m.codes)?m.codes:(m.code||m.pieceCode?[m.code||m.pieceCode]:[]);const parts=[];if(codes.length)parts.push((codes.length>1?'Pieces ':'Piece ')+codes.join(', '));if(m.batchId)parts.push('Batch '+m.batchId);return parts.join(' • ')},
  status(j){return j.status==='active'?'Printing':j.status==='error'?'Failed':j.status==='pending'?'Pending':'Done'},
- item(j){const meta=j.meta||{};return `<div class="pqitem ${j.status}"><span class="pqdot"></span><div class="pqmain"><b>${esc(j.name||'Label')}</b><small>${esc(meta.w?meta.w+'×'+meta.h+' mm • ':'')}${esc((meta.lang||'escpos').toUpperCase())} • ${j.copies} cop${j.copies===1?'y':'ies'} • ${esc(this.status(j))}</small>${j.error?`<small class="pqerr">${esc(j.error)}</small>`:''}</div><div class="pqacts">${j.status==='error'?`<button onclick="PrintQueue.retry('${j.id}')">Retry</button>`:''}${j.status==='pending'||j.status==='active'?`<button onclick="PrintQueue.cancel('${j.id}')">Cancel</button>`:''}</div></div>`},
+ item(j){const meta=j.meta||{},mt=this.metaText(meta);return `<div class="pqitem ${j.status}"><span class="pqdot"></span><div class="pqmain"><b>${esc(j.name||'Label')}</b><small>${esc(meta.w?meta.w+'×'+meta.h+' mm • ':'')}${esc((meta.lang||'escpos').toUpperCase())} • ${j.copies} cop${j.copies===1?'y':'ies'} • ${esc(this.status(j))}</small>${mt?`<small class="pqmeta">${esc(mt)}</small>`:''}${j.error?`<small class="pqerr">${esc(j.error)}</small>`:''}</div><div class="pqacts">${j.status==='error'?`<button onclick="PrintQueue.retry('${j.id}')">Retry</button>`:''}${j.status==='pending'||j.status==='active'?`<button onclick="PrintQueue.cancel('${j.id}')">Cancel</button>`:''}</div></div>`},
  body(){const q=this.q();return q.length?q.map(j=>this.item(j)).join(''):'<div class="pqempty">No jobs in the queue. Print a label to add one.</div>'},
- histBody(){const a=this.hist();return a.length?a.map(h=>`<div class="pqitem done"><span class="pqdot"></span><div class="pqmain"><b>${esc(h.name||'Label')}</b><small>${esc(fmtD(h.ts))} • ${h.copies} cop${h.copies===1?'y':'ies'}${h.meta&&h.meta.lang?' • '+esc(String(h.meta.lang).toUpperCase()):''}</small></div><div class="pqacts"><button onclick="PrintQueue.reprint('${h.id}')">Reprint</button></div></div>`).join(''):'<div class="pqempty">Printed labels will appear here for one-tap reprint.</div>'},
+ histBody(){const a=this.hist();return a.length?a.map(h=>{const meta=h.meta||{},mt=this.metaText(meta);return `<div class="pqitem done"><span class="pqdot"></span><div class="pqmain"><b>${esc(h.name||'Label')}</b><small>${esc(fmtD(h.ts))} • ${h.copies} cop${h.copies===1?'y':'ies'}${meta.lang?' • '+esc(String(meta.lang).toUpperCase()):''}</small>${mt?`<small class="pqmeta">${esc(mt)}</small>`:''}</div><div class="pqacts"><button onclick="PrintQueue.reprint('${h.id}')">Reprint</button></div></div>`}).join(''):'<div class="pqempty">Printed labels will appear here for one-tap reprint.</div>'},
  mini(){const c=this.counts(),a=this.hist().length;return `<div class="pqmini"><span><b>${c.pending+c.active}</b> waiting</span><span><b>${c.error}</b> failed</span><span><b>${a}</b> printed</span><button class="btn o sm" onclick="go('printqueue')">${I('printer',15)} Queue</button></div>`},
  paint(){const l=$('#pqlist');if(l)l.innerHTML=this.body();const h=$('#pqhist');if(h)h.innerHTML=this.histBody();const m=$('#pqmini');if(m)m.innerHTML=this.mini()}
 };

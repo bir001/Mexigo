@@ -1921,11 +1921,11 @@ LD.quickOpen=function(id){
  const settings=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{};
  try{
   this._quick=Q.createBatchState(t,{shopName:settings.name||'',branchId:settings.branchId||'',userId:(typeof Cloud!=='undefined'&&Cloud&&Cloud.user&&Cloud.user.uid)||''});
-  this._quickTemplateId=id;this._quickErr=null;this._quickDrafts=null;this._quickSaving=false;this.land='quick';
+  this._quickTemplateId=id;this._quickErr=null;this._quickDrafts=null;this._quickSaving=false;this._quickSel=[];this._quickDetail=null;this.land='quick';
   if(typeof closeAll==='function')closeAll();render();toast('Quick Labels batch ready');
  }catch(e){toast('Could not start batch: '+(e&&e.message?e.message:e))}
 },
-LD.quickChangeTemplate=function(){this._quick=null;this._quickErr=null;this._quickDrafts=null;render()},
+LD.quickChangeTemplate=function(){this._quick=null;this._quickErr=null;this._quickDrafts=null;this._quickSel=[];this._quickDetail=null;render()},
 LD.quickRerender=function(){const y=(typeof window!=='undefined'&&window.scrollY)||0;render();setTimeout(()=>{try{window.scrollTo(0,y)}catch(e){}},0)},
 LD.quickRow=function(st,id){return st&&Array.isArray(st.rows)?st.rows.find(r=>r.id===id):null},
 LD.quickNetDom=function(r){const Q=this.quickApi(),el=$('#ql_net_'+r.id);if(!Q||!el)return;const w=Q.calcWeights(r);el.textContent=w.ok&&w.netMg!==null&&w.netMg!==undefined?Q.formatMg(w.netMg):(w.errors&&w.errors.length?'Invalid':'—')},
@@ -2035,30 +2035,171 @@ LD.quickSave=async function(){
  let res;try{res=await Q.saveBatch(st,{userId:st.userId,branchId:st.branchId})}catch(e){res={ok:false,errors:[e&&e.message?e.message:String(e)]}}
  this._quickSaving=false;if(btn){btn.disabled=false;btn.classList.remove('busy')}
  if(!res||!res.ok){this._quickErr=(res&&res.errors)||['Could not save Drafts'];toast('Cannot create Drafts: '+this._quickErr[0]);this.quickRefreshSummary();return}
- this._quick=null;this._quickErr=null;this._quickDrafts=null;this._quickLast={batchId:res.batchId,codes:(res.pieces||[]).map(p=>p.code),at:Date.now()};
+ this._quick=null;this._quickErr=null;this._quickDrafts=null;this._quickSel=[];this._quickLast={batchId:res.batchId,codes:(res.pieces||[]).map(p=>p.code),at:Date.now()};
  toast((res.pieces||[]).length+' Draft'+((res.pieces||[]).length===1?'':'s')+' saved');this.quickRerender();
  setTimeout(()=>{const el=$('#qldrafts');if(el&&el.scrollIntoView)try{el.scrollIntoView({block:'start'})}catch(e){}},40);
 },
+LD.quickDraftPrintHtml=function(p){
+ const Q=this.quickApi();if(!Q)return '';
+ const live=this.quickLivePrintStatus(p);
+ const txt=live||Q.printStatusText(p);
+ const cls=live?'live':(Q.isPiecePrinted(p)?'done':(p.print&&p.print.status==='failed'?'bad':''));
+ return `<span class="ql-pstat ${cls}">${esc(txt)}</span>`;
+},
+LD.quickLivePrintStatus=function(p){
+ if(!p||typeof PrintQueue==='undefined'||!PrintQueue||typeof PrintQueue.q!=='function')return '';
+ try{
+  const code=p.code,jobs=PrintQueue.q();let job=null,rank=0;
+  jobs.forEach(j=>{const m=j&&j.meta||{};if(m.kind!=='label-piece')return;const hit=m.code===code||(Array.isArray(m.codes)&&m.codes.indexOf(code)>=0);if(!hit)return;
+   const r=j.status==='active'?3:j.status==='pending'?2:j.status==='error'?1:0;if(r>rank){rank=r;job=j}});
+  if(!job)return '';
+  if(job.status==='active')return 'Printing…';
+  if(job.status==='pending')return (PrintQueue.paused?'Paused':'Queued');
+  if(job.status==='error')return 'Failed';
+  return '';
+ }catch(e){return ''}
+},
+LD.quickSelectedCodes=function(){
+ const cache=this._quickDrafts,drafts=(cache&&cache.drafts)||[],set=new Set(drafts.map(p=>p.code)),out=[];
+ (this._quickSel||[]).forEach(c=>{if(set.has(c)&&out.indexOf(c)<0)out.push(c)});
+ this._quickSel=out;return out;
+},
+LD.quickPick=function(code,on){
+ const list=this.quickSelectedCodes().slice(),i=list.indexOf(code);
+ if(on&&i<0)list.push(code);if(!on&&i>=0)list.splice(i,1);
+ this._quickSel=list;this.quickRefreshDraftsDom();
+},
+LD.quickPickAll=function(on){
+ const drafts=(this._quickDrafts&&this._quickDrafts.drafts)||[];
+ this._quickSel=on?drafts.map(p=>p.code):[];this.quickRefreshDraftsDom();
+},
+LD.quickRefreshDraftsDom=function(){const box=$('#qldrafts');if(box)box.innerHTML=this.quickDraftsHtml()},
 LD.quickDraftsHtml=function(){
  const Q=this.quickApi();if(!Q)return '';
  const cache=this._quickDrafts;
  if(!cache)return `<h2>Saved Drafts</h2><div class="ql-note" id="ql_draft_status">Loading saved Drafts…</div>`;
  if(cache.error)return `<h2>Saved Drafts</h2><div class="ql-msg bad">${esc(cache.error)}</div>`;
  const all=cache.pieces||[],drafts=cache.drafts||all.filter(p=>p.status==='Draft'),counts=Q.activeCounts(all),batches=Q.groupBatches(drafts);
- const body=drafts.length?batches.map(b=>`<div class="ql-batch"><div class="ql-batchhead"><b>${b.pieces.length} Draft${b.pieces.length===1?'':'s'}</b><small>${esc(this.quickDate(b.createdAt))}</small></div>${b.pieces.map(p=>{const f=p.fields||{};return `<button type="button" class="ql-draftitem" onclick="LD.quickOpenSaved('${esc(p.code)}')"><div><b>${esc(f.item||'Untitled piece')}</b><small>${esc(p.code)} • ${p.copies||1} cop${(+p.copies||1)===1?'y':'ies'} • ${esc(this.quickDesignName(p.template&&p.template.designId))}</small></div><span class="pill low">Draft</span></button>`}).join('')}</div>`).join(''):`<div class="lhempty ql-empty"><b>No saved Drafts yet</b><small>Create Drafts from a batch and they will reappear here offline.</small></div>`;
+ const selected=this.quickSelectedCodes(),selSet=new Set(selected),allOn=!!drafts.length&&selected.length===drafts.length;
+ const selCopies=drafts.filter(p=>selSet.has(p.code)).reduce((n,p)=>n+Q.printCopies(p),0);
+ const paused=typeof PrintQueue!=='undefined'&&PrintQueue&&PrintQueue.paused;
+ const toolbar=drafts.length?`<div class="ql-draftbar"><label class="ql-check ql-pickall"><input type="checkbox" class="ql-pick" id="ql_pick_all" ${allOn?'checked':''} onchange="LD.quickPickAll(this.checked)"><span>Select all</span></label><button type="button" class="btn b sm" id="ql_print_selected" onclick="LD.quickPrintSelected()" ${selected.length?'':'disabled'}>${I('printer',15)} Print selected${selected.length?` (${selected.length})`:''}</button></div>${selCopies?`<div class="ql-note ql-selmeta">${selCopies} sticker${selCopies===1?'':'s'} selected</div>`:''}${paused?`<div class="ql-msg warn ql-paused">Print queue is paused. New labels stay queued until you resume.<button type="button" class="btn o sm" onclick="PrintQueue.resume()">Resume queue</button></div>`:''}`:'';
+ const body=drafts.length?toolbar+batches.map(b=>`<div class="ql-batch"><div class="ql-batchhead"><b>${b.pieces.length} Draft${b.pieces.length===1?'':'s'}</b><small>${esc(this.quickDate(b.createdAt))}</small></div>${b.pieces.map(p=>{const f=p.fields||{},code=esc(p.code),printed=Q.isPiecePrinted(p),c=Q.printCopies(p);return `<div class="ql-draftrow"><label class="ql-pickwrap" title="Select label"><input type="checkbox" class="ql-pick" data-code="${code}" ${selSet.has(p.code)?'checked':''} onchange="LD.quickPick('${code}',this.checked)" aria-label="Select ${code}"></label><button type="button" class="ql-draftitem" onclick="LD.quickOpenSaved('${code}')"><div><b>${esc(f.item||'Untitled piece')}</b><small>${code} • ${c} cop${c===1?'y':'ies'} • ${esc(this.quickDesignName(p.template&&p.template.designId))} • ${this.quickDraftPrintHtml(p)}</small></div><span class="pill low">Draft</span></button><button type="button" class="btn o sm ql-draftprint" onclick="LD.quickPrintOne('${code}')">${I('printer',15)} ${printed?'Reprint':'Print'}</button></div>`}).join('')}</div>`).join(''):`<div class="lhempty ql-empty"><b>No saved Drafts yet</b><small>Create Drafts from a batch and they will reappear here offline.</small></div>`;
  return `<h2>Saved Drafts</h2><div class="ql-counts"><div><span>Drafts</span><b>${drafts.length}</b></div><div><span>Active labels</span><b>${counts.activeInventory}</b></div></div>${body}`;
 },
 LD.quickLoadDrafts=async function(){
  const Q=this.quickApi();if(!Q)return;
  try{const pieces=await Q.listPieces();this._quickDrafts={pieces, drafts:pieces.filter(p=>p.status==='Draft')}}catch(e){this._quickDrafts={error:e&&e.message?e.message:String(e),pieces:[],drafts:[]}}
+ if(this._quickDrafts&&this._quickDrafts.drafts){const ok=new Set(this._quickDrafts.drafts.map(p=>p.code));this._quickSel=(this._quickSel||[]).filter(c=>ok.has(c))}
  const box=$('#qldrafts');if(box)box.innerHTML=this.quickDraftsHtml();
 },
+LD.quickEventLabel=function(ev){
+ const t=String(ev&&ev.type||'event'),map={created:'Created',printed:'Printed',reprinted:'Reprinted',print_failed:'Print failed',activated:'Activated',sold:'Sold',returned:'Returned',void:'Void'};
+ let label=map[t]||t;
+ if(t==='print_failed'&&ev.meta&&ev.meta.cancelled)label='Print cancelled';
+ else if((t==='printed'||t==='reprinted')&&ev.meta&&ev.meta.copies)label+=' ('+ev.meta.copies+' cop'+(ev.meta.copies===1?'y':'ies')+')';
+ const flow=ev&&ev.from&&ev.to&&ev.from!==ev.to?' → '+ev.to:(ev&&ev.to&&!ev.from?' → '+ev.to:'');
+ return label+flow;
+},
+LD.quickConfirmPrint=function(msg,opts){
+ try{
+  if(typeof mxConfirm==='function')return Promise.resolve(mxConfirm(msg,opts||{})).then(ok=>!!ok).catch(()=>false);
+  if(typeof confirm==='function')return Promise.resolve(!!confirm(msg));
+ }catch(e){return Promise.resolve(false)}
+ return Promise.resolve(false);
+},
+LD.quickPrintQueuedResult=async function(piece,res,copies){
+ const Q=this.quickApi();if(!Q||!piece)return null;
+ const job=(res&&res.job)||{},jobId=String((res&&res.jobId)||job.id||''),attempt=job.tries||1;
+ const ok=!!(res&&res.ok),cancelled=!!(res&&res.cancelled);
+ const requestId=(jobId?jobId+':'+attempt+':'+(ok?'ok':(cancelled?'cancelled':'fail')):(piece.code+':print:'+Date.now()));
+ let saved=null;
+ try{saved=await Q.recordPrintResult(piece.code,{ok,cancelled,error:(res&&res.error)||'',copies,jobId,job,requestId},{jobId,requestId})}
+ catch(e){toast('Could not save print status: '+((e&&e.message)||e))}
+ if(ok){const reprint=saved&&saved.type==='reprinted';toast((reprint?'Reprinted ':'Printed ')+copies+' cop'+(copies===1?'y':'ies'))}
+ else if(cancelled)toast('Print cancelled');
+ else toast('Print failed: '+((res&&res.error)||'send failed'));
+ try{const el=$('#qlsavedprint');if(el&&saved&&saved.piece)el.textContent=Q.printStatusText(saved.piece)}catch(e){}
+ try{await this.quickLoadDrafts()}catch(e){}
+ return saved;
+},
+LD.quickPrintPieces=async function(codes,opts){
+ const Q=this.quickApi(),F=this.formsApi();if(!Q)return {ok:false,errors:['Quick Labels are not available']};
+ if(typeof LabelPrint==='undefined'||typeof PrintQueue==='undefined')return {ok:false,errors:['Printing is not available']};
+ const want=[];(codes||[]).forEach(c=>{c=String(c||'');if(c&&want.indexOf(c)<0)want.push(c)});
+ if(!want.length){toast('Select at least one Draft to print');return {ok:false,errors:['No Drafts selected']}}
+ const cachePieces=(this._quickDrafts&&this._quickDrafts.pieces)||[],pieces=[];
+ for(const code of want){
+  let p=cachePieces.find(x=>x.code===code)||null;
+  if(!p){try{p=await Q.getPiece(code)}catch(e){}}
+  if(!p){toast('Draft not found: '+code);continue}
+  if(p.status==='Void'){toast('Void labels are history only');continue}
+  pieces.push(p);
+ }
+ if(!pieces.length)return {ok:false,errors:['Draft not found']};
+ const anyReprint=pieces.some(p=>Q.isPiecePrinted(p));
+ const totalCopies=pieces.reduce((n,p)=>n+Q.printCopies(p),0);
+ let msg;
+ if(pieces.length===1){
+  const p=pieces[0],c=Q.printCopies(p),rp=Q.isPiecePrinted(p);
+  msg=(rp?'Reprint ':'Print ')+c+' cop'+(c===1?'y':'ies')+' of '+p.code+'? '+(rp?'The code stays the same and the lifecycle status does not change.':'The piece stays Draft and is not marked Active.');
+ }else{
+  msg='Print '+pieces.length+' selected pieces ('+totalCopies+' sticker'+(totalCopies===1?'':'s')+')? Each piece keeps its code and stays Draft until activated.';
+ }
+ const ok=await this.quickConfirmPrint(msg,{title:anyReprint?'Reprint labels':'Print labels',okText:anyReprint?'Reprint':'Print'});
+ if(!ok)return {ok:false,cancelled:true,errors:[]};
+ if(typeof printerOk==='function'){
+  let ready=false;try{ready=await printerOk()}catch(e){ready=false}
+  if(!ready){
+   if(typeof printerPrompt==='function'){try{printerPrompt(()=>this.quickPrintPieces(want,opts),'Connect your label printer to print.')}catch(e){}}
+   else toast('Printer not connected');
+   return {ok:false,printer:false,errors:['Printer not connected']};
+  }
+ }
+ let queued=0,failed=0;const errors=[];
+ for(const piece of pieces){
+  const copies=Q.printCopies(piece);
+  try{
+   const t=F?F.get(piece.template&&piece.template.id):null;
+   if(!t)throw new Error('Form template is not available on this device');
+   const brand=piece.fields&&piece.fields.logoHash?await Q.getBranding(piece.fields.logoHash).catch(()=>null):null;
+   const logo=brand?{src:brand.src,aspect:brand.aspect}:null;
+   const pv=Q.previewSavedPiece(piece,t,{logo});
+   if(!pv||!pv.ok)throw new Error((pv&&pv.reason)||'Label preview is not available');
+   const dpi=typeof LabelPrint.profile==='function'?LabelPrint.profile(pv.label).lpDpi:203;
+   const rawCv=await this.bitmap(pv.label,pv.fields,dpi);
+   const cv=typeof this.applyDir==='function'?this.applyDir(rawCv,pv.label):rawCv;
+   const fitCv=typeof this.fitCv==='function'?this.fitCv(cv):cv;
+   const bits=this.bits(fitCv);
+   const mt=typeof this.composeT==='function'?this.composeT(pv.label):pv.label;
+   const one=LabelPrint.bytes(mt,bits,1),parts=[];for(let i=0;i<copies;i++)parts.push(one);
+   let len=0;parts.forEach(p=>{len+=p.length});const all=new Uint8Array(len);let off=0;parts.forEach(p=>{all.set(p,off);off+=p.length});
+   const lang=typeof LabelPrint.lang==='function'?LabelPrint.lang(mt):'';
+   const printW=(pv.compiled&&pv.compiled.printable&&pv.compiled.printable.total!==undefined)?pv.compiled.printable.total:Q.printGeometry(piece).printW;
+   const meta=Q.printJobMeta(piece,{lang,w:mt.w,h:mt.h,printW,copies});
+   const name=(piece.fields&&piece.fields.item)?piece.fields.item+' • '+piece.code:('Piece '+piece.code);
+   PrintQueue.enqueue({name,copies,bytes:all,meta},res=>this.quickPrintQueuedResult(piece,res,copies));
+   queued++;
+  }catch(e){
+   const err=e&&e.message?e.message:String(e);errors.push(piece.code+': '+err);failed++;
+   try{await Q.recordPrintResult(piece.code,{ok:false,error:err,copies},{requestId:piece.code+':render:'+Date.now()})}catch(x){}
+   toast('Print failed: '+err);
+  }
+ }
+ if(queued){this._quickSel=[];if(opts&&opts.closeSheet&&typeof closeAll==='function')closeAll()}
+ await this.quickLoadDrafts();
+ if(queued)toast(queued+' print job'+(queued===1?'':'s')+' queued');
+ return {ok:failed===0,queued,failed,errors};
+},
+LD.quickPrintOne=function(code,opts){return this.quickPrintPieces([code],opts)},
+LD.quickPrintSelected=function(){return this.quickPrintPieces(this.quickSelectedCodes())},
 LD.quickOpenSaved=async function(code){
  const Q=this.quickApi(),F=this.formsApi();if(!Q||!F)return;
  try{
   let p=((this._quickDrafts&&this._quickDrafts.pieces)||[]).find(x=>x.code===code)||null;
   if(!p)p=await Q.getPiece(code);
   if(!p)return toast('Draft not found');
+  this._quickDetail=code;
   const t=F.get(p.template&&p.template.id),brand=p.fields&&p.fields.logoHash?await Q.getBranding(p.fields.logoHash).catch(()=>null):null;
   const logo=brand?{src:brand.src,aspect:brand.aspect}:null;
   const pv=t?Q.previewSavedPiece(p,t,{logo}):{ok:false,reason:'Form template is not available on this device.'};
@@ -2066,8 +2207,11 @@ LD.quickOpenSaved=async function(code){
   const f=p.fields||{},fmtMg=mg=>mg===null||mg===undefined?'':Q.formatMg(mg),fmtP=(pa)=>pa===null||pa===undefined?'':Q.formatPaise(pa);
   const making=f.making?Q.formatMakingRule(f.making)+(f.making.calculatedPaise!==undefined?' = '+fmtP(f.making.calculatedPaise):''):'';
   const facts=[['Status',p.status],['Code',p.code],['Batch',p.batchId||'—'],['Copies',String(p.copies||1)],['Design',this.quickDesignName(p.template&&p.template.designId)],['Item',f.item||'—'],['Material',f.material||'—'],['Purity',f.purity||'—'],['HUID',f.huid||'—'],['Gross',fmtMg(f.grossMg)||'—'],['Stone',fmtMg(f.stoneMg)||'—'],['Net',fmtMg(f.netMg)||'—'],['Making',making||'—'],['Price',fmtP(f.pricePaise)||'—'],['GST',f.gst||'—'],['SKU',f.skuRef||'—'],['Shop',f.shopName||'—'],['Created',this.quickDate(p.createdAt)]];
-  const timeline=events.length?`<div class="ql-timeline"><b>History</b>${events.map(ev=>`<div><span>${esc(ev.type||'event')}${ev.to?' → '+esc(ev.to):''}</span><small>${esc(this.quickDate(ev.at))}</small></div>`).join('')}</div>`:'';
-  openSheet(`<h3>Draft ${esc(p.code)}</h3><div class="tpldetprev">${pv.ok?'<canvas id="qlsavedpv"></canvas>':`<div class="formnoimg">${esc(pv.reason||'Preview unavailable')}</div>`}</div>${pv.ok?`<div id="qlsavedstatus">${this.formStatusHtml(pv)}</div>`:''}<div class="ql-facts">${facts.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>${timeline}<p class="ql-note">Draft fields are immutable. Printing and activation arrive in later steps.</p><div class="ldnewacts"><button type="button" class="btn o" onclick="closeAll()">Close</button></div>`,'bottom');
+  const timeline=events.length?`<div class="ql-timeline"><b>History</b>${events.map(ev=>`<div><span>${esc(this.quickEventLabel(ev))}</span><small>${esc(this.quickDate(ev.at))}</small></div>`).join('')}</div>`:'';
+  const printed=Q.isPiecePrinted(p),codeJs=esc(p.code);
+  const printBtn=p.status==='Void'?`<button type="button" class="btn b" disabled>${I('printer',18)} Print unavailable</button>`:`<button type="button" class="btn b" id="qlsavedprintbtn" onclick="LD.quickPrintOne('${codeJs}',{closeSheet:true})">${I('printer',18)} ${printed?'Reprint':'Print'}</button>`;
+  const lastPrinted=p.print&&p.print.lastPrintedAt?`<small>Last printed ${esc(this.quickDate(p.print.lastPrintedAt))}</small>`:'';
+  openSheet(`<h3>Draft ${esc(p.code)}</h3><div class="tpldetprev">${pv.ok?'<canvas id="qlsavedpv"></canvas>':`<div class="formnoimg">${esc(pv.reason||'Preview unavailable')}</div>`}</div>${pv.ok?`<div id="qlsavedstatus">${this.formStatusHtml(pv)}</div>`:''}<div class="ql-printbar"><span>Print status</span><b id="qlsavedprint">${esc(Q.printStatusText(p))}</b>${lastPrinted}</div><div class="ql-facts">${facts.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>${timeline}<p class="ql-note">Draft fields are immutable. Printing or reprinting keeps the same code and never marks the piece Active.</p><div class="ldnewacts">${printBtn}<button type="button" class="btn o" onclick="closeAll()">Close</button></div>`,'bottom');
   if(pv.ok)setTimeout(()=>this.formDrawPreview(pv,'qlsavedpv'),40);
  }catch(e){toast('Could not open Draft: '+(e&&e.message?e.message:e))}
 },
