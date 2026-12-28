@@ -1502,7 +1502,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
  async formDrawPreview(p,id){const cv=$('#'+(id||'formpv'));if(!cv||!p||!p.ok)return;try{const b=await this.bitmap(p.label,p.fields,160);if(cv.isConnected===false)return;cv.width=b.width;cv.height=b.height;cv.style.width='auto';cv.style.height='auto';cv.style.maxWidth='100%';cv.style.maxHeight='220px';cv.getContext('2d').drawImage(b,0,0)}catch(e){}},
  formThumb(img){if(!img||img.dataset.ldThumb||img.getAttribute('src'))return;const F=this.formsApi(),t=F&&F.get(img.dataset.form);if(!F||!t)return;img.dataset.ldThumb='1';this._thumbs=this._thumbs||new Map();const k='form|'+t.id+'|'+(t.updatedAt||0)+'|'+JSON.stringify(t);if(this._thumbs.has(k)){img.src=this._thumbs.get(k);return}const p=F.preview(t);if(!p.ok){img.dataset.formFail=p.reason||'1';return}this.bitmap(p.label,p.fields,100).then(b=>{const u=b.toDataURL('image/png');this._thumbs.set(k,u);if(this._thumbs.size>160)this._thumbs.delete(this._thumbs.keys().next().value);img.src=u}).catch(()=>{delete img.dataset.ldThumb})},
  formCard(t){const F=this.formsApi(),cat=this.formCatName(t.category),src=t.builtIn?'Built-in':'Saved';return `<div class="card tplcard formcard" data-name="${esc(String(t.name||'').toLowerCase())}" data-cat="${esc(String(cat).toLowerCase())}" data-source="${src.toLowerCase()}" onclick="LD.formDetails('${t.id}')"><div class="tplthumb"><img data-form="${t.id}" alt=""></div><div class="tplmeta"><b>${esc(t.name)}</b><small>${t.size.wMm} × ${t.size.hMm} mm</small><div class="tpltags"><span class="tplcat">${esc(cat)}</span><span class="tplcat tplsrc">${src}</span></div></div></div>`},
- formDetails(id){const F=this.formsApi(),t=F&&F.get(id);if(!F||!t)return;const p=F.preview(t),cat=this.formCatName(t.category),src=t.builtIn?'Built-in':'Saved',design=(F.designFor(t.defaultDesignId)||{}),fields=this.formFieldsText(t),req=this.formFieldsText(t,true)||'None',def=t.defaults||{};openSheet(`<h3>${esc(t.name)}</h3><div class="tpldet"><div class="tpldetprev">${p.ok?'<canvas id="formpv"></canvas>':`<div class="formnoimg">${esc(p.reason||'Preview unavailable')}</div>`}</div><div id="formstatus">${this.formStatusHtml(p)}</div>${this.formFillHtml(t,p)}<div class="tplfacts"><div><span>Source</span><b>${src}</b></div><div><span>Size</span><b>${t.size.wMm} × ${t.size.hMm} mm</b></div><div><span>Category</span><b>${esc(cat)}</b></div><div><span>Stock shape</span><b>${esc(t.size.shape==='rect'?'Rectangular':'Rat-tail')}</b></div><div class="full"><span>Design</span><b>${esc(design.name||'None')}</b></div><div><span>Code type</span><b>${esc(t.codeType||'auto')}</b></div><div><span>Copies</span><b>${def.copies||1}</b></div><div class="full"><span>Fields used</span><b>${esc(fields)}</b></div><div class="full"><span>Required fields</span><b>${esc(req)}</b></div><div class="full"><span>Shop default</span><b>${def.shopNameSource==='fixed'?esc(def.fixedShopName||'Fixed shop name'):'From settings'}</b></div><div class="full"><span>Logo</span><b>${t.logo&&t.logo.src?'Saved B/W logo asset':'No logo'}</b></div></div></div><div class="ldnewacts">${t.builtIn?`<button class="btn b" onclick="LD.formClone('${t.id}')">${I('multi',18)} Duplicate &amp; edit</button>`:`<button class="btn b" onclick="LD.formEdit('${t.id}')">${I('edit',18)} Edit form</button><button class="btn o" onclick="LD.formClone('${t.id}')">${I('multi',18)} Duplicate</button><button class="btn o lddanger" onclick="LD.formDelete('${t.id}')">${I('trash',18)} Delete</button>`}<button class="btn o" onclick="closeAll()">Close</button></div>`,'bottom');setTimeout(()=>this.formDrawPreview(p,'formpv'),40)},
+ formDetails(id){const F=this.formsApi(),t=F&&F.get(id);if(!F||!t)return;const p=F.preview(t),cat=this.formCatName(t.category),src=t.builtIn?'Built-in':'Saved',design=(F.designFor(t.defaultDesignId)||{}),fields=this.formFieldsText(t),req=this.formFieldsText(t,true)||'None',def=t.defaults||{};openSheet(`<h3>${esc(t.name)}</h3><div class="tpldet"><div class="tpldetprev">${p.ok?'<canvas id="formpv"></canvas>':`<div class="formnoimg">${esc(p.reason||'Preview unavailable')}</div>`}</div><div id="formstatus">${this.formStatusHtml(p)}</div>${this.formFillHtml(t,p)}<div class="tplfacts"><div><span>Source</span><b>${src}</b></div><div><span>Size</span><b>${t.size.wMm} × ${t.size.hMm} mm</b></div><div><span>Category</span><b>${esc(cat)}</b></div><div><span>Stock shape</span><b>${esc(t.size.shape==='rect'?'Rectangular':'Rat-tail')}</b></div><div class="full"><span>Design</span><b>${esc(design.name||'None')}</b></div><div><span>Code type</span><b>${esc(t.codeType||'auto')}</b></div><div><span>Copies</span><b>${def.copies||1}</b></div><div class="full"><span>Fields used</span><b>${esc(fields)}</b></div><div class="full"><span>Required fields</span><b>${esc(req)}</b></div><div class="full"><span>Shop default</span><b>${def.shopNameSource==='fixed'?esc(def.fixedShopName||'Fixed shop name'):'From settings'}</b></div><div class="full"><span>Logo</span><b>${t.logo&&t.logo.src?'Saved B/W logo asset':'No logo'}</b></div></div></div><div class="ldnewacts">${t.builtIn?`<button class="btn b" onclick="LD.formClone('${t.id}')">${I('multi',18)} Duplicate &amp; edit</button>`:`<button class="btn b" onclick="LD.formEdit('${t.id}')">${I('edit',18)} Edit form</button><button class="btn o" onclick="LD.formClone('${t.id}')">${I('multi',18)} Duplicate</button><button class="btn o lddanger" onclick="LD.formDelete('${t.id}')">${I('trash',18)} Delete</button>`}<button class="btn o" onclick="LD.quickOpen('${t.id}')">${I('tag',18)} Use in Quick Labels</button><button class="btn o" onclick="closeAll()">Close</button></div>`,'bottom');setTimeout(()=>this.formDrawPreview(p,'formpv'),40)},
  formClone(id){const F=this.formsApi();if(!F)return;const t=F.get(id);if(!t)return;const c=F.clone(id);if(!c)return toast('Could not duplicate form');this._clearFormThumbs();render();toast('Form template duplicated');this.formEdit(c.id)},
  formFillHtml(t,p){const sf=(p&&p.fields)||{},fixed=(t.defaults||{}).shopNameSource==='fixed';const rows=this.formEditSortedFields(t).filter(x=>x.f.used&&x.key!=='logo'&&x.key!=='codeText'&&x.key!=='code'&&x.key in sf&&!(fixed&&x.key==='shopName')).map(x=>[x.key,x.def.label]).concat([['code','Code']]);return `<div class="formfill"><label class="lb">Try your values (not saved)</label>${rows.map(r=>`<label class="lb">${esc(r[1])}</label><input data-fill="${r[0]}" value="${esc(sf[r[0]]||'')}" oninput="LD.formFill('${t.id}')">`).join('')}</div>`},
  formFill(id){const F=this.formsApi(),t=F&&F.get(id);if(!t)return;const v={};document.querySelectorAll('[data-fill]').forEach(i=>{v[i.getAttribute('data-fill')]=i.value});const p=F.preview(t,{fields:v}),s=document.querySelector('#formstatus'),c=document.querySelector('#formpv');if(s)s.innerHTML=this.formStatusHtml(p);if(c){c.style.visibility=p.ok?'':'hidden';if(p.ok)this.formDrawPreview(p,'formpv')}},
@@ -1911,17 +1911,214 @@ const SCH={
 };
 const COMMON=[['x','X (mm)','num'],['y','Y (mm)','num'],['w','Width (mm)','num'],['h','Height (mm)','num'],['rot','Rotate','sel',{0:'0°',90:'90°',180:'180°',270:'270°'}]];
 
+/* ---------- Step 5: Quick Labels batch entry + local Drafts ---------- */
+LD.quickApi=function(){try{if(typeof MX_LABEL_BATCH!=='undefined'&&MX_LABEL_BATCH)return MX_LABEL_BATCH;if(typeof window!=='undefined'&&window.MX_LABEL_BATCH)return window.MX_LABEL_BATCH}catch(e){}return null},
+LD.quickHome=function(){this.land='quick';this._quickErr=null;render()},
+LD.quickBack=function(){this.land='home';render()},
+LD.quickOpen=function(id){
+ const F=this.formsApi(),Q=this.quickApi();if(!F||!Q)return toast('Quick Labels are not available');
+ const t=F.get(id);if(!t)return toast('Form template not found');
+ const settings=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{};
+ try{
+  this._quick=Q.createBatchState(t,{shopName:settings.name||'',branchId:settings.branchId||'',userId:(typeof Cloud!=='undefined'&&Cloud&&Cloud.user&&Cloud.user.uid)||''});
+  this._quickTemplateId=id;this._quickErr=null;this._quickDrafts=null;this._quickSaving=false;this.land='quick';
+  if(typeof closeAll==='function')closeAll();render();toast('Quick Labels batch ready');
+ }catch(e){toast('Could not start batch: '+(e&&e.message?e.message:e))}
+},
+LD.quickChangeTemplate=function(){this._quick=null;this._quickErr=null;this._quickDrafts=null;render()},
+LD.quickRerender=function(){const y=(typeof window!=='undefined'&&window.scrollY)||0;render();setTimeout(()=>{try{window.scrollTo(0,y)}catch(e){}},0)},
+LD.quickRow=function(st,id){return st&&Array.isArray(st.rows)?st.rows.find(r=>r.id===id):null},
+LD.quickNetDom=function(r){const Q=this.quickApi(),el=$('#ql_net_'+r.id);if(!Q||!el)return;const w=Q.calcWeights(r);el.textContent=w.ok&&w.netMg!==null&&w.netMg!==undefined?Q.formatMg(w.netMg):(w.errors&&w.errors.length?'Invalid':'—')},
+LD.quickSet=function(id,field,val){const st=this._quick,r=this.quickRow(st,id);if(!r)return;r[field]=val===undefined||val===null?'':String(val);if(field==='gross'||field==='stone')this.quickNetDom(r);clearTimeout(this._quickT);this._quickT=setTimeout(()=>this.quickRefreshRowDom(id),120)},
+LD.quickSetShared=function(key,val){const st=this._quick;if(!st)return;st[key]=val===undefined||val===null?'':String(val);clearTimeout(this._quickT);if(key==='shopName')this._quickT=setTimeout(()=>this.quickRefreshAllRows(),140);else if(key==='codeType')this.quickRefreshAllRows()},
+LD.quickField=function(key,prop,checked){const st=this._quick;if(!st)return;const f=st.fields[key]||(st.fields[key]={used:false,required:false,order:0});if(prop==='used'){f.used=!!checked;if(!f.used)f.required=false}else if(prop==='required'){f.required=!!checked;if(f.required)f.used=true}this.quickRerender()},
+LD.quickAddRow=function(){const Q=this.quickApi(),st=this._quick;if(!Q||!st)return;const used=new Set(st.rows.map(r=>r.code).filter(Boolean));st.rows.push(Q.makeRow({},st.template,used));this.quickRerender()},
+LD.quickDuplicate=function(id){const Q=this.quickApi(),st=this._quick;if(!Q||!st)return;if(!Q.duplicateRow(st,id))return toast('Could not duplicate row');this.quickRerender()},
+LD.quickRemove=function(id){const Q=this.quickApi(),st=this._quick;if(!Q||!st)return;if(!Q.removeRow(st,id))return toast('Keep at least one piece row');this.quickRerender()},
+LD.quickDesign=function(id,val){const st=this._quick,r=this.quickRow(st,id);if(!r||!val)return;r.designId=val;this.quickRefreshRowDom(id)},
+LD.quickSetLogo=function(logo){const st=this._quick;if(!st)return;st.logo=logo||null;this.quickRerender()},
+LD.quickLogoClear=function(){this.quickSetLogo(null)},
+LD.quickLogoUpload=function(input){
+ const st=this._quick,f=input&&input.files&&input.files[0];if(!st||!f)return;
+ if(!/^image\//.test(f.type||''))return toast('Choose an image file');
+ if(f.size>1048576)return toast('Logo must be under 1 MB');
+ if(typeof FileReader==='undefined'||typeof Image==='undefined'||typeof document==='undefined')return toast('Logo upload is not available');
+ const r=new FileReader();
+ r.onload=()=>{
+  const src=String(r.result||''),im=new Image();
+  im.onload=()=>{
+   try{
+    const nw=im.naturalWidth||im.width||0,nh=im.naturalHeight||im.height||0;if(!(nw>0)||!(nh>0))return toast('Logo image has no usable size');
+    const aspect=nw/nh;let w=Math.min(240,nw),h=Math.max(1,Math.round(w/aspect));if(h>240){h=240;w=Math.max(1,Math.round(h*aspect))}
+    const c=document.createElement('canvas'),draw=(ww,hh)=>{c.width=ww;c.height=hh;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,ww,hh);x.drawImage(im,0,0,ww,hh);const data=x.getImageData(0,0,ww,hh),d=data.data;for(let i=0;i<d.length;i+=4){const lum=0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];const v=lum<170?0:255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}x.putImageData(data,0,0);return c.toDataURL('image/png')};
+    let out=draw(w,h);while(out.length>120000&&w>32){w=Math.max(1,Math.round(w*.75));h=Math.max(1,Math.round(h*.75));out=draw(w,h)}
+    const Q=this.quickApi();if(!Q)return;
+    this.quickSetLogo({src:out,aspect:w/h,w:w,h:h,hash:Q.hashString(out)});toast('B/W logo added (shared branding)');
+   }catch(e){toast('Could not process logo')}
+  };
+  im.onerror=()=>toast('Could not read logo');im.src=src;
+ };
+ r.onerror=()=>toast('Could not read logo');r.readAsDataURL(f);
+},
+LD.quickRowMessagesHtml=function(res){
+ const errs=(res&&res.errors)||[],warns=((res&&res.warnings)||[]).slice();
+ if(res&&res.preview&&Array.isArray(res.preview.notes))res.preview.notes.forEach(n=>{if(warns.indexOf(n)<0)warns.push(n)});
+ return errs.map(e=>`<div class="ql-msg bad">${esc(e)}</div>`).join('')+warns.map(w=>`<div class="ql-msg warn">${esc(w)}</div>`).join('');
+},
+LD.quickDesignName=function(id){const F=this.formsApi(),d=F&&id?F.designFor(id):null;return d&&d.name?d.name:(id||'Design')},
+LD.quickDate=function(ts){try{return new Date(ts||Date.now()).toLocaleString()}catch(e){return String(ts||'')}},
+LD.quickFitHtml=function(fit,row){
+ if(!fit.length)return `<span class="ql-warn">No design fits yet. Fill required values or change field rules.</span>`;
+ if(!fit.some(f=>f.id===row.designId))return `<span class="ql-warn">Selected design does not fit these values. Pick another.</span>`;
+ return 'Only designs that fit this size and required values are listed.';
+},
+LD.quickFillDesignSelect=function(id,row,fit){
+ const sel=$('#qldesign_'+id);if(!sel)return;const has=fit.some(f=>f.id===row.designId);
+ sel.innerHTML=(has?'':`<option value="" selected disabled>Choose fitting design</option>`)+fit.map(d=>`<option value="${esc(d.id)}" ${d.id===row.designId?'selected':''}>${esc(d.name)}</option>`).join('');
+ sel.disabled=!fit.length;
+ const note=$('#qlfitnote_'+id);if(note)note.innerHTML=this.quickFitHtml(fit,row);
+},
+LD.quickRowHtml=function(st,row,idx,Q,res,fit){
+ const id=esc(row.id),used=k=>!!(st.fields[k]&&st.fields[k].used),req=k=>used(k)&&!!st.fields[k].required,lab=k=>esc(Q.FIELD_LABELS[k]||k)+(req(k)?' *':'');
+ const fieldHtml=[];
+ Q.fieldOrder(st.fields).forEach(k=>{
+  if(!used(k)||['shopName','logo','codeText','grossWeight','netWeight','weight','stoneMg'].includes(k))return;
+  const v=row[k]!==undefined&&row[k]!==null?String(row[k]):'';
+  if(k==='material'){
+   fieldHtml.push(`<label class="ql-input"><span>${lab(k)}</span><select id="ql_${k}_${id}" onchange="LD.quickSet('${id}','${k}',this.value)"><option value="">Select material</option>${Q.MATERIALS.map(m=>`<option value="${esc(m)}" ${v===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>`);
+  }else if(k==='making'){
+   const mode=row.makingMode||'per_gram';
+   const modeLabel=mode==='fixed'?'Amount (₹)':mode==='percent'?'Percent (%)':'Rate (₹/g)';
+   const ph=mode==='fixed'?'1200':mode==='percent'?'12':'450';
+   fieldHtml.push(`<div class="ql-making"><label class="ql-input"><span>${lab(k)} mode</span><select id="ql_makingMode_${id}" onchange="LD.quickSet('${id}','makingMode',this.value);setTimeout(()=>LD.quickRefreshRowDom('${id}'),0)"><option value="per_gram" ${mode==='per_gram'?'selected':''}>Per gram</option><option value="percent" ${mode==='percent'?'selected':''}>Percent</option><option value="fixed" ${mode==='fixed'?'selected':''}>Fixed</option></select></label><label class="ql-input"><span>${esc(modeLabel)}</span><input id="ql_makingValue_${id}" inputmode="decimal" value="${esc(row.makingValue||'')}" placeholder="${ph}" oninput="LD.quickSet('${id}','makingValue',this.value)"></label><label class="ql-input ${mode==='percent'?'':'hide'}" id="qlbasewrap_${id}"><span>Base amount (₹)</span><input id="ql_makingBase_${id}" inputmode="decimal" value="${esc(row.makingBase||'')}" placeholder="Metal value" oninput="LD.quickSet('${id}','makingBase',this.value)"></label></div>`);
+  }else{
+   const mode=k==='price'||k==='gst'?'decimal':'text';
+   fieldHtml.push(`<label class="ql-input"><span>${lab(k)}</span><input id="ql_${k}_${id}" type="text" inputmode="${mode}" value="${esc(v)}" oninput="LD.quickSet('${id}','${k}',this.value)"></label>`);
+  }
+ });
+ const net=Q.calcWeights(row);const netText=net.ok&&net.netMg!==null?Q.formatMg(net.netMg):(net.errors&&net.errors.length?'Invalid':'—');
+ const designOpts=(fit.length&&fit.some(f=>f.id===row.designId)?'':`<option value="" selected disabled>Choose fitting design</option>`)+fit.map(d=>`<option value="${esc(d.id)}" ${d.id===row.designId?'selected':''}>${esc(d.name)}</option>`).join('');
+ const p=res&&res.preview;
+ return `<div class="ql-row" id="qlrow_${id}">
+  <div class="ql-rowhead"><div><b>Piece ${idx+1}</b><small class="ql-code">Code ${esc(row.code||'—')}</small></div><div class="ql-rowacts"><button type="button" class="btn o sm" onclick="LD.quickDuplicate('${id}')">Duplicate</button><button type="button" class="btn o sm lddanger" onclick="LD.quickRemove('${id}')" ${st.rows.length<=1?'disabled':''}>Remove</button></div></div>
+  <div class="ql-inputs">${fieldHtml.join('')}</div>
+  <div class="ql-weights"><label class="ql-input"><span>Gross (g)</span><input id="ql_gross_${id}" type="text" inputmode="decimal" value="${esc(row.gross||'')}" placeholder="8.420" oninput="LD.quickSet('${id}','gross',this.value)"></label><label class="ql-input"><span>Stone (g)</span><input id="ql_stone_${id}" type="text" inputmode="decimal" value="${esc(row.stone||'')}" placeholder="0.000" oninput="LD.quickSet('${id}','stone',this.value)"></label><div class="ql-net"><span>Net</span><b id="ql_net_${id}">${esc(netText)}</b></div></div>
+  <div class="ql-rowfoot"><label class="ql-input ql-copies"><span>Copies</span><input id="ql_copies_${id}" type="number" min="1" max="99" inputmode="numeric" value="${esc(row.copies)}" oninput="LD.quickSet('${id}','copies',this.value)"></label><label class="ql-input ql-design"><span>Design (fit only)</span><select id="qldesign_${id}" onchange="LD.quickDesign('${id}',this.value)" ${fit.length?'':'disabled'}>${designOpts}</select></label></div>
+  <div class="ql-note" id="qlfitnote_${id}">${this.quickFitHtml(fit,row)}</div>
+  <div class="ql-msgs" id="qlerr_${id}">${this.quickRowMessagesHtml(res)}</div>
+  <div class="ql-prevbox" id="qlpvbox_${id}">${p&&p.ok?`<canvas id="qlpv_${id}" aria-label="Piece ${idx+1} preview"></canvas>`:`<div class="formnoimg">${esc((p&&p.reason)||'Preview unavailable')}</div>`}</div>
+ </div>`;
+},
+LD.quickSummaryHtml=function(v,st,Q){
+ const pieces=st.rows.length,copies=st.rows.reduce((n,r)=>n+Math.max(1,Math.min(99,Math.trunc(+r.copies||1))),0);
+ const errs=v.errors||[],warns=v.warnings||[];
+ const head=v.ok?`<div class="ql-msg ok">Ready to create ${pieces} Draft${pieces===1?'':'s'} (${copies} sticker${copies===1?'':'s'} total).</div>`:`<div class="ql-msg bad">Fix ${errs.length} issue${errs.length===1?'':'s'} before creating Drafts.</div>`;
+ return head+`<div class="ql-totals"><span>${pieces} piece${pieces===1?'':'s'}</span><span>${copies} sticker${copies===1?'':'s'}</span><span>Codes assigned</span></div>`+(errs.length?`<ul class="ql-errlist">${errs.slice(0,4).map(e=>`<li>${esc(e)}</li>`).join('')}${errs.length>4?`<li>+${errs.length-4} more</li>`:''}</ul>`:'')+(warns.length?`<div class="ql-msg warn">${esc(warns[0])}${warns.length>1?` (+${warns.length-1} more)`:''}</div>`:'')+(this._quickErr&&this._quickErr.length?`<div class="ql-msg bad">${esc(this._quickErr[0])}</div>`:'');
+},
+LD.quickRefreshSummary=function(){const Q=this.quickApi(),st=this._quick,el=$('#qlsummary');if(!Q||!st||!el)return;const v=Q.validateBatch(st);el.innerHTML=this.quickSummaryHtml(v,st,Q)},
+LD.quickRefreshRowDom=function(id){
+ const Q=this.quickApi(),st=this._quick,r=this.quickRow(st,id);if(!Q||!st||!r)return;
+ this.quickNetDom(r);const vb=Q.validateBatch(st),idx=st.rows.indexOf(r),res=(vb.rows&&vb.rows[idx])||Q.validateRow(st,r);
+ const errEl=$('#qlerr_'+id);if(errEl)errEl.innerHTML=this.quickRowMessagesHtml(res);
+ const fit=Q.fitDesigns(st,r);this.quickFillDesignSelect(id,r,fit);
+ const pvEl=$('#qlpvbox_'+id),p=res.preview;
+ if(pvEl){if(p&&p.ok){pvEl.innerHTML=`<canvas id="qlpv_${id}" aria-label="Label preview"></canvas>`;this.formDrawPreview(p,'qlpv_'+id)}else{pvEl.innerHTML=`<div class="formnoimg">${esc((p&&p.reason)||'Preview unavailable')}</div>`}}
+ const baseWrap=$('#qlbasewrap_'+id);if(baseWrap)baseWrap.classList.toggle('hide',r.makingMode!=='percent');
+ this.quickRefreshSummary();
+},
+LD.quickRefreshAllRows=function(){const st=this._quick;if(!st)return;st.rows.forEach(r=>this.quickRefreshRowDom(r.id));this.quickRefreshSummary()},
+LD.quickDrawPreviews=function(){const Q=this.quickApi(),st=this._quick;if(!Q||!st)return;st.rows.forEach(r=>{const cv=$('#qlpv_'+r.id);if(!cv)return;const p=Q.previewRow(st,r);if(p.ok)this.formDrawPreview(p,'qlpv_'+r.id)})},
+LD.quickSave=async function(){
+ const Q=this.quickApi(),st=this._quick;if(!Q||!st)return;
+ if(this._quickSaving)return;this._quickSaving=true;
+ const btn=$('#qlsave');if(btn){btn.disabled=true;btn.classList.add('busy')}
+ let res;try{res=await Q.saveBatch(st,{userId:st.userId,branchId:st.branchId})}catch(e){res={ok:false,errors:[e&&e.message?e.message:String(e)]}}
+ this._quickSaving=false;if(btn){btn.disabled=false;btn.classList.remove('busy')}
+ if(!res||!res.ok){this._quickErr=(res&&res.errors)||['Could not save Drafts'];toast('Cannot create Drafts: '+this._quickErr[0]);this.quickRefreshSummary();return}
+ this._quick=null;this._quickErr=null;this._quickDrafts=null;this._quickLast={batchId:res.batchId,codes:(res.pieces||[]).map(p=>p.code),at:Date.now()};
+ toast((res.pieces||[]).length+' Draft'+((res.pieces||[]).length===1?'':'s')+' saved');this.quickRerender();
+ setTimeout(()=>{const el=$('#qldrafts');if(el&&el.scrollIntoView)try{el.scrollIntoView({block:'start'})}catch(e){}},40);
+},
+LD.quickDraftsHtml=function(){
+ const Q=this.quickApi();if(!Q)return '';
+ const cache=this._quickDrafts;
+ if(!cache)return `<h2>Saved Drafts</h2><div class="ql-note" id="ql_draft_status">Loading saved Drafts…</div>`;
+ if(cache.error)return `<h2>Saved Drafts</h2><div class="ql-msg bad">${esc(cache.error)}</div>`;
+ const all=cache.pieces||[],drafts=cache.drafts||all.filter(p=>p.status==='Draft'),counts=Q.activeCounts(all),batches=Q.groupBatches(drafts);
+ const body=drafts.length?batches.map(b=>`<div class="ql-batch"><div class="ql-batchhead"><b>${b.pieces.length} Draft${b.pieces.length===1?'':'s'}</b><small>${esc(this.quickDate(b.createdAt))}</small></div>${b.pieces.map(p=>{const f=p.fields||{};return `<button type="button" class="ql-draftitem" onclick="LD.quickOpenSaved('${esc(p.code)}')"><div><b>${esc(f.item||'Untitled piece')}</b><small>${esc(p.code)} • ${p.copies||1} cop${(+p.copies||1)===1?'y':'ies'} • ${esc(this.quickDesignName(p.template&&p.template.designId))}</small></div><span class="pill low">Draft</span></button>`}).join('')}</div>`).join(''):`<div class="lhempty ql-empty"><b>No saved Drafts yet</b><small>Create Drafts from a batch and they will reappear here offline.</small></div>`;
+ return `<h2>Saved Drafts</h2><div class="ql-counts"><div><span>Drafts</span><b>${drafts.length}</b></div><div><span>Active labels</span><b>${counts.activeInventory}</b></div></div>${body}`;
+},
+LD.quickLoadDrafts=async function(){
+ const Q=this.quickApi();if(!Q)return;
+ try{const pieces=await Q.listPieces();this._quickDrafts={pieces, drafts:pieces.filter(p=>p.status==='Draft')}}catch(e){this._quickDrafts={error:e&&e.message?e.message:String(e),pieces:[],drafts:[]}}
+ const box=$('#qldrafts');if(box)box.innerHTML=this.quickDraftsHtml();
+},
+LD.quickOpenSaved=async function(code){
+ const Q=this.quickApi(),F=this.formsApi();if(!Q||!F)return;
+ try{
+  let p=((this._quickDrafts&&this._quickDrafts.pieces)||[]).find(x=>x.code===code)||null;
+  if(!p)p=await Q.getPiece(code);
+  if(!p)return toast('Draft not found');
+  const t=F.get(p.template&&p.template.id),brand=p.fields&&p.fields.logoHash?await Q.getBranding(p.fields.logoHash).catch(()=>null):null;
+  const logo=brand?{src:brand.src,aspect:brand.aspect}:null;
+  const pv=t?Q.previewSavedPiece(p,t,{logo}):{ok:false,reason:'Form template is not available on this device.'};
+  const events=await Q.listEvents(code).catch(()=>[]);
+  const f=p.fields||{},fmtMg=mg=>mg===null||mg===undefined?'':Q.formatMg(mg),fmtP=(pa)=>pa===null||pa===undefined?'':Q.formatPaise(pa);
+  const making=f.making?Q.formatMakingRule(f.making)+(f.making.calculatedPaise!==undefined?' = '+fmtP(f.making.calculatedPaise):''):'';
+  const facts=[['Status',p.status],['Code',p.code],['Batch',p.batchId||'—'],['Copies',String(p.copies||1)],['Design',this.quickDesignName(p.template&&p.template.designId)],['Item',f.item||'—'],['Material',f.material||'—'],['Purity',f.purity||'—'],['HUID',f.huid||'—'],['Gross',fmtMg(f.grossMg)||'—'],['Stone',fmtMg(f.stoneMg)||'—'],['Net',fmtMg(f.netMg)||'—'],['Making',making||'—'],['Price',fmtP(f.pricePaise)||'—'],['GST',f.gst||'—'],['SKU',f.skuRef||'—'],['Shop',f.shopName||'—'],['Created',this.quickDate(p.createdAt)]];
+  const timeline=events.length?`<div class="ql-timeline"><b>History</b>${events.map(ev=>`<div><span>${esc(ev.type||'event')}${ev.to?' → '+esc(ev.to):''}</span><small>${esc(this.quickDate(ev.at))}</small></div>`).join('')}</div>`:'';
+  openSheet(`<h3>Draft ${esc(p.code)}</h3><div class="tpldetprev">${pv.ok?'<canvas id="qlsavedpv"></canvas>':`<div class="formnoimg">${esc(pv.reason||'Preview unavailable')}</div>`}</div>${pv.ok?`<div id="qlsavedstatus">${this.formStatusHtml(pv)}</div>`:''}<div class="ql-facts">${facts.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>${timeline}<p class="ql-note">Draft fields are immutable. Printing and activation arrive in later steps.</p><div class="ldnewacts"><button type="button" class="btn o" onclick="closeAll()">Close</button></div>`,'bottom');
+  if(pv.ok)setTimeout(()=>this.formDrawPreview(pv,'qlsavedpv'),40);
+ }catch(e){toast('Could not open Draft: '+(e&&e.message?e.message:e))}
+},
+LD.quickPickerHtml=function(Q){
+ const F=this.formsApi();if(!F)return `<div class="ql-msg bad">Form templates are not available.</div>`;
+ const list=F.list().slice().sort((a,b)=>(a.builtIn?1:0)-(b.builtIn?1:0)||String(a.name||'').localeCompare(String(b.name||'')));
+ return `<div class="ql-section ql-card"><h2>Start a Quick Labels batch</h2><p class="ql-note">Pick a form template. Enter pieces, preview labels, then save local Drafts offline.</p><div class="ql-tplgrid">${list.map(t=>`<button type="button" class="ql-tplcard" onclick="LD.quickOpen('${esc(t.id)}')"><b>${esc(t.name)}</b><small>${t.size.wMm} × ${t.size.hMm} mm • ${esc(t.builtIn?'Built-in':'Saved')}</small></button>`).join('')}</div></div>`;
+},
+LD.quickPage=function(){
+ const Q=this.quickApi();
+ const head=`<div class="qlhead"><button type="button" class="btn o sm" onclick="LD.quickBack()">${I('back',15)} Labels</button><h1>Quick Labels</h1><p class="qlsub">Batch entry + local Drafts • works offline</p></div>`;
+ if(!Q)return `<div class="qlpage">${head}<div class="ql-msg bad">Quick Labels module did not load.</div></div>`;
+ const st=this._quick;
+ if(!st)return `<div class="qlpage">${head}${this.quickPickerHtml(Q)}<div id="qldrafts" class="ql-section">${this.quickDraftsHtml()}</div></div>`;
+ const v=Q.validateBatch(st),F=this.formsApi();
+ const rules=Q.fieldOrder(st.fields).map(k=>{const f=st.fields[k]||{used:false,required:false};return `<div class="ql-fieldrule"><label class="ql-check"><input type="checkbox" ${f.used?'checked':''} onchange="LD.quickField('${k}','used',this.checked)"><span>${esc(Q.FIELD_LABELS[k]||k)}</span></label><label class="ql-check ql-req"><input id="qlreq_${k}" type="checkbox" ${f.required?'checked':''} ${f.used?'':'disabled'} onchange="LD.quickField('${k}','required',this.checked)"><span>Required</span></label></div>`}).join('');
+ const logo=st.logo&&st.logo.src?`<img src="${esc(st.logo.src)}" alt="Batch B/W logo" class="ql-logoimg">`: '';
+ const rows=st.rows.map((row,idx)=>{const res=(v.rows&&v.rows[idx])||Q.validateRow(st,row),fit=Q.fitDesigns(st,row);return this.quickRowHtml(st,row,idx,Q,res,fit)}).join('');
+ return `<div class="qlpage">${head}
+  <div class="ql-section ql-card ql-shared">
+   <div class="ql-tplbar"><div><b>${esc(st.template.name)}</b><small>${st.template.size.wMm} × ${st.template.size.hMm} mm • ${esc(st.template.size.shape==='rect'?'Rectangular':'Rat-tail')}</small></div><button type="button" class="btn o sm" onclick="LD.quickChangeTemplate()">Change</button></div>
+   <label class="ql-input"><span>Shop name (shared)</span><input id="ql_shop" value="${esc(st.shopName||'')}" oninput="LD.quickSetShared('shopName',this.value)"></label>
+   <div class="ql-sharedgrid">
+    <label class="ql-input"><span>Code type</span><select id="ql_codeType" onchange="LD.quickSetShared('codeType',this.value);LD.quickRefreshAllRows()">${(F?F.CODE_TYPES:['auto','barcode','qr','datamatrix']).map(c=>`<option value="${c}" ${c===st.codeType?'selected':''}>${c}</option>`).join('')}</select></label>
+    <div class="ql-logo"><span>Shared B/W logo</span>${logo}<input id="ql_logo" type="file" accept="image/*" onchange="LD.quickLogoUpload(this)">${st.logo?`<button type="button" class="btn o sm" onclick="LD.quickLogoClear()">Remove logo</button>`:''}</div>
+   </div>
+   <p class="ql-note">Logo is imported once as a 1-bit black/white mark, keeps its aspect ratio and is referenced by hash from pieces.</p>
+  </div>
+  <details class="ql-section ql-card ql-details"><summary>Fields &amp; required toggles (this batch only)</summary><p class="ql-note">Changes apply to this batch and never edit the saved template.</p><div class="ql-fieldrules">${rules}</div></details>
+  <div class="ql-section ql-pieces"><div class="ql-pieceshead"><h2>Pieces <span>${st.rows.length}</span></h2><button type="button" class="btn o sm" onclick="LD.quickAddRow()">${I('plus',16)} Add row</button></div>${rows}<button type="button" class="btn o ql-addrow" onclick="LD.quickAddRow()">${I('plus',18)} Add piece row</button><div id="qlsummary" class="ql-summary">${this.quickSummaryHtml(v,st,Q)}</div><button type="button" class="btn b ql-save" id="qlsave" onclick="LD.quickSave()">${I('save',18)} Create Drafts</button><p class="ql-note ql-foot">No printing or cloud sync in this step. Drafts are stored locally and are not counted as active labels.</p></div>
+  <div id="qldrafts" class="ql-section">${this.quickDraftsHtml()}</div>
+ </div>`;
+},
+LD.quickAfterRender=function(){
+ if(this.land!=='quick')return;const Q=this.quickApi();if(!Q)return;
+ if(this._quick){this.quickDrawPreviews();this.quickRefreshSummary()}
+ this.quickLoadDrafts();
+},
+
 /* labels page */
 V.labels=()=>{const pro=LD.pro(),L=DB.d.labels||[],cat=LD.filterCat||'all',browse=LD.land==='browse',CC={all:'var(--b)',jewellery:'var(--gold)',garments:'var(--b)',shipping:'var(--ok)',custom:'var(--mut)'};
  const sizes=[...new Set(L.map(t=>LD.sizeText(t)))];if(LD.hsz&&LD.hsz!=='all'&&!sizes.includes(LD.hsz))LD.hsz='all';
  const land=`<div class="ldacts"><button type="button" class="ldnew" onclick="LD.newSheet()">${I('plus',20)}<span>New label</span></button>
-  <div class="ldtiles"><button type="button" onclick="LD.tplOpen()">${I('layout',20)}<span>Templates</span></button><button type="button" onclick="LD.autoSheet()">${I('zap',20)}<span>Auto</span></button><button type="button" onclick="LD.imgSheet()">${I('image',20)}<span>Print image</span></button><button type="button" onclick="LD.logSheet()">${I('list',20)}<span>Print log</span></button></div></div>`;
+  <div class="ldtiles"><button type="button" onclick="LD.tplOpen()">${I('layout',20)}<span>Templates</span></button><button type="button" onclick="LD.quickHome()">${I('tag',20)}<span>Quick Labels</span></button><button type="button" onclick="LD.autoSheet()">${I('zap',20)}<span>Auto</span></button><button type="button" onclick="LD.imgSheet()">${I('image',20)}<span>Print image</span></button><button type="button" onclick="LD.logSheet()">${I('list',20)}<span>Print log</span></button></div></div>`;
  const auto=`<div class="panel card ldauth"><div class="row"><div><b>Auto-Generate Designs ✨</b><div class="muted" style="font-size:13px;margin-top:2px">Enter shop, item, purity, weight, price and barcode — get 6 balanced jewellery layouts.</div></div><button class="btn b sm" onclick="LD.autoSheet()">Generate</button></div></div>`;
  const cats=LD.labelCats();let lf=LD.lcatFilter||'all';if(!['all','fav','recent'].includes(lf)&&!cats.includes(lf)){LD.lcatFilter=lf='all'}
  const lsort=LD.lsortMode||'recent';
  let shown=L.filter(t=>lf==='all'?true:lf==='fav'?!!t.fav:lf==='recent'?true:LD.labelCat(t)===lf).sort((a,b)=>lsort==='name'?String(a.name||'').localeCompare(String(b.name||'')):lsort==='size'?((+b.w||0)*(+b.h||0))-((+a.w||0)*(+a.h||0)):((+b.lastOpened||+b.updated||0)-(+a.lastOpened||+a.updated||0)));if(lf==='recent')shown=shown.slice(0,10);
  const rail=`<div class="lrail" id="lrail"><button type="button" class="${lf==='all'?'on':''}" onclick="LD.lcatSet('all')">All <em>${L.length}</em></button><button type="button" class="${lf==='fav'?'on':''}" onclick="LD.lcatSet('fav')">Favourites <em>${L.filter(t=>t.fav).length}</em></button><button type="button" class="${lf==='recent'?'on':''}" onclick="LD.lcatSet('recent')">Recent</button>${cats.map(c=>`<button type="button" class="${lf===c?'on':''}" data-cat="${esc(c)}" onclick="LD.lcatSet(this.dataset.cat)" onpointerdown="LD.catHold(this,this.dataset.cat)" onpointerup="LD.catHoldEnd()" onpointerleave="LD.catHoldEnd()" onpointercancel="LD.catHoldEnd()">${esc(c)}</button>`).join('')}<button type="button" class="lnewcat" onclick="LD.labelCatNew()">+ New category</button></div>`;
  if(LD.land==='tpl')return LD.tplPage();
+ if(LD.land==='quick')return LD.quickPage();
  if(!browse){const ps=typeof printerState==='function'?printerState():{k:'bad'};
  return `<div class="ldhead"><div class="ldhmain"><div class="ldht"><h1>Label Studio</h1><span class="ldplan ${pro?'on':''}">${pro?'Pro':'Free plan'}</span></div><p class="ldsub">Labels, tags and barcodes</p></div><button type="button" class="ldbt" onclick="typeof printerHub==='function'&&printerHub()" aria-label="Printer status" title="Printer">${I('bt',22)}<i class="lddot ${ps.k}"></i></button></div>
   <div class="lhome">${land}
@@ -1943,6 +2140,7 @@ LD.browse=cat=>{LD.land='browse';LD.filterCat=cat||'all';render()};
 AFTER.labels=async()=>{if(typeof LT!=='undefined')LT.paint();try{LD.hfilter()}catch(e){}
  for(const t of LD.presets()){const im=document.querySelector(`[data-pid="${t.id}"]`);if(!im)continue;try{im.src=(await LD.bitmap(t,LD.sampleVars(),100)).toDataURL('image/png')}catch(e){}}
  try{if(LD.land==='tpl')LD.tplFilter()}catch(e){}
+ try{if(LD.land==='quick')LD.quickAfterRender()}catch(e){}
  try{LD.lazyThumbs()}catch(e){}};
 
 LD.undoToast=function(msg,fn){let b=$('#lundo');if(!b){b=document.createElement('div');b.id='lundo';b.className='lundo';document.body.appendChild(b)}b.innerHTML=`<span>${esc(msg)}</span><button type="button">Undo</button>`;b.classList.add('on');clearTimeout(LD._luT);const btn=b.querySelector('button');if(btn)btn.onclick=()=>{b.classList.remove('on');clearTimeout(LD._luT);fn()};LD._luT=setTimeout(()=>b.classList.remove('on'),5000)};
