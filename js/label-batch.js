@@ -4,11 +4,11 @@
    This module never reads or writes DB.d, DB.d.labels, mx_pos_v2 or mx_label_forms_v1. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./label-forms.js'));
+    module.exports = factory(require('./label-forms.js'), require('./label-domain.js'));
   } else {
-    root.MX_LABEL_BATCH = factory(root.MX_LABEL_FORMS);
+    root.MX_LABEL_BATCH = factory(root.MX_LABEL_FORMS, root.MX_LABEL_DOMAIN);
   }
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (Forms) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (Forms, Domain) {
   'use strict';
   if (!Forms) throw new Error('MX_LABEL_FORMS must be loaded before label-batch.js');
 
@@ -28,6 +28,32 @@
   const FIELD_KEYS = Forms.FIELD_KEYS;
   const FIELD_LABELS = Forms.FIELD_LABELS;
   const MATERIALS = Object.freeze(['Gold', 'Silver', 'Diamond', 'Beads', 'Stone', 'Other']);
+  const STATUS_VALUES = Object.freeze(['Draft', 'Active', 'Sold', 'Returned', 'Void']);
+  // label-domain.js is loaded before this module in the app; this fallback keeps old bundles working.
+  const D = Domain && typeof Domain.canTransition === 'function' ? Domain : Object.freeze({
+    STATUSES: STATUS_VALUES,
+    TRANSITIONS: Object.freeze({
+      Draft: Object.freeze(['Active', 'Void']),
+      Active: Object.freeze(['Sold', 'Void']),
+      Sold: Object.freeze(['Returned']),
+      Returned: Object.freeze(['Active', 'Void']),
+      Void: Object.freeze([])
+    }),
+    canTransition: function (fromOrPiece, toStatus) {
+      let from;
+      if (typeof fromOrPiece === 'string') from = fromOrPiece;
+      else if (isObject(fromOrPiece) && !fromOrPiece.conflict) from = fromOrPiece.status;
+      else return false;
+      const map = {
+        Draft: ['Active', 'Void'], Active: ['Sold', 'Void'], Sold: ['Returned'],
+        Returned: ['Active', 'Void'], Void: []
+      };
+      return Array.isArray(map[from]) && map[from].indexOf(toStatus) >= 0;
+    },
+    isCountedActive: function (piece) {
+      return isObject(piece) && piece.status === 'Active' && !piece.conflict;
+    }
+  });
 
   function isObject(v) { return v !== null && typeof v === 'object' && !Array.isArray(v); }
   function clone(v) { return v === undefined ? undefined : JSON.parse(JSON.stringify(v)); }
@@ -1191,6 +1217,397 @@
     });
   }
 
+  /* ------------------------------------------------------------------------ */
+  /* Step 7: Label Inventory queries, counts, analysis and local lifecycle.    */
+  /* Only mexigo_labels_v1 is read or changed. Pieces/events are never deleted.*/
+  /* ------------------------------------------------------------------------ */
+
+  function toTime(v) {
+    if (typeof v === 'number' && isFinite(v)) return v;
+    if (v instanceof Date && isFinite(v.getTime())) return v.getTime();
+    if (typeof v === 'string' && v) {
+      const n = +v;
+      if (isFinite(n)) return n;
+      const t = Date.parse(v);
+      if (isFinite(t)) return t;
+    }
+    return 0;
+  }
+
+  function dateBound(v, endOfDay) {
+    if (v === undefined || v === null || v === '') return null;
+    if (typeof v === 'number' && isFinite(v)) return v;
+    const s = trim(v);
+    if (!s) return null;
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+    if (m) {
+      const d = new Date(+m[1], +m[2] - 1, +m[3], endOfDay ? 23 : 0, endOfDay ? 59 : 0, endOfDay ? 59 : 0, endOfDay ? 999 : 0);
+      return isFinite(d.getTime()) ? d.getTime() : null;
+    }
+    const t = toTime(s);
+    return t || null;
+  }
+
+  function pieceSearchText(p) {
+    const f = isObject(p) && isObject(p.fields) ? p.fields : {};
+    return [p && p.code, f.item, f.huid, f.skuRef, f.material, f.purity, p && p.batchId]
+      .filter(function (x) { return x !== undefined && x !== null && x !== ''; })
+      .join(' ').toLowerCase();
+  }
+
+  function queryInventory(pieces, options) {
+    const opts = isObject(options) ? options : {};
+    const q = trim(opts.query !== undefined ? opts.query : opts.q).toLowerCase();
+    const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+    const status = trim(opts.status) || 'all';
+    const material = trim(opts.material).toLowerCase();
+    const purity = trim(opts.purity).toLowerCase();
+    const batchId = trim(opts.batchId !== undefined ? opts.batchId : opts.batch);
+    const from = dateBound(opts.from, false);
+    const to = dateBound(opts.to, true);
+    const availableOnly = !!opts.availableOnly;
+    let out = (Array.isArray(pieces) ? pieces : []).filter(function (p) {
+      if (!isObject(p)) return false;
+      if (status && status !== 'all' && status !== 'All') {
+        if (status === 'pending' || status === 'Sync pending') {
+          if (!p.syncPending) return false;
+        } else if (status === 'conflict' || status === 'Conflict') {
+          if (!p.conflict) return false;
+        } else if (p.status !== status) return false;
+      }
+      if (availableOnly && (p.conflict || p.status !== 'Active')) return false;
+      const f = isObject(p.fields) ? p.fields : {};
+      if (material && trim(f.material).toLowerCase() !== material) return false;
+      if (purity && trim(f.purity).toLowerCase().indexOf(purity) < 0) return false;
+      if (batchId && trim(p.batchId) !== batchId) return false;
+      if (from !== null || to !== null) {
+        const ts = toTime(p.createdAt);
+        if (from !== null && ts < from) return false;
+        if (to !== null && ts > to) return false;
+      }
+      if (tokens.length) {
+        const hay = pieceSearchText(p);
+        for (let i = 0; i < tokens.length; i++) if (hay.indexOf(tokens[i]) < 0) return false;
+      }
+      return true;
+    });
+    const sort = trim(opts.sort) || 'newest';
+    const byCode = function (a, b) { return String(a.code || '').localeCompare(String(b.code || '')); };
+    const byItem = function (a, b) {
+      const ai = a.fields && a.fields.item ? String(a.fields.item) : '';
+      const bi = b.fields && b.fields.item ? String(b.fields.item) : '';
+      return ai.localeCompare(bi) || byCode(a, b);
+    };
+    const sorters = {
+      newest: function (a, b) { return (toTime(b.createdAt) - toTime(a.createdAt)) || byCode(a, b); },
+      oldest: function (a, b) { return (toTime(a.createdAt) - toTime(b.createdAt)) || byCode(a, b); },
+      updated: function (a, b) { return (toTime(b.updatedAt) - toTime(a.updatedAt)) || byCode(a, b); },
+      code: byCode,
+      item: byItem
+    };
+    out.sort(sorters[sort] || sorters.newest);
+    const total = out.length;
+    const offset = Math.max(0, Math.trunc(+opts.offset || 0));
+    const limit = opts.limit === undefined || opts.limit === null ? total : Math.max(0, Math.trunc(+opts.limit));
+    const items = out.slice(offset, offset + limit);
+    return { items: items, total: total, offset: offset, limit: limit, hasMore: offset + items.length < total };
+  }
+
+  function inventoryCounts(list) {
+    const out = {
+      Draft: 0, Active: 0, Sold: 0, Returned: 0, Void: 0, total: 0,
+      draft: 0, active: 0, sold: 0, returned: 0, voided: 0,
+      countedActive: 0, activeInventory: 0, pending: 0, pendingActive: 0,
+      conflict: 0, conflicts: 0, conflictActive: 0
+    };
+    (Array.isArray(list) ? list : []).forEach(function (p) {
+      if (!isObject(p)) return;
+      out.total++;
+      const st = p.status;
+      if (out[st] !== undefined) out[st]++;
+      if (p.syncPending) out.pending++;
+      if (p.conflict) {
+        out.conflict++;
+        out.conflicts++;
+        if (st === 'Active') out.conflictActive++;
+      } else if (st === 'Active') {
+        out.countedActive++;
+        out.activeInventory++;
+        if (p.syncPending) out.pendingActive++;
+      }
+    });
+    out.draft = out.Draft;
+    out.active = out.Active;
+    out.sold = out.Sold;
+    out.returned = out.Returned;
+    out.voided = out.Void;
+    return out;
+  }
+
+  function addBucket(map, key, count, grossMg, stoneMg, netMg) {
+    const k = key || 'Unspecified';
+    let b = map.get(k);
+    if (!b) { b = { count: 0, grossMg: 0, stoneMg: 0, netMg: 0 }; map.set(k, b); }
+    b.count += count;
+    b.grossMg += grossMg;
+    b.stoneMg += stoneMg;
+    b.netMg += netMg;
+  }
+
+  function inventoryAnalysis(list) {
+    const byStatusMap = new Map();
+    STATUS_VALUES.forEach(function (s) { byStatusMap.set(s, { count: 0, grossMg: 0, stoneMg: 0, netMg: 0 }); });
+    const totals = { count: 0, grossMg: 0, stoneMg: 0, netMg: 0 };
+    const materialMap = new Map(), purityMap = new Map(), batchMap = new Map();
+    const making = { per_gram: 0, percent: 0, fixed: 0, missing: 0 };
+    const voidReasons = new Map(), returnedReasons = new Map();
+    let printFailures = 0, pending = 0, conflicts = 0;
+    (Array.isArray(list) ? list : []).forEach(function (p) {
+      if (!isObject(p)) return;
+      const f = isObject(p.fields) ? p.fields : {};
+      const gross = Math.max(0, Math.trunc(+f.grossMg || 0));
+      const stone = Math.max(0, Math.trunc(+f.stoneMg || 0));
+      const net = Math.max(0, Math.trunc(+f.netMg || 0));
+      const st = STATUS_VALUES.indexOf(p.status) >= 0 ? p.status : 'Other';
+      if (!byStatusMap.has(st)) byStatusMap.set(st, { count: 0, grossMg: 0, stoneMg: 0, netMg: 0 });
+      addBucket(byStatusMap, st, 1, gross, stone, net);
+      // Active-only totals exclude unresolved conflicts but include Sync pending Active.
+      if (D.isCountedActive(p)) {
+        totals.count++; totals.grossMg += gross; totals.stoneMg += stone; totals.netMg += net;
+        addBucket(materialMap, f.material || 'Unspecified', 1, gross, stone, net);
+        addBucket(purityMap, f.purity || 'Unspecified', 1, gross, stone, net);
+        addBucket(batchMap, p.batchId || 'Unbatched', 1, gross, stone, net);
+        const mode = f.making && f.making.mode;
+        if (mode === 'per_gram' || mode === 'percent' || mode === 'fixed') making[mode]++;
+        else making.missing++;
+      }
+      if (p.print && p.print.status === 'failed') printFailures++;
+      if (p.syncPending) pending++;
+      if (p.conflict) conflicts++;
+      if (p.status === 'Void' && p.voided && p.voided.reason) {
+        const r = String(p.voided.reason);
+        voidReasons.set(r, (voidReasons.get(r) || 0) + 1);
+      }
+      if (p.status === 'Returned' && p.returned && p.returned.reason) {
+        const r = String(p.returned.reason);
+        returnedReasons.set(r, (returnedReasons.get(r) || 0) + 1);
+      }
+    });
+    return {
+      totals: totals,
+      byStatus: Object.fromEntries(byStatusMap),
+      byMaterial: Object.fromEntries(materialMap),
+      byPurity: Object.fromEntries(purityMap),
+      byBatch: Object.fromEntries(batchMap),
+      making: making,
+      voidReasons: Object.fromEntries(voidReasons),
+      returnedReasons: Object.fromEntries(returnedReasons),
+      printFailures: printFailures,
+      pending: pending,
+      conflicts: conflicts
+    };
+  }
+
+  function listOutbox(options) {
+    return getAll(STORES.outbox, isObject(options) ? options : {}).then(function (list) {
+      return list.sort(function (a, b) { return (toTime(b.createdAt) - toTime(a.createdAt)); });
+    });
+  }
+
+  function listConflicts(options) {
+    return getAll(STORES.conflicts, isObject(options) ? options : {}).then(function (list) {
+      return list.sort(function (a, b) {
+        return (toTime(b.at || b.createdAt) - toTime(a.at || a.createdAt));
+      });
+    });
+  }
+
+  function failResult(msg, extra) {
+    return Object.assign({ ok: false, errors: [msg], piece: null, event: null, outbox: null }, extra || {});
+  }
+
+  function transitionLocalPiece(code, toStatus, options) {
+    const opts = isObject(options) ? options : {};
+    const pieceCode = trim(code);
+    if (!pieceCode) return Promise.resolve(failResult('Piece code is required.'));
+    if (!STATUS_VALUES.includes(toStatus)) return Promise.resolve(failResult('Unknown target status: ' + String(toStatus)));
+    return openDB(opts).then(function (db) {
+      return new Promise(function (resolve) {
+        let settled = false;
+        let outcome = null;
+        function finish(v) {
+          if (settled) return;
+          settled = true;
+          try { db.close(); } catch (e) {}
+          resolve(v);
+        }
+        function fail(err) {
+          finish(failResult(err && err.message ? err.message : String(err || 'Could not update piece.')));
+        }
+        let tx;
+        try {
+          tx = db.transaction([STORES.pieces, STORES.events, STORES.outbox], 'readwrite');
+        } catch (e) { fail(e); return; }
+        tx.oncomplete = function () {
+          finish(outcome || failResult('Could not update piece.'));
+        };
+        tx.onerror = function () { fail(tx.error || new Error('Could not update piece.')); };
+        tx.onabort = function () { fail(tx.error || new Error('Could not update piece.')); };
+        let pieces, events, outbox, req;
+        try {
+          pieces = tx.objectStore(STORES.pieces);
+          events = tx.objectStore(STORES.events);
+          outbox = tx.objectStore(STORES.outbox);
+          req = pieces.get(pieceCode);
+        } catch (e) { fail(e); return; }
+        req.onerror = function () { fail(req.error || new Error('Could not read piece.')); };
+        req.onsuccess = function () {
+          const piece = req.result;
+          if (!piece) { outcome = failResult('Piece not found.'); return; }
+          if (piece.conflict) {
+            outcome = failResult('Piece has an unresolved sync conflict; actions are frozen until it is resolved.');
+            return;
+          }
+          if (!D.canTransition(piece, toStatus)) {
+            outcome = failResult('Status transition ' + String(piece.status) + ' -> ' + String(toStatus) + ' is not allowed.');
+            return;
+          }
+          const at = opts.at !== undefined && opts.at !== null ? toTime(opts.at) : Date.now();
+          const by = opts.by !== undefined && opts.by !== null ? String(opts.by)
+            : (opts.userId !== undefined && opts.userId !== null ? String(opts.userId)
+              : (piece.createdBy !== undefined && piece.createdBy !== null ? String(piece.createdBy) : ''));
+          const deviceId = String(opts.deviceId || 'local-device');
+          const reason = opts.reason !== undefined && opts.reason !== null ? String(opts.reason).trim() : '';
+          if (toStatus === 'Void' && !reason) { outcome = failResult('Void requires a reason.'); return; }
+          const fromStatus = piece.status;
+          const next = Object.assign({}, piece, { status: toStatus, syncPending: true, updatedAt: at });
+          let type = '', op = '', eventMeta = null, ref = null;
+          const payload = { code: pieceCode, from: fromStatus, to: toStatus };
+          if (fromStatus === 'Draft' && toStatus === 'Active') {
+            const method = opts.activationMethod || 'list';
+            if (method !== 'scan' && method !== 'list') {
+              outcome = failResult('Activation method must be scan or list.'); return;
+            }
+            type = 'activated'; op = 'activate';
+            next.activatedAt = at; next.activatedBy = by; next.activationMethod = method;
+            eventMeta = { activationMethod: method };
+            payload.activationMethod = method;
+          } else if (fromStatus === 'Returned' && toStatus === 'Active') {
+            type = 'restored'; op = 'restore';
+            next.restoredAt = at; next.restoredBy = by;
+          } else if (toStatus === 'Void') {
+            type = 'voided'; op = 'void';
+            next.voided = { at: at, by: by, reason: reason };
+            eventMeta = { reason: reason };
+            payload.reason = reason;
+          } else if (fromStatus === 'Active' && toStatus === 'Sold') {
+            const billId = trim(opts.billId), billNo = trim(opts.billNo);
+            if (!billId) { outcome = failResult('Selling a piece requires billId.'); return; }
+            if (!billNo) { outcome = failResult('Selling a piece requires billNo.'); return; }
+            type = 'sold'; op = 'sale';
+            next.sold = { billId: billId, billNo: billNo, at: at, by: by };
+            eventMeta = { billId: billId, billNo: billNo };
+            ref = { billId: billId, billNo: billNo };
+            payload.billId = billId; payload.billNo = billNo;
+          } else if (fromStatus === 'Sold' && toStatus === 'Returned') {
+            const billId = opts.billId !== undefined && opts.billId !== null ? trim(opts.billId)
+              : trim(piece.sold && piece.sold.billId);
+            if (!billId) { outcome = failResult('Returning a Sold piece requires its billId.'); return; }
+            type = 'returned'; op = 'return';
+            const returned = { billId: billId, at: at, by: by };
+            if (opts.returnId !== undefined && opts.returnId !== null && trim(opts.returnId)) returned.returnId = trim(opts.returnId);
+            if (reason) returned.reason = reason;
+            next.returned = returned;
+            eventMeta = { billId: billId };
+            if (returned.returnId) eventMeta.returnId = returned.returnId;
+            if (reason) eventMeta.reason = reason;
+            ref = { billId: billId };
+            if (returned.returnId) ref.returnId = returned.returnId;
+            payload.billId = billId;
+            if (returned.returnId) payload.returnId = returned.returnId;
+            if (reason) payload.reason = reason;
+          } else {
+            outcome = failResult('Status transition ' + fromStatus + ' -> ' + toStatus + ' is not allowed.');
+            return;
+          }
+          const baseVersion = +piece.version >= 1 ? Math.trunc(+piece.version) : 1;
+          let requestId = trim(opts.requestId);
+          if (!requestId) requestId = randomId('local');
+          next.pending = { requestId: requestId, op: op, baseVersion: baseVersion, baseStatus: fromStatus, at: at };
+          let evReq;
+          try { evReq = events.getAll(); } catch (e) { fail(e); return; }
+          evReq.onerror = function () { fail(evReq.error || new Error('Could not read piece history.')); };
+          evReq.onsuccess = function () {
+            try {
+              const all = evReq.result || [];
+              let maxSeq = 0;
+              all.forEach(function (ev) {
+                if (ev && ev.code === pieceCode && (+ev.seq || 0) > maxSeq) maxSeq = +ev.seq;
+              });
+              const seq = maxSeq + 1;
+              const event = {
+                id: pieceCode + ':' + seq,
+                code: pieceCode,
+                branchId: String(next.branchId || ''),
+                seq: seq,
+                type: type,
+                from: fromStatus,
+                to: toStatus,
+                at: at,
+                by: by,
+                deviceId: deviceId,
+                requestId: requestId,
+                syncPending: true
+              };
+              if (eventMeta) event.meta = eventMeta;
+              if (toStatus === 'Void') event.reason = reason;
+              if (ref) event.ref = ref;
+              const outboxEntry = {
+                requestId: requestId,
+                code: pieceCode,
+                branchId: String(next.branchId || ''),
+                op: op,
+                baseVersion: baseVersion,
+                baseStatus: fromStatus,
+                toStatus: toStatus,
+                payload: payload,
+                state: 'pending',
+                attemptCount: 0,
+                lastError: '',
+                createdAt: at,
+                syncPending: true
+              };
+              pieces.put(next);
+              events.add(event);
+              outbox.add(outboxEntry);
+              outcome = {
+                ok: true, errors: [], piece: next, event: event, outbox: outboxEntry,
+                type: type, op: op
+              };
+            } catch (e) {
+              try { tx.abort(); } catch (x) {}
+              fail(e);
+            }
+          };
+        };
+      });
+    }).catch(function (e) {
+      return failResult(e && e.message ? e.message : String(e));
+    });
+  }
+
+  function activatePiece(code, options) {
+    const opts = Object.assign({}, isObject(options) ? options : {});
+    if (!opts.activationMethod) opts.activationMethod = 'list';
+    return transitionLocalPiece(code, 'Active', opts);
+  }
+  function voidPiece(code, options) {
+    return transitionLocalPiece(code, 'Void', isObject(options) ? options : {});
+  }
+  function restorePiece(code, options) {
+    return transitionLocalPiece(code, 'Active', isObject(options) ? options : {});
+  }
+
   return Object.freeze({
     DB_NAME: DB_NAME,
     DB_VERSION: DB_VERSION,
@@ -1241,6 +1658,16 @@
     printStatusText: printStatusText,
     isPiecePrinted: isPiecePrinted,
     printJobMeta: printJobMeta,
-    recordPrintResult: recordPrintResult
+    recordPrintResult: recordPrintResult,
+    STATUSES: STATUS_VALUES,
+    queryInventory: queryInventory,
+    inventoryCounts: inventoryCounts,
+    inventoryAnalysis: inventoryAnalysis,
+    listOutbox: listOutbox,
+    listConflicts: listConflicts,
+    transitionPiece: transitionLocalPiece,
+    activatePiece: activatePiece,
+    voidPiece: voidPiece,
+    restorePiece: restorePiece
   });
 });
