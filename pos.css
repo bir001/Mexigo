@@ -2108,3 +2108,4 @@ body.piccrop-open{overflow:hidden}
 .formfields ~ .ldnewacts{position:static;background:none}
 .fchk{display:flex;align-items:center;gap:9px;margin:0;font-size:13.5px;font-weight:600;color:var(--ink)}
 .fchk input{width:18px;height:18px;margin:0;flex:0 0 auto;accent-color:var(--b)}
+#sheet-body:has(.formfill) .ldnewacts{position:static;background:none}
