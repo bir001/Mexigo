@@ -936,6 +936,261 @@
     return Forms.preview(relaxed, { fields: fields, codeType: t.codeType || 'auto', logo: opts.logo || null });
   }
 
+  /* ------------------------------------------------------------------------ */
+  /* Step 6: print metadata, printable-area geometry and append-only events.  */
+  /* ------------------------------------------------------------------------ */
+
+  const PRINT_WIDTH_OVERRIDES = Object.freeze({ '100x15': 58, '92x12': 50 });
+
+  function roundMm(v) {
+    return Math.round((+v || 0) * 1000) / 1000;
+  }
+
+  function printGeometry(input) {
+    const src = isObject(input) ? input : {};
+    const t = isObject(src.template) ? src.template : src;
+    const w = +(t.wMm !== undefined ? t.wMm : t.w);
+    const h = +(t.hMm !== undefined ? t.hMm : t.h);
+    if (!(w > 0) || !(h > 0) || !isFinite(w) || !isFinite(h)) {
+      return { w: w > 0 ? w : 0, h: h > 0 ? h : 0, printW: 0, fold: 0, tail: 0, valid: false };
+    }
+    const key = w + 'x' + h;
+    let total = PRINT_WIDTH_OVERRIDES[key];
+    if (total === undefined) {
+      const pw = w >= 90 ? 55 : w >= 62 ? 38 : Math.round(w * 0.6 * 10) / 10;
+      total = Math.min(w, pw);
+    }
+    total = Math.max(Math.min(2, w), Math.min(w, total));
+    return {
+      w: roundMm(w), h: roundMm(h),
+      printW: roundMm(total), fold: roundMm(total / 2),
+      tail: roundMm(Math.max(0, w - total)), valid: true
+    };
+  }
+
+  function printCopies(input) {
+    const v = isObject(input) ? input.copies : input;
+    return clampInt(v, 1, 99, 1);
+  }
+
+  function printStateOf(input) {
+    if (isObject(input) && isObject(input.print)) return input.print;
+    return isObject(input) ? input : {};
+  }
+
+  function isPiecePrinted(piece) {
+    const p = printStateOf(piece);
+    return p.status === 'printed' || (+p.count || 0) > 0 || !!p.lastPrintedAt;
+  }
+
+  function printStatusText(piece) {
+    const p = printStateOf(piece);
+    const status = p.status || 'not_printed';
+    if (status === 'printed') {
+      const count = Math.max(1, Math.trunc(+p.count || 0) || 1);
+      const label = (p.lastAction === 'reprinted' || p.lastResult === 'reprinted' || p.reprinted) ? 'Reprinted' : 'Printed';
+      return label + ' ' + count + ' cop' + (count === 1 ? 'y' : 'ies');
+    }
+    if (status === 'failed') return p.lastAttempt === 'cancelled' ? 'Print cancelled' : 'Print failed';
+    return 'Not printed';
+  }
+
+  function printJobMeta(input, options) {
+    const opts = isObject(options) ? options : {};
+    const list = (Array.isArray(input) ? input : (isObject(input) ? [input] : [])).filter(isObject);
+    const first = list[0] || {};
+    const firstGeo = printGeometry(first);
+    const codes = [];
+    const batchIds = [];
+    list.forEach(function (p) {
+      const c = String(p.code || '');
+      if (c && codes.indexOf(c) < 0) codes.push(c);
+      const b = String(p.batchId || '');
+      if (b && batchIds.indexOf(b) < 0) batchIds.push(b);
+    });
+    const pieces = list.map(function (p) {
+      const g = printGeometry(p);
+      return {
+        code: String(p.code || ''),
+        batchId: String(p.batchId || ''),
+        copies: printCopies(p),
+        w: g.w, h: g.h, printW: g.printW
+      };
+    });
+    const firstCode = String(first.code || codes[0] || '');
+    const meta = {
+      kind: 'label-piece',
+      code: firstCode,
+      pieceCode: firstCode,
+      batchId: String(first.batchId || batchIds[0] || ''),
+      batchIds: batchIds,
+      codes: codes,
+      pieces: pieces,
+      w: opts.w !== undefined ? +opts.w : firstGeo.w,
+      h: opts.h !== undefined ? +opts.h : firstGeo.h,
+      printW: opts.printW !== undefined ? +opts.printW : firstGeo.printW,
+      copies: opts.copies !== undefined ? clampInt(opts.copies, 1, 99, 1)
+        : (pieces.length === 1 ? pieces[0].copies : pieces.reduce(function (n, p) { return n + p.copies; }, 0)),
+      lang: opts.lang ? String(opts.lang) : ''
+    };
+    if (opts.label) meta.label = String(opts.label);
+    return meta;
+  }
+
+  async function recordPrintResult(code, result, options) {
+    const opts = isObject(options) ? options : {};
+    const res = isObject(result) ? result : {};
+    let pieceCode = trim(code);
+    if (!pieceCode && res.job && isObject(res.job.meta)) {
+      pieceCode = trim(res.job.meta.code || res.job.meta.pieceCode);
+    }
+    if (!pieceCode) return { ok: false, errors: ['Piece code is required.'], piece: null, event: null };
+    let db;
+    try { db = await openDB(opts); }
+    catch (e) { return { ok: false, errors: [e && e.message ? e.message : String(e)], piece: null, event: null }; }
+    return new Promise(function (resolve) {
+      let settled = false;
+      let outcome = null;
+      function finish(v) {
+        if (settled) return;
+        settled = true;
+        try { db.close(); } catch (e) {}
+        resolve(v);
+      }
+      function fail(err) {
+        const msg = err && err.message ? err.message : String(err || 'Could not save print status.');
+        finish({ ok: false, errors: [msg], piece: null, event: null });
+      }
+      let tx;
+      try { tx = db.transaction([STORES.pieces, STORES.events], 'readwrite'); }
+      catch (e) { fail(e); return; }
+      tx.oncomplete = function () {
+        finish(outcome || { ok: false, errors: ['Could not save print status.'], piece: null, event: null });
+      };
+      tx.onerror = function () { fail(tx.error || new Error('Could not save print status.')); };
+      tx.onabort = function () { fail(tx.error || new Error('Could not save print status.')); };
+      let pieces, events, pieceReq;
+      try {
+        pieces = tx.objectStore(STORES.pieces);
+        events = tx.objectStore(STORES.events);
+        pieceReq = pieces.get(pieceCode);
+      } catch (e) { fail(e); return; }
+      pieceReq.onerror = function () { fail(pieceReq.error || new Error('Could not read Draft.')); };
+      pieceReq.onsuccess = function () {
+        const piece = pieceReq.result;
+        if (!piece) {
+          outcome = { ok: false, errors: ['Draft not found.'], piece: null, event: null };
+          return;
+        }
+        let evReq;
+        try { evReq = events.getAll(); }
+        catch (e) { fail(e); return; }
+        evReq.onerror = function () { fail(evReq.error || new Error('Could not read print events.')); };
+        evReq.onsuccess = function () {
+          try {
+            const all = evReq.result || [];
+            const job = isObject(res.job) ? res.job : {};
+            const jm = isObject(job.meta) ? job.meta : {};
+            const at = opts.at !== undefined ? +opts.at : (res.at !== undefined ? +res.at : Date.now());
+            const jobId = String(res.jobId || opts.jobId || job.id || '');
+            const copies = clampInt(
+              res.copies !== undefined ? res.copies : (job.copies !== undefined ? job.copies : piece.copies),
+              1, 99, printCopies(piece)
+            );
+            const success = res.ok === true;
+            const cancelled = !success && (res.cancelled === true || /cancel/i.test(String(res.error || opts.error || '')));
+            const reprint = success && (isPiecePrinted(piece) || res.reprint === true || opts.reprint === true);
+            const type = success ? (reprint ? 'reprinted' : 'printed') : 'print_failed';
+            const prev = isObject(piece.print) ? Object.assign({}, piece.print) : { status: 'not_printed' };
+            const prevCount = Math.max(0, Math.trunc(+prev.count || 0));
+            let requestId = trim(res.requestId || opts.requestId || '');
+            if (!requestId && jobId) requestId = pieceCode + ':' + jobId + ':' + (success ? 'ok' : (cancelled ? 'cancelled' : 'fail'));
+            if (!requestId) requestId = pieceCode + ':' + type + ':' + at + ':' + (jobId || 'local');
+            const existing = all.find(function (ev) { return ev && ev.requestId === requestId; });
+            if (existing) {
+              outcome = {
+                ok: true, duplicate: true, piece: piece, event: existing,
+                type: existing.type, print: piece.print || prev, copies: copies
+              };
+              return;
+            }
+            let maxSeq = 0;
+            all.forEach(function (ev) {
+              if (ev && ev.code === pieceCode && (+ev.seq || 0) > maxSeq) maxSeq = +ev.seq;
+            });
+            const seq = maxSeq + 1;
+            let newPrint;
+            if (success) {
+              newPrint = Object.assign({}, prev, {
+                status: 'printed',
+                count: prevCount + copies,
+                lastAt: at,
+                lastPrintedAt: at,
+                lastAction: type,
+                lastResult: type,
+                lastJobId: jobId,
+                lastError: ''
+              });
+              delete newPrint.lastAttempt;
+            } else {
+              newPrint = Object.assign({}, prev, {
+                status: 'failed',
+                count: prevCount,
+                lastAt: at,
+                lastAttempt: cancelled ? 'cancelled' : 'failed',
+                lastAction: 'failed',
+                lastResult: 'failed',
+                lastJobId: jobId,
+                lastError: cancelled ? 'Cancelled' : String(res.error || opts.error || 'Print failed')
+              });
+              if (prev.lastPrintedAt) newPrint.lastPrintedAt = prev.lastPrintedAt;
+            }
+            const event = {
+              id: pieceCode + ':' + seq,
+              code: pieceCode,
+              branchId: piece.branchId || '',
+              seq: seq,
+              type: type,
+              from: piece.status,
+              to: piece.status,
+              at: at,
+              by: String(opts.userId !== undefined ? opts.userId : (res.userId || piece.createdBy || '')),
+              deviceId: String(opts.deviceId || res.deviceId || 'local-device'),
+              requestId: requestId,
+              syncPending: false,
+              meta: {
+                jobId: jobId,
+                pieceCode: pieceCode,
+                batchId: String(opts.batchId || jm.batchId || piece.batchId || ''),
+                copies: copies,
+                w: opts.w !== undefined ? +opts.w : (jm.w !== undefined ? +jm.w : printGeometry(piece).w),
+                h: opts.h !== undefined ? +opts.h : (jm.h !== undefined ? +jm.h : printGeometry(piece).h),
+                printW: opts.printW !== undefined ? +opts.printW : (jm.printW !== undefined ? +jm.printW : printGeometry(piece).printW),
+                lang: String(opts.lang || jm.lang || ''),
+                cancelled: cancelled,
+                error: cancelled ? 'Cancelled' : (success ? '' : String(res.error || opts.error || 'Print failed')),
+                previousPrintStatus: prev.status || 'not_printed',
+                printStatus: newPrint.status,
+                reprint: reprint,
+                lifecycleStatus: piece.status
+              }
+            };
+            const updatedPiece = Object.assign({}, piece, { print: newPrint });
+            pieces.put(updatedPiece);
+            events.add(event);
+            outcome = {
+              ok: true, duplicate: false, piece: updatedPiece, event: event,
+              type: type, print: newPrint, copies: copies
+            };
+          } catch (e) {
+            try { tx.abort(); } catch (x) {}
+            fail(e);
+          }
+        };
+      };
+    });
+  }
+
   return Object.freeze({
     DB_NAME: DB_NAME,
     DB_VERSION: DB_VERSION,
@@ -980,6 +1235,12 @@
     countStatuses: countStatuses,
     activeCounts: activeCounts,
     groupBatches: groupBatches,
-    previewSavedPiece: previewSavedPiece
+    previewSavedPiece: previewSavedPiece,
+    printGeometry: printGeometry,
+    printCopies: printCopies,
+    printStatusText: printStatusText,
+    isPiecePrinted: isPiecePrinted,
+    printJobMeta: printJobMeta,
+    recordPrintResult: recordPrintResult
   });
 });
