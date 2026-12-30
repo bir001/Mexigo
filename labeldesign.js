@@ -1912,6 +1912,9 @@ const SCH={
 const COMMON=[['x','X (mm)','num'],['y','Y (mm)','num'],['w','Width (mm)','num'],['h','Height (mm)','num'],['rot','Rotate','sel',{0:'0°',90:'90°',180:'180°',270:'270°'}]];
 
 /* ---------- Step 5: Quick Labels batch entry + local Drafts ---------- */
+/* Quote-safe inline handler argument: JS string escaping, then HTML attribute escaping. */
+const ldsJsStr=s=>String(s??'').replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\r/g,'\\r').replace(/\n/g,'\\n').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+const ldsAttr=s=>esc(ldsJsStr(s));
 LD.quickApi=function(){try{if(typeof MX_LABEL_BATCH!=='undefined'&&MX_LABEL_BATCH)return MX_LABEL_BATCH;if(typeof window!=='undefined'&&window.MX_LABEL_BATCH)return window.MX_LABEL_BATCH}catch(e){}return null},
 LD.quickHome=function(){this.land='quick';this._quickErr=null;render()},
 LD.quickBack=function(){this.land='home';render()},
@@ -1979,31 +1982,31 @@ LD.quickFillDesignSelect=function(id,row,fit){
  const note=$('#qlfitnote_'+id);if(note)note.innerHTML=this.quickFitHtml(fit,row);
 },
 LD.quickRowHtml=function(st,row,idx,Q,res,fit){
- const id=esc(row.id),used=k=>!!(st.fields[k]&&st.fields[k].used),req=k=>used(k)&&!!st.fields[k].required,lab=k=>esc(Q.FIELD_LABELS[k]||k)+(req(k)?' *':'');
+ const id=esc(row.id),idJs=ldsAttr(row.id),used=k=>!!(st.fields[k]&&st.fields[k].used),req=k=>used(k)&&!!st.fields[k].required,lab=k=>esc(Q.FIELD_LABELS[k]||k)+(req(k)?' *':'');
  const fieldHtml=[];
  Q.fieldOrder(st.fields).forEach(k=>{
   if(!used(k)||['shopName','logo','codeText','grossWeight','netWeight','weight','stoneMg'].includes(k))return;
   const v=row[k]!==undefined&&row[k]!==null?String(row[k]):'';
   if(k==='material'){
-   fieldHtml.push(`<label class="ql-input"><span>${lab(k)}</span><select id="ql_${k}_${id}" onchange="LD.quickSet('${id}','${k}',this.value)"><option value="">Select material</option>${Q.MATERIALS.map(m=>`<option value="${esc(m)}" ${v===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>`);
+   fieldHtml.push(`<label class="ql-input"><span>${lab(k)}</span><select id="ql_${k}_${id}" onchange="LD.quickSet('${idJs}','${k}',this.value)"><option value="">Select material</option>${Q.MATERIALS.map(m=>`<option value="${esc(m)}" ${v===m?'selected':''}>${esc(m)}</option>`).join('')}</select></label>`);
   }else if(k==='making'){
    const mode=row.makingMode||'per_gram';
    const modeLabel=mode==='fixed'?'Amount (₹)':mode==='percent'?'Percent (%)':'Rate (₹/g)';
    const ph=mode==='fixed'?'1200':mode==='percent'?'12':'450';
-   fieldHtml.push(`<div class="ql-making"><label class="ql-input"><span>${lab(k)} mode</span><select id="ql_makingMode_${id}" onchange="LD.quickSet('${id}','makingMode',this.value);setTimeout(()=>LD.quickRefreshRowDom('${id}'),0)"><option value="per_gram" ${mode==='per_gram'?'selected':''}>Per gram</option><option value="percent" ${mode==='percent'?'selected':''}>Percent</option><option value="fixed" ${mode==='fixed'?'selected':''}>Fixed</option></select></label><label class="ql-input"><span>${esc(modeLabel)}</span><input id="ql_makingValue_${id}" inputmode="decimal" value="${esc(row.makingValue||'')}" placeholder="${ph}" oninput="LD.quickSet('${id}','makingValue',this.value)"></label><label class="ql-input ${mode==='percent'?'':'hide'}" id="qlbasewrap_${id}"><span>Base amount (₹)</span><input id="ql_makingBase_${id}" inputmode="decimal" value="${esc(row.makingBase||'')}" placeholder="Metal value" oninput="LD.quickSet('${id}','makingBase',this.value)"></label></div>`);
+   fieldHtml.push(`<div class="ql-making"><label class="ql-input"><span>${lab(k)} mode</span><select id="ql_makingMode_${id}" onchange="LD.quickSet('${idJs}','makingMode',this.value);setTimeout(()=>LD.quickRefreshRowDom('${idJs}'),0)"><option value="per_gram" ${mode==='per_gram'?'selected':''}>Per gram</option><option value="percent" ${mode==='percent'?'selected':''}>Percent</option><option value="fixed" ${mode==='fixed'?'selected':''}>Fixed</option></select></label><label class="ql-input"><span>${esc(modeLabel)}</span><input id="ql_makingValue_${id}" inputmode="decimal" value="${esc(row.makingValue||'')}" placeholder="${ph}" oninput="LD.quickSet('${idJs}','makingValue',this.value)"></label><label class="ql-input ${mode==='percent'?'':'hide'}" id="qlbasewrap_${id}"><span>Base amount (₹)</span><input id="ql_makingBase_${id}" inputmode="decimal" value="${esc(row.makingBase||'')}" placeholder="Metal value" oninput="LD.quickSet('${idJs}','makingBase',this.value)"></label></div>`);
   }else{
    const mode=k==='price'||k==='gst'?'decimal':'text';
-   fieldHtml.push(`<label class="ql-input"><span>${lab(k)}</span><input id="ql_${k}_${id}" type="text" inputmode="${mode}" value="${esc(v)}" oninput="LD.quickSet('${id}','${k}',this.value)"></label>`);
+   fieldHtml.push(`<label class="ql-input"><span>${lab(k)}</span><input id="ql_${k}_${id}" type="text" inputmode="${mode}" value="${esc(v)}" oninput="LD.quickSet('${idJs}','${k}',this.value)"></label>`);
   }
  });
  const net=Q.calcWeights(row);const netText=net.ok&&net.netMg!==null?Q.formatMg(net.netMg):(net.errors&&net.errors.length?'Invalid':'—');
  const designOpts=(fit.length&&fit.some(f=>f.id===row.designId)?'':`<option value="" selected disabled>Choose fitting design</option>`)+fit.map(d=>`<option value="${esc(d.id)}" ${d.id===row.designId?'selected':''}>${esc(d.name)}</option>`).join('');
  const p=res&&res.preview;
  return `<div class="ql-row" id="qlrow_${id}">
-  <div class="ql-rowhead"><div><b>Piece ${idx+1}</b><small class="ql-code">Code ${esc(row.code||'—')}</small></div><div class="ql-rowacts"><button type="button" class="btn o sm" onclick="LD.quickDuplicate('${id}')">Duplicate</button><button type="button" class="btn o sm lddanger" onclick="LD.quickRemove('${id}')" ${st.rows.length<=1?'disabled':''}>Remove</button></div></div>
+  <div class="ql-rowhead"><div class="ql-rowtitle"><b>Piece ${idx+1}</b><small class="ql-code">Code ${esc(row.code||'—')}</small></div><div class="ql-rowacts"><button type="button" class="btn o sm" onclick="LD.quickDuplicate('${idJs}')">Duplicate</button><button type="button" class="btn o sm lddanger" onclick="LD.quickRemove('${idJs}')" ${st.rows.length<=1?'disabled':''}>Remove</button></div></div>
   <div class="ql-inputs">${fieldHtml.join('')}</div>
-  <div class="ql-weights"><label class="ql-input"><span>Gross (g)</span><input id="ql_gross_${id}" type="text" inputmode="decimal" value="${esc(row.gross||'')}" placeholder="8.420" oninput="LD.quickSet('${id}','gross',this.value)"></label><label class="ql-input"><span>Stone (g)</span><input id="ql_stone_${id}" type="text" inputmode="decimal" value="${esc(row.stone||'')}" placeholder="0.000" oninput="LD.quickSet('${id}','stone',this.value)"></label><div class="ql-net"><span>Net</span><b id="ql_net_${id}">${esc(netText)}</b></div></div>
-  <div class="ql-rowfoot"><label class="ql-input ql-copies"><span>Copies</span><input id="ql_copies_${id}" type="number" min="1" max="99" inputmode="numeric" value="${esc(row.copies)}" oninput="LD.quickSet('${id}','copies',this.value)"></label><label class="ql-input ql-design"><span>Design (fit only)</span><select id="qldesign_${id}" onchange="LD.quickDesign('${id}',this.value)" ${fit.length?'':'disabled'}>${designOpts}</select></label></div>
+  <div class="ql-weights"><label class="ql-input"><span>Gross (g)</span><input id="ql_gross_${id}" type="text" inputmode="decimal" value="${esc(row.gross||'')}" placeholder="8.420" oninput="LD.quickSet('${idJs}','gross',this.value)"></label><label class="ql-input"><span>Stone (g)</span><input id="ql_stone_${id}" type="text" inputmode="decimal" value="${esc(row.stone||'')}" placeholder="0.000" oninput="LD.quickSet('${idJs}','stone',this.value)"></label><div class="ql-net"><span>Net</span><b id="ql_net_${id}">${esc(netText)}</b></div></div>
+  <div class="ql-rowfoot"><label class="ql-input ql-copies"><span>Copies</span><input id="ql_copies_${id}" type="number" min="1" max="99" inputmode="numeric" value="${esc(row.copies)}" oninput="LD.quickSet('${idJs}','copies',this.value)"></label><label class="ql-input ql-design"><span>Design (fit only)</span><select id="qldesign_${id}" onchange="LD.quickDesign('${idJs}',this.value)" ${fit.length?'':'disabled'}>${designOpts}</select></label></div>
   <div class="ql-note" id="qlfitnote_${id}">${this.quickFitHtml(fit,row)}</div>
   <div class="ql-msgs" id="qlerr_${id}">${this.quickRowMessagesHtml(res)}</div>
   <div class="ql-prevbox" id="qlpvbox_${id}">${p&&p.ok?`<canvas id="qlpv_${id}" aria-label="Piece ${idx+1} preview"></canvas>`:`<div class="formnoimg">${esc((p&&p.reason)||'Preview unavailable')}</div>`}</div>
@@ -2074,6 +2077,12 @@ LD.quickPickAll=function(on){
  this._quickSel=on?drafts.map(p=>p.code):[];this.quickRefreshDraftsDom();
 },
 LD.quickRefreshDraftsDom=function(){const box=$('#qldrafts');if(box)box.innerHTML=this.quickDraftsHtml()},
+LD.quickResumeQueue=async function(){
+ const PQ=typeof PrintQueue!=='undefined'&&PrintQueue?PrintQueue:null;
+ if(!PQ||typeof PQ.resume!=='function')return;
+ try{PQ.resume()}catch(e){toast('Could not resume print queue');return}
+ try{await this.quickLoadDrafts()}catch(e){}
+},
 LD.quickDraftsHtml=function(){
  const Q=this.quickApi();if(!Q)return '';
  const cache=this._quickDrafts;
@@ -2083,8 +2092,9 @@ LD.quickDraftsHtml=function(){
  const selected=this.quickSelectedCodes(),selSet=new Set(selected),allOn=!!drafts.length&&selected.length===drafts.length;
  const selCopies=drafts.filter(p=>selSet.has(p.code)).reduce((n,p)=>n+Q.printCopies(p),0);
  const paused=typeof PrintQueue!=='undefined'&&PrintQueue&&PrintQueue.paused;
- const toolbar=drafts.length?`<div class="ql-draftbar"><label class="ql-check ql-pickall"><input type="checkbox" class="ql-pick" id="ql_pick_all" ${allOn?'checked':''} onchange="LD.quickPickAll(this.checked)"><span>Select all</span></label><button type="button" class="btn b sm" id="ql_print_selected" onclick="LD.quickPrintSelected()" ${selected.length?'':'disabled'}>${I('printer',15)} Print selected${selected.length?` (${selected.length})`:''}</button></div>${selCopies?`<div class="ql-note ql-selmeta">${selCopies} sticker${selCopies===1?'':'s'} selected</div>`:''}${paused?`<div class="ql-msg warn ql-paused">Print queue is paused. New labels stay queued until you resume.<button type="button" class="btn o sm" onclick="PrintQueue.resume()">Resume queue</button></div>`:''}`:'';
- const body=drafts.length?toolbar+batches.map(b=>`<div class="ql-batch"><div class="ql-batchhead"><b>${b.pieces.length} Draft${b.pieces.length===1?'':'s'}</b><small>${esc(this.quickDate(b.createdAt))}</small></div>${b.pieces.map(p=>{const f=p.fields||{},code=esc(p.code),printed=Q.isPiecePrinted(p),c=Q.printCopies(p);return `<div class="ql-draftrow"><label class="ql-pickwrap" title="Select label"><input type="checkbox" class="ql-pick" data-code="${code}" ${selSet.has(p.code)?'checked':''} onchange="LD.quickPick('${code}',this.checked)" aria-label="Select ${code}"></label><button type="button" class="ql-draftitem" onclick="LD.quickOpenSaved('${code}')"><div><b>${esc(f.item||'Untitled piece')}</b><small>${code} • ${c} cop${c===1?'y':'ies'} • ${esc(this.quickDesignName(p.template&&p.template.designId))} • ${this.quickDraftPrintHtml(p)}</small></div><span class="pill low">Draft</span></button><button type="button" class="btn o sm ql-draftprint" onclick="LD.quickPrintOne('${code}')">${I('printer',15)} ${printed?'Reprint':'Print'}</button></div>`}).join('')}</div>`).join(''):`<div class="lhempty ql-empty"><b>No saved Drafts yet</b><small>Create Drafts from a batch and they will reappear here offline.</small></div>`;
+ const printSelCls=this._quick?'o':'b';
+ const toolbar=drafts.length?`<div class="ql-draftbar"><label class="ql-check ql-pickall"><input type="checkbox" class="ql-pick" id="ql_pick_all" ${allOn?'checked':''} onchange="LD.quickPickAll(this.checked)"><span>Select all</span></label><button type="button" class="btn ${printSelCls} sm" id="ql_print_selected" onclick="LD.quickPrintSelected()" ${selected.length?'':'disabled'}>${I('printer',15)} Print selected${selected.length?` (${selected.length})`:''}</button></div>${selCopies?`<div class="ql-note ql-selmeta">${selCopies} sticker${selCopies===1?'':'s'} selected</div>`:''}${paused?`<div class="ql-msg warn ql-paused">Print queue is paused. New labels stay queued until you resume.<button type="button" class="btn o sm" onclick="LD.quickResumeQueue()">Resume queue</button></div>`:''}`:'';
+ const body=drafts.length?toolbar+batches.map(b=>`<div class="ql-batch"><div class="ql-batchhead"><b>${b.pieces.length} Draft${b.pieces.length===1?'':'s'}</b><small>${esc(this.quickDate(b.createdAt))}</small></div>${b.pieces.map(p=>{const f=p.fields||{},codeRaw=String(p.code||''),code=esc(codeRaw),codeJs=ldsAttr(codeRaw),printed=Q.isPiecePrinted(p),c=Q.printCopies(p);return `<div class="ql-draftrow"><label class="ql-pickwrap" title="Select label"><input type="checkbox" class="ql-pick" data-code="${code}" ${selSet.has(codeRaw)?'checked':''} onchange="LD.quickPick('${codeJs}',this.checked)" aria-label="Select ${code}"></label><button type="button" class="ql-draftitem" onclick="LD.quickOpenSaved('${codeJs}')"><div><b>${esc(f.item||'Untitled piece')}</b><small>${code} • ${c} cop${c===1?'y':'ies'} • ${esc(this.quickDesignName(p.template&&p.template.designId))} • ${this.quickDraftPrintHtml(p)}</small></div><span class="pill low">Draft</span></button><button type="button" class="btn o sm ql-draftprint" onclick="LD.quickPrintOne('${codeJs}')">${I('printer',15)} ${printed?'Reprint':'Print'}</button></div>`}).join('')}</div>`).join(''):`<div class="lhempty ql-empty"><b>No saved Drafts yet</b><small>Create Drafts from a batch and they will reappear here offline.</small></div>`;
  return `<h2>Saved Drafts</h2><div class="ql-counts"><div><span>Drafts</span><b>${drafts.length}</b></div><div><span>Active labels</span><b>${counts.activeInventory}</b></div></div>${body}`;
 },
 LD.quickLoadDrafts=async function(){
@@ -2217,8 +2227,8 @@ LD.quickOpenSaved=async function(code){
   const making=f.making?Q.formatMakingRule(f.making)+(f.making.calculatedPaise!==undefined?' = '+fmtP(f.making.calculatedPaise):''):'';
   const facts=[['Status',p.status],['Code',p.code],['Batch',p.batchId||'—'],['Copies',String(p.copies||1)],['Design',this.quickDesignName(p.template&&p.template.designId)],['Item',f.item||'—'],['Material',f.material||'—'],['Purity',f.purity||'—'],['HUID',f.huid||'—'],['Gross',fmtMg(f.grossMg)||'—'],['Stone',fmtMg(f.stoneMg)||'—'],['Net',fmtMg(f.netMg)||'—'],['Making',making||'—'],['Price',fmtP(f.pricePaise)||'—'],['GST',f.gst||'—'],['SKU',f.skuRef||'—'],['Shop',f.shopName||'—'],['Created',this.quickDate(p.createdAt)]];
   const timeline=events.length?`<div class="ql-timeline"><b>History</b>${events.map(ev=>`<div><span>${esc(this.quickEventLabel(ev))}</span><small>${esc(this.quickDate(ev.at))}</small></div>`).join('')}</div>`:'';
-  const printed=Q.isPiecePrinted(p),codeJs=esc(p.code);
-  const printBtn=p.status==='Void'?`<button type="button" class="btn b" disabled>${I('printer',18)} Print unavailable</button>`:`<button type="button" class="btn b" id="qlsavedprintbtn" onclick="LD.quickPrintOne('${codeJs}',{closeSheet:true})">${I('printer',18)} ${printed?'Reprint':'Print'}</button>`;
+  const printed=Q.isPiecePrinted(p),codeJs=ldsAttr(p.code);
+  const printBtn=p.status==='Void'?`<button type="button" class="btn o" disabled>${I('printer',18)} Print unavailable</button>`:`<button type="button" class="btn b" id="qlsavedprintbtn" onclick="LD.quickPrintOne('${codeJs}',{closeSheet:true})">${I('printer',18)} ${printed?'Reprint':'Print'}</button>`;
   const lastPrinted=p.print&&p.print.lastPrintedAt?`<small>Last printed ${esc(this.quickDate(p.print.lastPrintedAt))}</small>`:'';
   openSheet(`<h3>Draft ${esc(p.code)}</h3><div class="tpldetprev">${pv.ok?'<canvas id="qlsavedpv"></canvas>':`<div class="formnoimg">${esc(pv.reason||'Preview unavailable')}</div>`}</div>${pv.ok?`<div id="qlsavedstatus">${this.formStatusHtml(pv)}</div>`:''}<div class="ql-printbar"><span>Print status</span><b id="qlsavedprint">${esc(Q.printStatusText(p))}</b>${lastPrinted}</div><div class="ql-facts">${facts.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>${timeline}<p class="ql-note">Draft fields are immutable. Printing or reprinting keeps the same code and never marks the piece Active.</p><div class="ldnewacts">${printBtn}<button type="button" class="btn o" onclick="closeAll()">Close</button></div>`,'bottom');
   if(pv.ok)setTimeout(()=>this.formDrawPreview(pv,'qlsavedpv'),40);
@@ -2227,7 +2237,7 @@ LD.quickOpenSaved=async function(code){
 LD.quickPickerHtml=function(Q){
  const F=this.formsApi();if(!F)return `<div class="ql-msg bad">Form templates are not available.</div>`;
  const list=F.list().slice().sort((a,b)=>(a.builtIn?1:0)-(b.builtIn?1:0)||String(a.name||'').localeCompare(String(b.name||'')));
- return `<div class="ql-section ql-card"><h2>Start a Quick Labels batch</h2><p class="ql-note">Pick a form template. Enter pieces, preview labels, then save local Drafts offline.</p><div class="ql-tplgrid">${list.map(t=>`<button type="button" class="ql-tplcard" onclick="LD.quickOpen('${esc(t.id)}')"><b>${esc(t.name)}</b><small>${t.size.wMm} × ${t.size.hMm} mm • ${esc(t.builtIn?'Built-in':'Saved')}</small></button>`).join('')}</div></div>`;
+ return `<div class="ql-section ql-card"><h2>Start a Quick Labels batch</h2><p class="ql-note">Pick a form template. Enter pieces, preview labels, then save local Drafts offline.</p><div class="ql-tplgrid">${list.map(t=>`<button type="button" class="ql-tplcard" onclick="LD.quickOpen('${ldsAttr(t.id)}')"><b>${esc(t.name)}</b><small>${t.size.wMm} × ${t.size.hMm} mm • ${esc(t.builtIn?'Built-in':'Saved')}</small></button>`).join('')}</div></div>`;
 },
 LD.quickPage=function(){
  const Q=this.quickApi();
@@ -2236,7 +2246,7 @@ LD.quickPage=function(){
  const st=this._quick;
  if(!st)return `<div class="qlpage">${head}${this.quickPickerHtml(Q)}<div id="qldrafts" class="ql-section">${this.quickDraftsHtml()}</div></div>`;
  const v=Q.validateBatch(st),F=this.formsApi();
- const rules=Q.fieldOrder(st.fields).map(k=>{const f=st.fields[k]||{used:false,required:false};return `<div class="ql-fieldrule"><label class="ql-check"><input type="checkbox" ${f.used?'checked':''} onchange="LD.quickField('${k}','used',this.checked)"><span>${esc(Q.FIELD_LABELS[k]||k)}</span></label><label class="ql-check ql-req"><input id="qlreq_${k}" type="checkbox" ${f.required?'checked':''} ${f.used?'':'disabled'} onchange="LD.quickField('${k}','required',this.checked)"><span>Required</span></label></div>`}).join('');
+ const rules=Q.fieldOrder(st.fields).map(k=>{const f=st.fields[k]||{used:false,required:false},kJs=ldsAttr(k);return `<div class="ql-fieldrule"><label class="ql-check"><input type="checkbox" ${f.used?'checked':''} onchange="LD.quickField('${kJs}','used',this.checked)"><span>${esc(Q.FIELD_LABELS[k]||k)}</span></label><label class="ql-check ql-req"><input id="qlreq_${esc(k)}" type="checkbox" ${f.required?'checked':''} ${f.used?'':'disabled'} onchange="LD.quickField('${kJs}','required',this.checked)"><span>Required</span></label></div>`}).join('');
  const logo=st.logo&&st.logo.src?`<img src="${esc(st.logo.src)}" alt="Batch B/W logo" class="ql-logoimg">`: '';
  const rows=st.rows.map((row,idx)=>{const res=(v.rows&&v.rows[idx])||Q.validateRow(st,row),fit=Q.fitDesigns(st,row);return this.quickRowHtml(st,row,idx,Q,res,fit)}).join('');
  return `<div class="qlpage">${head}
@@ -2244,7 +2254,7 @@ LD.quickPage=function(){
    <div class="ql-tplbar"><div><b>${esc(st.template.name)}</b><small>${st.template.size.wMm} × ${st.template.size.hMm} mm • ${esc(st.template.size.shape==='rect'?'Rectangular':'Rat-tail')}</small></div><button type="button" class="btn o sm" onclick="LD.quickChangeTemplate()">Change</button></div>
    <label class="ql-input"><span>Shop name (shared)</span><input id="ql_shop" value="${esc(st.shopName||'')}" oninput="LD.quickSetShared('shopName',this.value)"></label>
    <div class="ql-sharedgrid">
-    <label class="ql-input"><span>Code type</span><select id="ql_codeType" onchange="LD.quickSetShared('codeType',this.value);LD.quickRefreshAllRows()">${(F?F.CODE_TYPES:['auto','barcode','qr','datamatrix']).map(c=>`<option value="${c}" ${c===st.codeType?'selected':''}>${c}</option>`).join('')}</select></label>
+    <label class="ql-input"><span>Code type</span><select id="ql_codeType" onchange="LD.quickSetShared('codeType',this.value)">${(F?F.CODE_TYPES:['auto','barcode','qr','datamatrix']).map(c=>`<option value="${c}" ${c===st.codeType?'selected':''}>${c}</option>`).join('')}</select></label>
     <div class="ql-logo"><span>Shared B/W logo</span>${logo}<input id="ql_logo" type="file" accept="image/*" onchange="LD.quickLogoUpload(this)">${st.logo?`<button type="button" class="btn o sm" onclick="LD.quickLogoClear()">Remove logo</button>`:''}</div>
    </div>
    <p class="ql-note">Logo is imported once as a 1-bit black/white mark, keeps its aspect ratio and is referenced by hash from pieces.</p>
@@ -2287,7 +2297,7 @@ LD.invAskReason=function(title,msg){
 },
 LD.invAfterRender=function(){
  const st=this.invState();
- if(!st.loaded&&!st.loading)this.invLoad();
+ if(!st.loaded&&!st.loading)this.invLoad();else this.invSyncSelectAll();
 },
 LD.invLoad=function(){
  const st=this.invState();
@@ -2333,22 +2343,25 @@ LD.invChipsHtml=function(st){
  const Q=this.quickApi();if(!Q)return '';
  const c=st.loaded?Q.inventoryCounts(st.pieces):{total:0,Draft:0,activeInventory:0,Sold:0,Returned:0,Void:0,pending:0,conflict:0};
  const defs=[['all','All',c.total],['Draft','Draft',c.Draft],['Active','Active',c.activeInventory],['Sold','Sold',c.Sold],['Returned','Returned',c.Returned],['Void','Void',c.Void],['pending','Sync pending',c.pending],['conflict','Conflict',c.conflict]];
- return defs.map(d=>`<button type="button" class="inv-chip ${st.status===d[0]?'on':''}" onclick="LD.invStatus('${d[0]}')">${esc(d[1])} <em>${d[2]}</em></button>`).join('');
+ return defs.map(d=>`<button type="button" class="inv-chip ${st.status===d[0]?'on':''}" aria-pressed="${st.status===d[0]?'true':'false'}" onclick="LD.invStatus('${d[0]}')">${esc(d[1])} <em>${d[2]}</em></button>`).join('');
 },
 LD.invBatchBarHtml=function(st){
  const Q=this.quickApi();if(!Q)return '';
  const selected=st.selected?st.selected.size:0;
- const filtered=st.loaded?this.invFilteredPieces(st):[];
- const allOn=filtered.length>0&&filtered.every(p=>st.selected.has(String(p.code)));
- return `<label class="inv-selectall"><input type="checkbox" class="inv-pickbox" ${allOn?'checked':''} ${(!st.loaded||!filtered.length)?'disabled':''} onchange="LD.invSelectAll(this.checked)"><span>Select all results (${filtered.length})</span></label>
- <div class="inv-batchacts"><span class="inv-selcount">${selected} selected</span><button type="button" class="btn b sm" ${selected?'':'disabled'} onclick="LD.invBatchActivate()">Activate</button><button type="button" class="btn o sm" ${selected?'':'disabled'} onclick="LD.invBatchVoid()">Void…</button><button type="button" class="btn o sm" ${selected?'':'disabled'} onclick="LD.invBatchReprint()">Reprint</button>${selected?'<button type="button" class="btn o sm" onclick="LD.invClearSelection()">Clear</button>':''}</div>`;
+ if(!selected)return '';
+ const chosen=(st.pieces||[]).filter(p=>st.selected.has(String(p.code)));
+ const canActivate=chosen.some(p=>p.status==='Draft'&&!p.conflict);
+ const canVoid=chosen.some(p=>['Draft','Active','Returned'].includes(p.status)&&!p.conflict);
+ return `<div class="inv-batchhead"><span class="inv-selcount">${selected} selected</span><button type="button" class="btn o sm" onclick="LD.invClearSelection()">Clear</button></div>
+ <div class="inv-batchacts"><button type="button" class="btn b sm" ${canActivate?'':'disabled'} onclick="LD.invBatchActivate()">Activate</button><button type="button" class="btn o sm" onclick="LD.invBatchReprint()">Reprint</button><span class="inv-batchdanger"><button type="button" class="btn danger sm" ${canVoid?'':'disabled'} onclick="LD.invBatchVoid()">Void…</button></span></div>`;
 },
 LD.invRowHtml=function(p,Q,st){
  const f=p.fields||{},code=String(p.code||''),item=esc(f.item||'Untitled piece');
  const meta=[];if(f.material)meta.push(esc(f.material));if(f.purity)meta.push(esc(f.purity));
  if(f.netMg!==undefined&&f.netMg!==null)meta.push('Net '+esc(Q.formatMg(f.netMg)));else if(f.grossMg!==undefined&&f.grossMg!==null)meta.push('Gross '+esc(Q.formatMg(f.grossMg)));
  const badges=(p.syncPending?'<span class="inv-badge pending">Sync pending</span>':'')+(p.conflict?'<span class="inv-badge conflict">Conflict</span>':'')+(p.print&&p.print.status==='failed'?'<span class="inv-badge failed">Print failed</span>':'');
- return `<div class="inv-row" data-code="${esc(code)}"><label class="inv-pickwrap" title="Select ${esc(code)}"><input type="checkbox" class="inv-pickbox" ${st.selected.has(code)?'checked':''} onchange="LD.invPick('${esc(code)}',this.checked)" aria-label="Select ${esc(code)}"></label><button type="button" class="inv-rowmain" onclick="LD.invOpen('${esc(code)}')"><span class="inv-rowtop"><b>${item}</b>${this.invStatusPill(p.status)}</span><small class="inv-rowcode">${esc(code)}${meta.length?' • '+meta.join(' • '):''}</small>${badges?`<span class="inv-rowbadges">${badges}</span>`:''}</button><button type="button" class="btn o sm inv-rowprint" onclick="LD.invReprint('${esc(code)}')">${I('printer',15)} ${esc(this.invPrintLabel(p))}</button></div>`;
+ const codeJs=ldsAttr(code);
+ return `<div class="inv-row" data-code="${esc(code)}"><label class="inv-pickwrap" title="Select ${esc(code)}"><input type="checkbox" class="inv-pickbox" ${st.selected.has(code)?'checked':''} onchange="LD.invPick('${codeJs}',this.checked)" aria-label="Select ${esc(code)}"></label><button type="button" class="inv-rowmain" onclick="LD.invOpen('${codeJs}')"><span class="inv-rowtop"><b>${item}</b>${this.invStatusPill(p.status)}</span><small class="inv-rowcode">${esc(code)}${meta.length?' • '+meta.join(' • '):''}</small>${badges?`<span class="inv-rowbadges">${badges}</span>`:''}</button><button type="button" class="btn o sm inv-rowprint" onclick="LD.invReprint('${codeJs}')">${I('printer',15)} ${esc(this.invPrintLabel(p))}</button></div>`;
 },
 LD.invListHtml=function(st){
  const Q=this.quickApi();if(!Q)return '';
@@ -2359,7 +2372,9 @@ LD.invListHtml=function(st){
  if(!res.total)return `<div class="lhempty inv-empty"><b>${st.pieces.length?'No pieces match these filters':'No label pieces yet'}</b><small>${st.pieces.length?'Try another search or clear the filters.':'Create Drafts in Quick Labels and they will appear here offline.'}</small>${hasFilter?'<button type="button" class="btn o" onclick="LD.invResetFilters()">Clear filters</button>':'<button type="button" class="btn b" onclick="LD.quickHome()">Open Quick Labels</button>'}</div>`;
  const rows=res.items.map(p=>this.invRowHtml(p,Q,st)).join('');
  const more=res.hasMore?`<button type="button" class="btn o w inv-more" id="invmore" onclick="LD.invMore()">Load more (${res.total-res.items.length} remaining)</button>`:'';
- return `<div class="inv-listmeta">Showing ${res.items.length} of ${res.total} piece${res.total===1?'':'s'}</div>${rows}${more}`;
+ const filtered=this.invFilteredPieces(st),selectedVisible=filtered.filter(p=>st.selected.has(String(p.code))).length;
+ const allOn=filtered.length>0&&selectedVisible===filtered.length;
+ return `<div class="inv-listmeta"><span>Showing ${res.items.length} of ${res.total} piece${res.total===1?'':'s'}</span><label class="inv-selectall inv-selectall-inline" title="Select all filtered results"><input type="checkbox" class="inv-pickbox" id="invselall" ${allOn?'checked':''} onchange="LD.invSelectAll(this.checked)" aria-label="Select all filtered results"><span>Select all</span></label></div>${rows}${more}`;
 },
 LD.invAnalysisHtml=function(st){
  const Q=this.quickApi();if(!Q||!st.loaded)return '';
@@ -2373,7 +2388,7 @@ LD.invAnalysisHtml=function(st){
  const conflictHtml=conflictRows.length?conflictRows.map(p=>{
   const cf=p.conflict||{},reason=typeof cf==='string'?cf:(cf.reason||cf.message||cf.summary||'Local and server states differ');
   const server=cf.server&&typeof cf.server==='object'?` • Server: ${cf.server.status||'changed'}`:'';
-  return `<div class="inv-conflictrow"><div><b>${esc(p.code)}</b><small>Local: ${esc(p.status)}${esc(server)} • ${esc(String(reason))}</small></div><button type="button" class="btn o sm" onclick="LD.invOpen('${esc(p.code)}')">View</button></div>`;
+  return `<div class="inv-conflictrow"><div><b>${esc(p.code)}</b><small>Local: ${esc(p.status)}${esc(server)} • ${esc(String(reason))}</small></div><button type="button" class="btn o sm" onclick="LD.invOpen('${ldsAttr(p.code)}')">View</button></div>`;
  }).join(''):'<div class="ql-note">No unresolved conflicts.</div>';
  return `<details class="ql-card inv-analysis-card"><summary>Analysis (Active only)</summary><div class="inv-antotals"><div><span>Active pieces</span><b>${a.totals.count}</b></div><div><span>Gross</span><b>${esc(Q.formatMg(a.totals.grossMg))}</b></div><div><span>Stone</span><b>${esc(Q.formatMg(a.totals.stoneMg))}</b></div><div><span>Net</span><b>${esc(Q.formatMg(a.totals.netMg))}</b></div></div><div class="inv-ansec"><b>By material (Active)</b>${listBuckets(a.byMaterial)}</div><div class="inv-ansec"><b>By purity (Active)</b>${listBuckets(a.byPurity)}</div><p class="ql-note">Print failures: ${a.printFailures} • Pending: ${a.pending} • Conflicts: ${a.conflicts} • Making rules: ${a.making.per_gram} per gram, ${a.making.percent} percent, ${a.making.fixed} fixed, ${a.making.missing} missing.</p></details>
  <details class="ql-card inv-conflicts" ${conflictRows.length?'open':''}><summary>Conflict review (${conflictRows.length})</summary>${conflictHtml}<p class="ql-note">Conflicted pieces are frozen and excluded from available Active counts until resolved in the sync review step.</p></details>`;
@@ -2388,6 +2403,14 @@ LD.invConflictRows=function(st,p){
  (st.pieces||[]).forEach(p=>{if(p&&p.conflict&&!map.has(String(p.code)))map.set(String(p.code),p)});
  return [...map.values()];
 },
+LD.invSyncSelectAll=function(){
+ const st=this.invState(),el=this.invEl('invselall');if(!el)return;
+ const list=st.loaded?this.invFilteredPieces(st):[];
+ const picked=list.filter(p=>st.selected.has(String(p.code))).length;
+ el.checked=list.length>0&&picked===list.length;
+ el.indeterminate=picked>0&&picked<list.length;
+ el.disabled=!st.loaded||!list.length;
+},
 LD.invRefreshDom=function(){
  const st=this.invState();
  const sum=this.invEl('invsummary');if(sum)sum.innerHTML=this.invSummaryHtml(st);
@@ -2395,10 +2418,11 @@ LD.invRefreshDom=function(){
  const bar=this.invEl('invbatchbar');if(bar)bar.innerHTML=this.invBatchBarHtml(st);
  const list=this.invEl('invlist');if(list)list.innerHTML=this.invListHtml(st);
  const an=this.invEl('invan');if(an)an.innerHTML=this.invAnalysisHtml(st);
+ this.invSyncSelectAll();
 },
 LD.invRenderChips=function(){const el=this.invEl('invchips');if(el)el.innerHTML=this.invChipsHtml(this.invState())},
 LD.invRenderBatchBar=function(){const el=this.invEl('invbatchbar');if(el)el.innerHTML=this.invBatchBarHtml(this.invState())},
-LD.invRenderList=function(){const el=this.invEl('invlist');if(el)el.innerHTML=this.invListHtml(this.invState())},
+LD.invRenderList=function(){const el=this.invEl('invlist');if(el)el.innerHTML=this.invListHtml(this.invState());this.invSyncSelectAll()},
 LD.invSearch=function(v){const st=this.invState();st.query=v===undefined||v===null?'':String(v);st.limit=50;this.invRenderList();this.invRenderBatchBar()},
 LD.invSort=function(v){const st=this.invState();st.sort=v||'newest';st.limit=50;this.invRenderList();this.invRenderBatchBar()},
 LD.invStatus=function(v){const st=this.invState();st.status=v||'all';st.limit=50;this.invRenderChips();this.invRenderList();this.invRenderBatchBar()},
@@ -2412,7 +2436,7 @@ LD.invMore=function(){const st=this.invState();st.limit=Math.max(50,(st.limit||5
 LD.invPick=function(code,on){
  const st=this.invState(),c=String(code||'');if(!c)return;
  if(on)st.selected.add(c);else st.selected.delete(c);
- this.invRenderBatchBar();
+ this.invRenderBatchBar();this.invSyncSelectAll();
 },
 LD.invSelectAll=function(on){
  const st=this.invState(),list=this.invFilteredPieces(st);
@@ -2479,18 +2503,20 @@ LD.invDetailHtml=function(p,events){
  let warning='';
  if(conflict)warning=`<div class="ql-msg bad">Sync conflict — transitions and billing are frozen until resolved. ${esc(this.invConflictText(p.conflict))}</div>`;
  else if(p.syncPending)warning='<div class="ql-msg warn">Sync pending — this change is saved locally and will sync when online.</div>';
- const acts=[];
+ const codeJs=ldsAttr(code);
+ let primaryAct='',secondaryActs='',dangerAct='';
  if(!conflict){
-  if(p.status==='Draft')acts.push(`<button type="button" class="btn b" onclick="LD.invActivate('${esc(code)}')">${I('check',18)} Activate piece</button>`);
-  if(p.status==='Returned')acts.push(`<button type="button" class="btn b" onclick="LD.invRestore('${esc(code)}')">${I('undo',18)} Restore to Active</button>`);
-  if(['Draft','Active','Returned'].includes(p.status))acts.push(`<button type="button" class="btn o danger" onclick="LD.invVoid('${esc(code)}')">${I('x',18)} Void piece…</button>`);
+  if(p.status==='Draft')primaryAct=`<button type="button" class="btn b" onclick="LD.invActivate('${codeJs}')">${I('check',18)} Activate piece</button>`;
+  else if(p.status==='Returned')primaryAct=`<button type="button" class="btn b" onclick="LD.invRestore('${codeJs}')">${I('undo',18)} Restore to Active</button>`;
+  if(['Draft','Active','Returned'].includes(p.status))dangerAct=`<div class="inv-dangerzone"><span class="inv-dangerlabel">Danger zone</span><button type="button" class="btn o danger" onclick="LD.invVoid('${codeJs}')">${I('x',18)} Void piece…</button></div>`;
  }else{
-  acts.push('<span class="inv-frozen">Actions frozen until conflict is resolved</span>');
+  secondaryActs+='<span class="inv-frozen">Actions frozen until conflict is resolved</span>';
  }
- const printDisabled=conflict?' disabled':'';
- acts.push(`<button type="button" class="btn ${conflict?'o':'b'}" ${printDisabled} onclick="LD.invReprint('${esc(code)}')">${I('printer',18)} ${esc(this.invPrintLabel(p))}</button>`);
+ const printPrimary=!primaryAct&&!conflict;
+ secondaryActs+=`<button type="button" class="btn ${printPrimary?'b':'o'}" ${conflict?'disabled':''} onclick="LD.invReprint('${codeJs}')">${I('printer',18)} ${esc(this.invPrintLabel(p))}</button>`;
+ secondaryActs+='<button type="button" class="btn o" onclick="closeAll()">Close</button>';
  const note=p.status==='Sold'?'Sold pieces are display-only here and cannot be voided directly. Return them through the billing return flow first.':p.status==='Void'?'Void is terminal. History is kept and this piece can only be printed as an audit copy.':p.status==='Returned'?'Returned pieces are not active or billable. Restore after inspection or void them.':p.status==='Active'?'Active pieces are counted in available label inventory. Reprinting keeps the same code and status.':'Draft pieces are not active stock. Confirm the label is applied before activating.';
- return `<h3>${esc(p.status)} piece ${esc(code)}</h3>${warning}<div class="ql-facts">${facts.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>${timeline}<p class="ql-note">${esc(note)} Fields are an immutable snapshot. No piece or event is ever deleted.</p><div class="ldnewacts inv-detailacts">${acts.join('')}<button type="button" class="btn o" onclick="closeAll()">Close</button></div>`;
+ return `<h3>${esc(p.status)} piece ${esc(code)}</h3>${warning}<div class="ql-facts">${facts.map(x=>`<div><span>${esc(x[0])}</span><b>${esc(x[1])}</b></div>`).join('')}</div>${timeline}<p class="ql-note">${esc(note)} Fields are an immutable snapshot. No piece or event is ever deleted.</p><div class="ldnewacts inv-detailacts">${primaryAct}${secondaryActs}${dangerAct}</div>`;
 },
 LD.invOpen=async function(code){
  const Q=this.quickApi();if(!Q)return;

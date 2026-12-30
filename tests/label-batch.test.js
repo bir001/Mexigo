@@ -1368,11 +1368,21 @@ test('Step 7 Label Inventory UI lists pieces, filters, opens history and support
   assert.match(html, /Analysis \(Active only\)/);
   assert.match(html, /LD\.invOpen\('/);
   assert.match(html, /LD\.invReprint\('/);
-  assert.match(html, /LD\.invBatchActivate\(\)/);
-  assert.match(html, /LD\.invBatchVoid\(\)/);
-  assert.match(html, /LD\.invBatchReprint\(\)/);
+  assert.doesNotMatch(html, /LD\.invBatchActivate\(\)|LD\.invBatchVoid\(\)|LD\.invBatchReprint\(\)/);
+  assert.match(html, /aria-pressed="true"[^>]*onclick="LD\.invStatus\('all'\)"/);
   assert.doesNotMatch(html, /class="[^"]*\bchk\b/);
   assert.doesNotMatch(html, /Delete piece|Hard delete|Delete selected/i);
+
+  // Selection bar appears only with a selection, with one primary action and separated destructive Void.
+  LD.invPick(codeA, true);
+  const selectedHtml = LD.inventoryPage();
+  assert.match(selectedHtml, /LD\.invBatchActivate\(\)/);
+  assert.match(selectedHtml, /LD\.invBatchVoid\(\)/);
+  assert.match(selectedHtml, /LD\.invBatchReprint\(\)/);
+  assert.match(selectedHtml, /inv-batchdanger[^>]*>[\s\S]*?btn danger/);
+  assert.equal((selectedHtml.match(/class="btn[^"]*\bb\b/g) || []).length, 1);
+  LD.invClearSelection();
+  assert.doesNotMatch(LD.inventoryPage(), /LD\.invBatchActivate\(\)/);
 
   // Filters and search narrow the same list without touching storage.
   LD.invStatus('Draft');
@@ -1447,4 +1457,227 @@ test('Step 7 Label Inventory UI lists pieces, filters, opens history and support
   assert.equal((await Q.listPieces({ indexedDB: idb })).length, 2);
   assert.equal(env.storage.get('mx_pos_v2'), JSON.stringify({ set: { name: 'Mexigo' }, labels: [], prods: [] }));
   assert.deepEqual(env.sb.DB.d.labels, []);
+});
+
+test('Step 7 mobile UX: all Quick Labels and Inventory handlers are wired and quote-safe', async () => {
+  const env = makeQuickSandbox();
+  const { LD, Q, idb, sheet, PQ } = env;
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[1].gross = '5.000';
+  });
+  const saved = await Q.saveBatch(st, { indexedDB: idb, now: 20000, deviceId: 'dev-1', userId: 'u1' });
+  assert.equal(saved.ok, true, (saved.errors || []).join('; '));
+  const codeA = saved.pieces[0].code, codeB = saved.pieces[1].code;
+
+  // Inventory page + selection bar + Draft detail sheet.
+  LD.inventoryHome();
+  await LD.invReload();
+  LD.invPick(codeA, true);
+  const invHtml = LD.inventoryPage();
+  assert.match(invHtml, /LD\.invSearch\(this\.value\)/);
+  assert.match(invHtml, /LD\.invSort\(this\.value\)/);
+  assert.match(invHtml, /LD\.invMaterial\(this\.value\)/);
+  assert.match(invHtml, /LD\.invPurity\(this\.value\)/);
+  assert.match(invHtml, /LD\.invBatch\(this\.value\)/);
+  assert.match(invHtml, /LD\.invDateFrom\(this\.value\)/);
+  assert.match(invHtml, /LD\.invDateTo\(this\.value\)/);
+  assert.match(invHtml, /LD\.invPick\('[^']+',this\.checked\)/);
+  assert.match(invHtml, /LD\.invOpen\('[^']+'\)/);
+  assert.match(invHtml, /LD\.invReprint\('[^']+'\)/);
+  assert.match(invHtml, /LD\.invSelectAll\(this\.checked\)/);
+  const invStForMore = LD.invState();
+  invStForMore.limit = 1;
+  assert.match(LD.invListHtml(invStForMore), /LD\.invMore\(\)/);
+  invStForMore.limit = 50;
+  assert.match(invHtml, /LD\.invResetFilters\(\)/);
+  assert.match(invHtml, /LD\.invBatchActivate\(\)/);
+  assert.match(invHtml, /LD\.invBatchReprint\(\)/);
+  assert.match(invHtml, /LD\.invBatchVoid\(\)/);
+  assert.match(invHtml, /LD\.invClearSelection\(\)/);
+
+  const draftPiece = await Q.getPiece(codeA, { indexedDB: idb });
+  const draftDetail = LD.invDetailHtml(draftPiece, []);
+  const primary = html => (html.match(/\bclass="btn [^"]*\bb\b[^"]*"/g) || []).length;
+  assert.equal(primary(invHtml), 1, 'inventory page has one primary action with a selection');
+  assert.equal(primary(draftDetail), 1, 'Draft detail sheet has one primary action');
+  assert.match(draftDetail, /class="btn b"\s+onclick="LD\.invActivate\('/);
+  assert.match(draftDetail, /class="btn o"\s+onclick="LD\.invReprint\('/);
+  assert.match(draftDetail, /class="inv-dangerzone"[\s\S]*?class="btn o danger"\s+onclick="LD\.invVoid\('/);
+  assert.ok(draftDetail.indexOf('inv-dangerzone') > draftDetail.indexOf('LD.invReprint'), 'Void is separated after normal actions');
+  assert.match(draftDetail, /class="btn o"\s+onclick="closeAll\(\)">Close/);
+
+  const voidPiece = Object.assign({}, draftPiece, { status: 'Void', voided: { at: Date.now(), reason: 'Damaged' } });
+  const voidDetail = LD.invDetailHtml(voidPiece, []);
+  assert.equal(primary(voidDetail), 1, 'Void detail keeps a single primary audit-copy action');
+  assert.match(voidDetail, /class="btn b"\s+onclick="LD\.invReprint\('/);
+  assert.match(voidDetail, /Audit copy/);
+  assert.doesNotMatch(voidDetail, /inv-dangerzone|LD\.invVoid\(|LD\.invActivate\(/);
+
+  // Quick Labels active batch with saved Drafts: Create Drafts stays the only primary action.
+  LD.quickOpen(F.BUILT_INS[0].id);
+  await LD.quickLoadDrafts();
+  const quickHtml = LD.quickPage();
+  assert.equal(primary(quickHtml), 1, 'active batch has one primary action');
+  assert.match(quickHtml, /class="btn b ql-save" id="qlsave"/);
+  assert.match(quickHtml, /class="btn o sm" id="ql_print_selected"/);
+  assert.match(quickHtml, /LD\.quickSet\('[^']+','(?:item|purity|price|gross|stone|copies|makingMode|makingValue|makingBase|material)',this\.value\)/);
+  assert.match(quickHtml, /LD\.quickDuplicate\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickRemove\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickDesign\('[^']+',this\.value\)/);
+  assert.match(quickHtml, /LD\.quickField\('[^']+','used',this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickField\('[^']+','required',this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickPick\('[^']+',this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickPickAll\(this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickOpenSaved\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickPrintOne\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickPrintSelected\(\)/);
+  assert.match(quickHtml, /LD\.quickAddRow\(\)/);
+  assert.match(quickHtml, /LD\.quickSave\(\)/);
+  assert.match(quickHtml, /LD\.quickChangeTemplate\(\)/);
+  assert.match(quickHtml, /LD\.quickLogoUpload\(this\)/);
+  assert.match(quickHtml, /LD\.quickSetShared\('shopName',this\.value\)/);
+  assert.match(quickHtml, /LD\.quickSetShared\('codeType',this\.value\)/);
+
+  // Picker screen (no active batch) makes Print selected the only primary action.
+  LD._quick = null;
+  const pickerHtml = LD.quickPage();
+  assert.equal(primary(pickerHtml), 1, 'picker screen has one primary action');
+  assert.match(pickerHtml, /class="btn b sm" id="ql_print_selected"/);
+
+  // Draft detail sheet has one primary Print action.
+  LD._quickDrafts = { pieces: await Q.listPieces({ indexedDB: idb }), drafts: await Q.listDrafts({ indexedDB: idb }) };
+  await LD.quickOpenSaved(codeA);
+  assert.equal(primary(sheet.innerHTML), 1, 'Draft detail sheet has one primary action');
+  assert.match(sheet.innerHTML, /class="btn b" id="qlsavedprintbtn" onclick="LD\.quickPrintOne\('/);
+  assert.doesNotMatch(sheet.innerHTML, /class="[^"]*\bchk\b/);
+
+  // Every inline handler in these views resolves to a real LD method; none calls PrintQueue.resume directly.
+  const allHtml = [invHtml, draftDetail, voidDetail, quickHtml, pickerHtml, sheet.innerHTML].join('\n');
+  const handlers = [...allHtml.matchAll(/(?:onclick|onchange|oninput)="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(handlers.length > 30);
+  for (const h of handlers) {
+    assert.doesNotMatch(h, /PrintQueue\.resume\(/);
+    for (const m of h.matchAll(/\bLD\.([A-Za-z0-9_]+)/g)) {
+      assert.equal(typeof LD[m[1]], 'function', `handler ${h} points to LD.${m[1]}`);
+    }
+  }
+
+  // Paused banner uses the refresh-aware handler.
+  PQ.pause();
+  const pausedHtml = LD.quickDraftsHtml();
+  assert.match(pausedHtml, /onclick="LD\.quickResumeQueue\(\)"/);
+  assert.doesNotMatch(pausedHtml, /PrintQueue\.resume\(/);
+  let resumed = 0, reloaded = 0;
+  const origResume = PQ.resume, origLoad = LD.quickLoadDrafts;
+  PQ.resume = function () { resumed++; this.paused = false; };
+  LD.quickLoadDrafts = async function () { reloaded++; };
+  await LD.quickResumeQueue();
+  assert.equal(resumed, 1);
+  assert.equal(reloaded, 1);
+  PQ.resume = origResume;
+  LD.quickLoadDrafts = origLoad;
+  PQ.paused = false;
+
+  // Quote/backslash-containing codes stay inside their inline JS string arguments.
+  const tricky = "A'B\\C";
+  const trickyPiece = Object.assign({}, draftPiece, { code: tricky, fields: { item: "O'Reilly\\Ring" }, template: {} });
+  const trickyRow = LD.invRowHtml(trickyPiece, Q, { selected: new Set() });
+  assert.ok(trickyRow.includes("LD.invOpen('A\\'B\\\\C')"), trickyRow);
+  assert.ok(trickyRow.includes("LD.invPick('A\\'B\\\\C',this.checked)"), trickyRow);
+  const trickyDetail = LD.invDetailHtml(trickyPiece, []);
+  assert.ok(trickyDetail.includes("LD.invActivate('A\\'B\\\\C')"), trickyDetail);
+  LD._quickDrafts = { pieces: [trickyPiece], drafts: [trickyPiece] };
+  LD._quickSel = [];
+  const trickyDrafts = LD.quickDraftsHtml();
+  assert.ok(trickyDrafts.includes("LD.quickPick('A\\'B\\\\C',this.checked)"), trickyDrafts);
+  assert.ok(trickyDrafts.includes("LD.quickOpenSaved('A\\'B\\\\C')"), trickyDrafts);
+  assert.ok(trickyDrafts.includes("LD.quickPrintOne('A\\'B\\\\C')"), trickyDrafts);
+});
+
+test('Step 7 inventory selection, gating, select-all state and mobile CSS invariants', async () => {
+  const env = makeQuickSandbox();
+  const { LD, Q, idb } = env;
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[1].gross = '5.000';
+  });
+  const saved = await Q.saveBatch(st, { indexedDB: idb, now: 20000, deviceId: 'dev-1', userId: 'u1' });
+  const codeA = saved.pieces[0].code, codeB = saved.pieces[1].code;
+  LD.inventoryHome();
+  await LD.invReload();
+
+  // Empty selection bar is empty string and CSS hides the container.
+  const invSt = LD.invState();
+  assert.equal(LD.invBatchBarHtml(invSt), '');
+  LD.invPick(codeA, true);
+  const bar = LD.invBatchBarHtml(invSt);
+  assert.match(bar, /1 selected/);
+  assert.match(bar, /btn b sm"\s+onclick="LD\.invBatchActivate\(\)"/);
+  assert.match(bar, /inv-batchdanger"><button type="button" class="btn danger sm"\s+onclick="LD\.invBatchVoid\(\)"/);
+
+  // Gating: only eligible selected statuses enable Activate/Void; conflicted pieces stay frozen.
+  invSt.selected = new Set(['V']);
+  invSt.pieces.push({ code: 'V', status: 'Void', fields: {}, attempt: 0, conflict: false });
+  const voidBar = LD.invBatchBarHtml(invSt);
+  assert.match(voidBar, /disabled onclick="LD\.invBatchActivate\(\)"/);
+  assert.match(voidBar, /disabled onclick="LD\.invBatchVoid\(\)"/);
+  assert.match(voidBar, /class="btn o sm" onclick="LD\.invBatchReprint\(\)"/);
+
+  invSt.selected = new Set(['C']);
+  invSt.pieces.push({ code: 'C', status: 'Draft', fields: {}, attempt: 0, conflict: { reason: 'Mismatch' } });
+  const conflictBar = LD.invBatchBarHtml(invSt);
+  assert.match(conflictBar, /disabled onclick="LD\.invBatchActivate\(\)"/);
+  assert.match(conflictBar, /disabled onclick="LD\.invBatchVoid\(\)"/);
+
+  // Select-all reflects visible filtered results and clears/indeterminates with picks.
+  invSt.pieces = invSt.pieces.filter(p => p.code !== 'V' && p.code !== 'C');
+  invSt.selected = new Set();
+  const box = { checked: false, indeterminate: false, disabled: false };
+  const origEl = LD.invEl;
+  LD.invEl = id => id === 'invselall' ? box : null;
+  LD.invSyncSelectAll();
+  assert.equal(box.disabled, false);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, false);
+  LD.invPick(codeA, true);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, true);
+  LD.invSelectAll(true);
+  assert.equal(box.checked, true);
+  assert.equal(box.indeterminate, false);
+  assert.equal(invSt.selected.size, 2);
+  LD.invPick(codeB, false);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, true);
+  LD.invSearch('does-not-match');
+  assert.equal(box.disabled, true);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, false);
+  LD.invSearch('');
+  LD.invSelectAll(false);
+  assert.equal(invSt.selected.size, 0);
+  LD.invEl = origEl;
+
+  // Static mobile CSS guards for hit targets, empty selection bar, single-column sort layout and danger styles.
+  const fs = require('node:fs'), path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'pos.css'), 'utf8');
+  assert.match(css, /\.inv-batchbar:empty\{display:none\}/);
+  assert.match(css, /\.btn\.danger,\.btn\.o\.danger,\.btn\.lddanger,\.btn\.o\.lddanger\{/);
+  assert.match(css, /main:has\(\.qlpage\)\{padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom,0px\) \+ 24px\)\}/);
+  assert.match(css, /\.ql-rowacts \.btn\{min-height:44px/);
+  assert.match(css, /\.ql-draftprint\{min-height:44px/);
+  assert.match(css, /\.ql-fieldrule\{min-height:44px/);
+  assert.match(css, /\.ql-check\{min-height:44px\}/);
+  assert.match(css, /\.inv-chip\{min-height:44px/);
+  assert.match(css, /\.inv-rowprint\{min-height:44px/);
+  assert.match(css, /\.inv-toolrow\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(112px,38%\)/);
+  assert.match(css, /\.ql-net\{grid-column:1\/-1/);
+  assert.match(css, /@media\(min-width:520px\)\{[\s\S]*?\.ql-weights\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(css, /#sheet \.sx,#sheet\.ldbottom \.sx\{width:44px;height:44px/);
+  assert.match(css, /\.ql-input \.mx-select-btn,\.ql-input \.mx-date-btn\{/);
+  assert.match(css, /\.inv-toolrow \.inv-select,\.inv-toolrow \.mx-select-btn\{/);
+  assert.match(css, /\.inv-detailacts \.inv-dangerzone\{/);
 });
