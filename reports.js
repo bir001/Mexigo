@@ -76,7 +76,7 @@ function hdSwipeStart(e){HDX=e.changedTouches&&e.changedTouches[0]?e.changedTouc
 function hdSwipeEnd(e){if(HDX==null||!e.changedTouches||!e.changedTouches[0])return;const dx=e.changedTouches[0].clientX-HDX;HDX=null;if(Math.abs(dx)<40)return;
  const order=['today','month','year'];let i=order.indexOf(HP);i=dx<0?Math.min(order.length-1,i+1):Math.max(0,i-1);if(order[i]!==HP){HP=order[i];render()}}
 const homeTile=(ic,label,act)=>`<button class="hd-tile" onclick="${act}"><span class="hd-ic">${I(ic,27)}</span><span>${label}</span></button>`;
-const moreTile=()=>`<button class="hd-tile hd-more-btn" id="hd-more-btn" onclick="hdMoreToggle()" aria-expanded="false" aria-controls="hd-more-panel"><span class="hd-ic">${I('dots',27)}<i class="hd-chev">${I('chev',12)}</i></span><span>More</span></button>`;
+const moreTile=()=>`<button class="hd-tile hd-more-btn" id="hd-more-btn" onclick="hdMoreToggle()" aria-expanded="false" aria-controls="hd-more-panel"><span class="hd-ic">${I('dots',27)}</span><span>More</span></button>`;
 function hdMoreToggle(force){const p=$('#hd-more-panel'),b=$('#hd-more-btn');if(!p||!b)return;
  const open=force===1?true:!p.classList.contains('on');
  p.classList.toggle('on',open);p.inert=!open;p.setAttribute('aria-hidden',open?'false':'true');
@@ -145,7 +145,6 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
  </div></div>
  <div class="hd-sec">Quick Access</div>
  <div class="hd-card"><div class="hd-grid">
-  ${homeTile('layout','Label Studio',"go('labels')")}
   ${homeTile('users','Customers',"go('customers')")}
   ${homeTile('truck','Suppliers',"go('suppliers')")}
   ${homeTile('chart','Reports',"go('reports')")}
