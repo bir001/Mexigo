@@ -4,8 +4,32 @@ const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 const dfmt=t=>new Date(t).toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'});
 const arow=(ic,t,sub,act,end)=>`<div class="ar" onclick="${act}"><span class="ai">${I(ic,20)}</span><span class="at"><b>${esc(t)}</b><small>${esc(sub)}</small></span>${end===undefined?I('right',18):end}</div>`;
 const planPill=()=>{const s=Sub.state();return s.k==='trial'?`<span class="pill low">${s.left} day${s.left===1?'':'s'} left</span>`:s.k==='active'?`<span class="pill ok">${s.grace?'Grace period':s.left+' days left'}</span>`:'<span class="pill bad">'+(s.k==='suspended'?'Suspended':'Expired')+'</span>'};
+const aThemeName=()=>{try{const c=typeof curTheme==='function'?curTheme():'dark';return ((typeof THEMES!=='undefined'?THEMES.find(t=>t[0]===c):null)||[])[1]||''}catch(e){return''}};
+const accountSettings=()=>{
+ const th=aThemeName();
+ const test=typeof setTestRow==='function'?setTestRow():'';
+ const lang=typeof printerLangRow==='function'?printerLangRow():'';
+ const fast=typeof fastChipHtml==='function'?fastChipHtml():'';
+ const time=typeof LabelPrint!=='undefined'&&typeof LabelPrint.timingLine==='function'?`<div class="lptime" id="lptime">${LabelPrint.timingLine()}</div>`:'';
+ return `<div class="agt">Business</div><div class="agrp">
+ ${arow('sliders','Shop & billing details','Business name, address, GST number, logo',"openSetting('business')")}</div>
+ <div class="agt">Bill format</div><div class="agrp">
+ ${arow('receipt','Bill format','Paper size, bill template and A4 documents',"openSetting('format')")}
+ ${arow('text','Header & footer','Text and logo printed around every bill',"openSetting('header')")}
+ ${arow('rupee','Payment & QR','Payment details, bank details and UPI QR',"openSetting('payment')")}
+ ${arow('sliders','Print layout','Font, margins, copies and thermal print style',"openSetting('layout')")}</div>
+ <div class="agt">Printer</div><div class="agrp">
+ ${arow('printer','Connect printer','Choose how Mexigo talks to your printer',"openSetting('connect')")}
+ ${arow('tag','Label printer','Language, resolution and calibration for label printers',"openSetting('label')")}</div>
+ <div class="panel card" style="margin:8px 0 0">
+ ${test?`<div class="set-card" style="margin-bottom:8px">${test}</div>`:''}${lang}${fast}${time}</div>
+ <div class="agt">App</div><div class="agrp">
+ ${arow('palette','Theme',th?'Current: '+th:'Choose the app colours',"themeSheet()")}</div>
+ <div class="agt">Data</div><div class="agrp">
+ ${arow('down','Backup & export','Download your data, Google Sheets, CSV',"openSetting('backup')")}
+ ${arow('cloud','Data export & storage','Google Sheets, Google Drive and CSV export',"openSetting('storage')")}</div>`};
 V.account=()=>{const p=Cloud.prof||{};
- if(!Cloud.enabled)return `<div class="pagehead"><div><h1>Account</h1><p>Cloud login is not set up yet</p></div></div><div class="agrp">${arow('sliders','Shop & billing details','Business name, address, GST number, bill format',"openSetting('business')")}</div><p class="muted" style="font-size:13px;margin-top:12px">Add your Firebase keys in <b>firebase-config.js</b> to enable login, plans and sync.</p>`;
+ if(!Cloud.enabled)return `<div class="pagehead"><div><h1>Account</h1><p>Cloud login is not set up yet</p></div></div>${accountSettings()}<p class="muted" style="font-size:13px;margin-top:12px">Add your Firebase keys in <b>firebase-config.js</b> to enable login, plans and sync.</p>`;
  const s=Sub.state(),br=Branch.list(),lim=Sub.limit(),endAt=(p.plan==='trial'||!p.planEnds)?p.trialEnds:p.planEnds,
  st=s.k==='trial'?`Free trial · ends on ${dfmt(endAt)}`:s.k==='active'?(s.grace?'Your plan ended — renew now to avoid interruption':'Active · valid till '+dfmt(endAt)):s.k==='suspended'?'Your account is suspended. Please contact support.':'Your plan has expired. Choose a plan to continue billing.';
  return `<div class="pagehead"><div><h1>Account</h1><p>${Cloud.frozen?'Account on hold':!navigator.onLine?'Offline — will sync later':!Cloud.sync?'Saved on this device':Cloud.warn?'Will sync later':'Synced'}</p></div></div>
@@ -13,10 +37,7 @@ V.account=()=>{const p=Cloud.prof||{};
  ${Cloud.warn&&!navigator.onLine?`<div class="panel card" style="border-color:var(--ln);margin:0 0 14px"><p class="muted" style="font-size:13px;margin:0;line-height:1.45">You are offline. Your work is saved on this device and will sync automatically when you are back online.</p></div>`:Cloud.warn?`<div class="panel card" style="border-color:var(--ln);margin:0 0 14px"><b>Could not sync right now</b><p class="muted" style="font-size:13px;margin:4px 0 10px;line-height:1.45">We will try again shortly. Your work is saved on this device.</p><button class="btn o" onclick="location.reload()">Retry</button></div>`:''}
  <div class="plc"><div class="row"><div><small>Your plan</small><b class="plt">${esc(Sub.label())}</b></div>${planPill()}</div><p>${st}</p><button class="btn b w" onclick="go('plans')">${I('crown',18)} ${s.k==='active'?'Change or renew plan':'See plans & upgrade'}</button></div>
  ${typeof MexigoAccess!=='undefined'?MexigoAccess.accountCard():''}
- <div class="agt">Business</div><div class="agrp">
- ${arow('sliders','Shop & billing details','Business name, address, GST number, logo',"openSetting('business')")}
- ${arow('printer','Printer & paper size','Connect a printer, choose 2 inch / 3 inch / A4',"openSetting('connect')")}
- ${arow('down','Backup & export','Download your data, Google Sheets, CSV',"openSetting('backup')")}</div>
+ ${accountSettings()}
  <div class="agt">Branches <span>${br.length} of ${lim.branches} used on your plan</span></div><div class="agrp">
  ${br.map(b=>b.id===Branch.cur?arow('store',b.name,'Currently open','',`<span class="pill ok">Current</span>`):arow('store',b.name,'Tap to switch to this branch',`Branch.go('${b.id}')`)).join('')}
  ${arow('plus','Add a branch','Separate items, stock and bills for each shop','Branch.add()')}</div>
@@ -30,7 +51,8 @@ V.account=()=>{const p=Cloud.prof||{};
  ${arow('alert','Report a problem','Tell us what went wrong',"reportProblem()")}
  ${arow('list','My reports','Check the status of your reports',"myReports()")}
  ${arow('trash','Request account deletion','Ask us to delete your account and data',"requestDeletion()")}</div>
- <button class="logout" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
+ <div class="agt">Sign out</div>
+ <button class="logout" style="margin-top:0" onclick="Cloud.logout()">${I('lock',18)} Log out</button>
  <p class="muted" style="text-align:center;font-size:12px;margin:12px 0 0">Signed in as ${esc(p.email||'')}<br>You stay signed in on this device until you log out.</p>
  <p class="muted" style="text-align:center;font-size:11.5px">Running in ${Native.on?'Mexigo Android app':'browser'}</p>
  <p class="auth-legal"><b onclick="openLegal('terms')">Terms</b> · <b onclick="openLegal('privacy')">Privacy Policy</b></p>`};
