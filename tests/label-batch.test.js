@@ -1117,3 +1117,567 @@ test('Step 6 Quick Labels UI prints selected Drafts, respects copies, retries fa
   assert.deepEqual(env.sb.DB.d.labels, []);
   assert.equal(B.activeCounts(await Q.listPieces({ indexedDB: idb })).activeInventory, 0);
 });
+
+test('Step 7 local lifecycle follows status rules, keeps history and never deletes pieces', async () => {
+  const idb = new FakeIndexedDB();
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[2].item = 'Silver Ring';
+  });
+  const saved = await B.saveBatch(st, { indexedDB: idb, now: 10000, deviceId: 'dev-1', userId: 'u1' });
+  assert.equal(saved.ok, true, (saved.errors || []).join('; '));
+  const codes = saved.pieces.map(p => p.code);
+  const beforeA = plain(await B.getPiece(codes[0], { indexedDB: idb }));
+  assert.deepEqual([...idb.dbs.keys()], ['mexigo_labels_v1']);
+
+  // Draft -> Active is optimistic (Sync pending), appends event + outbox, preserves fields and version.
+  let res = await B.activatePiece(codes[0], { indexedDB: idb, at: 11000, by: 'alice', deviceId: 'dev-1' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  assert.equal(res.type, 'activated');
+  assert.equal(res.op, 'activate');
+  let p = await B.getPiece(codes[0], { indexedDB: idb });
+  assert.equal(p.status, 'Active');
+  assert.equal(p.syncPending, true);
+  assert.equal(p.version, beforeA.version);
+  assert.equal(p.activatedAt, 11000);
+  assert.equal(p.activatedBy, 'alice');
+  assert.equal(p.activationMethod, 'list');
+  assert.deepEqual(p.fields, beforeA.fields);
+  assert.deepEqual(p.template, beforeA.template);
+  assert.deepEqual(p.print, beforeA.print);
+  assert.equal(p.pending.baseStatus, 'Draft');
+  assert.equal(p.pending.baseVersion, 1);
+  let ev = await B.listEvents(codes[0], { indexedDB: idb });
+  assert.equal(ev.length, 2);
+  assert.equal(ev[0].type, 'created');
+  assert.equal(ev[1].type, 'activated');
+  assert.equal(ev[1].from, 'Draft');
+  assert.equal(ev[1].to, 'Active');
+  assert.equal(ev[1].syncPending, true);
+  assert.equal(ev[1].requestId, res.outbox.requestId);
+  let outbox = await B.listOutbox({ indexedDB: idb });
+  assert.equal(outbox.length, 1);
+  assert.equal(outbox[0].state, 'pending');
+  assert.equal(outbox[0].op, 'activate');
+  assert.equal(outbox[0].baseStatus, 'Draft');
+  assert.equal(outbox[0].toStatus, 'Active');
+  assert.equal((await B.listPieces({ indexedDB: idb })).length, 3);
+
+  // Invalid transitions and blank void reasons are rejected without writing anything.
+  const badActive = await B.activatePiece(codes[0], { indexedDB: idb, at: 11500 });
+  assert.equal(badActive.ok, false);
+  assert.match(badActive.errors[0], /not allowed/i);
+  const blankVoid = await B.voidPiece(codes[0], { reason: '   ', indexedDB: idb, at: 11600 });
+  assert.equal(blankVoid.ok, false);
+  assert.match(blankVoid.errors[0], /reason/i);
+  assert.equal((await B.listEvents(codes[0], { indexedDB: idb })).length, 2);
+  assert.equal((await B.listOutbox({ indexedDB: idb })).length, 1);
+
+  // Draft can also be voided directly with a reason; history is retained.
+  res = await B.voidPiece(codes[1], { reason: 'Damaged blank', indexedDB: idb, at: 12000, by: 'bob', deviceId: 'dev-1' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  p = await B.getPiece(codes[1], { indexedDB: idb });
+  assert.equal(p.status, 'Void');
+  assert.equal(p.syncPending, true);
+  assert.deepEqual(p.voided, { at: 12000, by: 'bob', reason: 'Damaged blank' });
+  ev = await B.listEvents(codes[1], { indexedDB: idb });
+  assert.equal(ev.length, 2);
+  assert.equal(ev[1].type, 'voided');
+  assert.equal(ev[1].reason, 'Damaged blank');
+
+  // Active -> Void keeps history; Void is terminal.
+  res = await B.voidPiece(codes[0], { reason: 'Lost', indexedDB: idb, at: 12500, by: 'alice' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  assert.equal((await B.getPiece(codes[0], { indexedDB: idb })).status, 'Void');
+  assert.equal((await B.activatePiece(codes[0], { indexedDB: idb, at: 12600 })).ok, false);
+  assert.equal((await B.voidPiece(codes[0], { reason: 'Again', indexedDB: idb, at: 12600 })).ok, false);
+  assert.equal((await B.listEvents(codes[0], { indexedDB: idb })).length, 3);
+  assert.equal((await B.listPieces({ indexedDB: idb })).length, 3);
+
+  // Draft cannot be sold directly; it must be Active first. Sold then cannot be voided or restored directly; it must be Returned first, then restored after inspection.
+  const draftSold = await B.transitionPiece(codes[2], 'Sold', { billId: 'bill-1', billNo: 'INV-1', indexedDB: idb, at: 12900, by: 'alice' });
+  assert.equal(draftSold.ok, false);
+  assert.match(draftSold.errors[0], /not allowed/i);
+  res = await B.activatePiece(codes[2], { indexedDB: idb, at: 12950, by: 'alice' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  res = await B.transitionPiece(codes[2], 'Sold', { billId: 'bill-1', billNo: 'INV-1', indexedDB: idb, at: 13000, by: 'alice' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  assert.equal((await B.voidPiece(codes[2], { reason: 'nope', indexedDB: idb, at: 13100 })).ok, false);
+  assert.equal((await B.restorePiece(codes[2], { indexedDB: idb, at: 13100 })).ok, false);
+  res = await B.transitionPiece(codes[2], 'Returned', { billId: 'bill-1', returnId: 'ret-1', reason: 'Resize', indexedDB: idb, at: 13200, by: 'alice' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  p = await B.getPiece(codes[2], { indexedDB: idb });
+  assert.equal(p.status, 'Returned');
+  assert.equal(p.returned.billId, 'bill-1');
+  assert.equal(p.returned.returnId, 'ret-1');
+  assert.equal(p.returned.reason, 'Resize');
+  res = await B.restorePiece(codes[2], { indexedDB: idb, at: 13300, by: 'bob', deviceId: 'dev-1' });
+  assert.equal(res.ok, true, (res.errors || []).join('; '));
+  p = await B.getPiece(codes[2], { indexedDB: idb });
+  assert.equal(p.status, 'Active');
+  assert.equal(p.restoredAt, 13300);
+  assert.equal(p.syncPending, true);
+  ev = await B.listEvents(codes[2], { indexedDB: idb });
+  assert.deepEqual(ev.map(e => e.type), ['created', 'activated', 'sold', 'returned', 'restored']);
+  assert.equal(ev[4].from, 'Returned');
+  assert.equal(ev[4].to, 'Active');
+  assert.equal((await B.listPieces({ indexedDB: idb })).length, 3, 'no piece is ever deleted');
+
+  // A conflicted piece is frozen: transitions are rejected and its history/outbox stay untouched.
+  const rawDb = idb.dbs.get('mexigo_labels_v1');
+  const rawPieces = rawDb.data.get('pieces');
+  const conflicted = plain(rawPieces.get(codes[2]));
+  conflicted.conflict = { reason: 'Changed on another device', server: { status: 'Sold' } };
+  rawPieces.set(codes[2], conflicted);
+  const outboxBefore = (await B.listOutbox({ indexedDB: idb })).length;
+  const frozen = await B.voidPiece(codes[2], { reason: 'Should not pass', indexedDB: idb, at: 14000 });
+  assert.equal(frozen.ok, false);
+  assert.match(frozen.errors[0], /conflict/i);
+  assert.equal((await B.getPiece(codes[2], { indexedDB: idb })).status, 'Active');
+  assert.equal((await B.listOutbox({ indexedDB: idb })).length, outboxBefore);
+  assert.equal((await B.listEvents(codes[2], { indexedDB: idb })).length, 5);
+});
+
+test('Step 7 inventory counts and analysis include pending Active and exclude conflicted Active', () => {
+  const list = [
+    { code: '1', status: 'Active', syncPending: true, fields: { grossMg: 1000, stoneMg: 100, netMg: 900, material: 'Gold', purity: '22K', mode: 'x' } },
+    { code: '2', status: 'Active', conflict: { reason: 'mismatch' }, syncPending: true, fields: { grossMg: 5000, stoneMg: 500, netMg: 4500, material: 'Gold', purity: '22K' } },
+    { code: '3', status: 'Draft', syncPending: true, fields: { material: 'Silver' } },
+    { code: '4', status: 'Sold', fields: { grossMg: 2000, stoneMg: 0, netMg: 2000, material: 'Gold' } },
+    { code: '5', status: 'Returned', fields: { material: 'Gold' }, returned: { reason: 'Resize' } },
+    { code: '6', status: 'Void', voided: { reason: 'Damaged' }, fields: { material: 'Gold' } },
+    { code: '7', status: 'Active', syncPending: true, fields: { grossMg: 3000, stoneMg: 0, netMg: 3000, material: 'Silver', purity: '925', making: { mode: 'fixed' } }, print: { status: 'failed' } }
+  ];
+  const c = B.inventoryCounts(list);
+  assert.equal(c.total, 7);
+  assert.equal(c.Draft, 1);
+  assert.equal(c.Active, 3);
+  assert.equal(c.Sold, 1);
+  assert.equal(c.Returned, 1);
+  assert.equal(c.Void, 1);
+  assert.equal(c.activeInventory, 2, 'pending Active 1 and 7 count; conflicted Active 2 does not');
+  assert.equal(c.countedActive, 2);
+  assert.equal(c.pending, 4);
+  assert.equal(c.pendingActive, 2);
+  assert.equal(c.conflict, 1);
+  assert.equal(c.conflictActive, 1);
+
+  const a = B.inventoryAnalysis(list);
+  assert.equal(a.totals.count, 2);
+  assert.equal(a.totals.grossMg, 4000);
+  assert.equal(a.totals.stoneMg, 100);
+  assert.equal(a.totals.netMg, 3900);
+  assert.deepEqual(a.byMaterial.Gold, { count: 1, grossMg: 1000, stoneMg: 100, netMg: 900 });
+  assert.deepEqual(a.byMaterial.Silver, { count: 1, grossMg: 3000, stoneMg: 0, netMg: 3000 });
+  assert.equal(a.byStatus.Active.count, 3);
+  assert.equal(a.byStatus.Draft.count, 1);
+  assert.equal(a.byStatus.Sold.count, 1);
+  assert.equal(a.byStatus.Returned.count, 1);
+  assert.equal(a.byStatus.Void.count, 1);
+  assert.equal(a.printFailures, 1);
+  assert.equal(a.pending, 4);
+  assert.equal(a.conflicts, 1);
+  assert.equal(a.voidReasons.Damaged, 1);
+  assert.equal(a.returnedReasons.Resize, 1);
+  assert.equal(a.making.missing, 1);
+  assert.equal(a.making.fixed, 1);
+});
+
+test('Step 7 inventory search, status filters and lazy paging stay smooth over 1000+ pieces', () => {
+  const pieces = [];
+  for (let i = 0; i < 1050; i++) {
+    const code = B.generateCode(new Set(pieces.map(p => p.code)));
+    pieces.push({
+      code: code,
+      batchId: i % 3 === 0 ? 'batch-a' : 'batch-b',
+      status: ['Draft', 'Active', 'Sold', 'Returned', 'Void'][i % 5],
+      syncPending: i % 7 === 0,
+      conflict: i % 101 === 0 ? { reason: 'mismatch' } : undefined,
+      createdAt: 1000 + i,
+      updatedAt: 1000 + i,
+      fields: {
+        item: i === 777 ? 'Emerald Pendant' : (i % 2 ? 'Gold Ring ' + i : 'Silver Chain ' + i),
+        material: i % 2 ? 'Gold' : 'Silver',
+        purity: i % 5 === 0 ? '22K 916' : '925',
+        huid: i === 777 ? 'HUID-EMERALD' : ''
+      }
+    });
+  }
+  const byCode = B.queryInventory(pieces, { query: pieces[777].code, limit: 50 });
+  assert.equal(byCode.total, 1);
+  assert.equal(byCode.items[0].fields.item, 'Emerald Pendant');
+  const byItem = B.queryInventory(pieces, { query: 'emerald pendant', limit: 50 });
+  assert.equal(byItem.total, 1);
+  assert.equal(byItem.items[0].code, pieces[777].code);
+  const byHuid = B.queryInventory(pieces, { query: 'HUID-EMERALD', limit: 50 });
+  assert.equal(byHuid.total, 1);
+  const active = B.queryInventory(pieces, { status: 'Active', availableOnly: true, limit: 50 });
+  assert.ok(active.total > 0);
+  assert.equal(active.items.length, 50);
+  assert.equal(active.hasMore, true);
+  assert.ok(active.items.every(p => p.status === 'Active' && !p.conflict));
+  const pending = B.queryInventory(pieces, { status: 'pending', limit: 20 });
+  assert.ok(pending.total > 0);
+  assert.ok(pending.items.every(p => p.syncPending));
+  const conflict = B.queryInventory(pieces, { status: 'conflict', limit: 20 });
+  assert.ok(conflict.total > 0);
+  assert.ok(conflict.items.every(p => p.conflict));
+  const page2 = B.queryInventory(pieces, { status: 'all', sort: 'code', limit: 50, offset: 50 });
+  assert.equal(page2.items.length, 50);
+  assert.equal(page2.offset, 50);
+  assert.equal(page2.total, 1050);
+  assert.equal(page2.hasMore, true);
+  const material = B.queryInventory(pieces, { material: 'gold', purity: '22k', batchId: 'batch-a', sort: 'newest', limit: 30 });
+  assert.ok(material.total > 0);
+  assert.ok(material.items.every(p => p.fields.material === 'Gold' && p.fields.purity === '22K 916' && p.batchId === 'batch-a'));
+  const dated = B.queryInventory(pieces, { from: 1000, to: 1009, limit: 100 });
+  assert.equal(dated.total, 10);
+});
+
+test('Step 7 Label Inventory UI lists pieces, filters, opens history and supports confirm/void/reprint', async () => {
+  const env = makeQuickSandbox();
+  const { LD, Q, idb, sheet, control } = env;
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[1].gross = '5.000';
+  });
+  const saved = await Q.saveBatch(st, { indexedDB: idb, now: 20000, deviceId: 'dev-1', userId: 'u1' });
+  assert.equal(saved.ok, true, (saved.errors || []).join('; '));
+  const codeA = saved.pieces[0].code, codeB = saved.pieces[1].code;
+
+  // Home screen exposes the separate inventory entry.
+  assert.match(env.LD.quickHome && env.sb.V.labels(), /Label Inventory/);
+  assert.match(env.sb.V.labels(), /LD\.inventoryHome\(\)/);
+
+  LD.inventoryHome();
+  await LD.invReload();
+  assert.equal(LD.land, 'inventory');
+  let html = LD.inventoryPage();
+  assert.match(html, /<h1>Label Inventory<\/h1>/);
+  assert.match(html, /Search code, HUID or item/);
+  assert.match(html, /LD\.invStatus\('all'\)/);
+  assert.match(html, /LD\.invStatus\('Draft'\)/);
+  assert.match(html, /LD\.invStatus\('pending'\)/);
+  assert.match(html, /LD\.invStatus\('conflict'\)/);
+  assert.match(html, /Available Active/);
+  assert.match(html, /Sync pending/);
+  assert.match(html, /Conflict review/);
+  assert.match(html, /Analysis \(Active only\)/);
+  assert.match(html, /LD\.invOpen\('/);
+  assert.match(html, /LD\.invReprint\('/);
+  assert.doesNotMatch(html, /LD\.invBatchActivate\(\)|LD\.invBatchVoid\(\)|LD\.invBatchReprint\(\)/);
+  assert.match(html, /aria-pressed="true"[^>]*onclick="LD\.invStatus\('all'\)"/);
+  assert.doesNotMatch(html, /class="[^"]*\bchk\b/);
+  assert.doesNotMatch(html, /Delete piece|Hard delete|Delete selected/i);
+
+  // Selection bar appears only with a selection, with one primary action and separated destructive Void.
+  LD.invPick(codeA, true);
+  const selectedHtml = LD.inventoryPage();
+  assert.match(selectedHtml, /LD\.invBatchActivate\(\)/);
+  assert.match(selectedHtml, /LD\.invBatchVoid\(\)/);
+  assert.match(selectedHtml, /LD\.invBatchReprint\(\)/);
+  assert.match(selectedHtml, /inv-batchdanger[^>]*>[\s\S]*?btn danger/);
+  assert.equal((selectedHtml.match(/class="btn[^"]*\bb\b/g) || []).length, 1);
+  LD.invClearSelection();
+  assert.doesNotMatch(LD.inventoryPage(), /LD\.invBatchActivate\(\)/);
+
+  // Filters and search narrow the same list without touching storage.
+  LD.invStatus('Draft');
+  assert.match(LD.inventoryPage(), /Showing 2 of 2 pieces/);
+  LD.invStatus('Active');
+  assert.match(LD.inventoryPage(), /No pieces match these filters/);
+  LD.invStatus('all');
+  LD.invSearch('Gold Chain');
+  assert.match(LD.inventoryPage(), /Showing 1 of 1 piece/);
+  assert.match(LD.inventoryPage(), new RegExp(codeB));
+  LD.invSearch('');
+
+  // Detail sheet shows immutable facts and full event history.
+  await LD.invOpen(codeA);
+  assert.match(sheet.innerHTML, new RegExp('Draft piece ' + codeA));
+  assert.match(sheet.innerHTML, /Event history/);
+  assert.match(sheet.innerHTML, /Created/);
+  assert.match(sheet.innerHTML, /Gold Ring/);
+  assert.match(sheet.innerHTML, /Activate piece/);
+  assert.match(sheet.innerHTML, /Void piece/);
+  assert.match(sheet.innerHTML, /Print/);
+  assert.doesNotMatch(sheet.innerHTML, /Delete/);
+
+  // List activation asks for confirmation, writes optimistic status/event/outbox, and shows Sync pending.
+  const confirmsBefore = env.confirms.length;
+  await LD.invActivate(codeA);
+  assert.ok(env.confirms.length > confirmsBefore, 'activation from the list asks for confirmation');
+  assert.match(env.confirms[env.confirms.length - 1].msg, /Confirm the label is applied/);
+  let pieceA = await Q.getPiece(codeA, { indexedDB: idb });
+  assert.equal(pieceA.status, 'Active');
+  assert.equal(pieceA.syncPending, true);
+  assert.equal(pieceA.activationMethod, 'list');
+  assert.equal((await Q.listEvents(codeA, { indexedDB: idb })).slice(-1)[0].type, 'activated');
+  assert.equal((await Q.listOutbox({ indexedDB: idb })).length, 1);
+  assert.match(LD.inventoryPage(), /Available Active<\/span><b>1<\/b>/);
+
+  // Void requires a reason and freezes the piece in terminal Void while keeping history.
+  env.sb.mxDialog = () => Promise.resolve('Damaged during handling');
+  await LD.invVoid(codeA);
+  pieceA = await Q.getPiece(codeA, { indexedDB: idb });
+  assert.equal(pieceA.status, 'Void');
+  assert.equal(pieceA.voided.reason, 'Damaged during handling');
+  const eventsA = await Q.listEvents(codeA, { indexedDB: idb });
+  assert.deepEqual(eventsA.map(e => e.type), ['created', 'activated', 'voided']);
+  await LD.invOpen(codeA);
+  assert.match(sheet.innerHTML, /Void piece v?|Void piece/);
+  assert.match(sheet.innerHTML, /Voided/);
+  assert.match(sheet.innerHTML, /Audit copy/);
+  assert.doesNotMatch(sheet.innerHTML, /Void piece…|Activate piece/);
+  assert.equal((await Q.listPieces({ indexedDB: idb })).length, 2);
+
+  // Reprinting a Void piece is an audit copy: same code, same Void status, no new piece.
+  control.confirmResult = true;
+  const voidPrint = await LD.invReprint(codeA);
+  assert.equal(voidPrint.queued, 1);
+  await waitUntil(async () => {
+    const p = await Q.getPiece(codeA, { indexedDB: idb });
+    return p.print && p.print.status === 'printed';
+  });
+  const afterVoidPrint = await Q.getPiece(codeA, { indexedDB: idb });
+  assert.equal(afterVoidPrint.code, codeA);
+  assert.equal(afterVoidPrint.status, 'Void');
+  assert.equal((await Q.listPieces({ indexedDB: idb })).length, 2);
+
+  // Batch activation skips invalid selections and activates only Draft pieces.
+  LD.invPick(codeB, true);
+  await LD.invBatchActivate();
+  const pieceB = await Q.getPiece(codeB, { indexedDB: idb });
+  assert.equal(pieceB.status, 'Active');
+  assert.equal(pieceB.syncPending, true);
+  assert.equal((await Q.listEvents(codeB, { indexedDB: idb })).slice(-1)[0].type, 'activated');
+  assert.equal((await Q.listPieces({ indexedDB: idb })).length, 2);
+  assert.equal(env.storage.get('mx_pos_v2'), JSON.stringify({ set: { name: 'Mexigo' }, labels: [], prods: [] }));
+  assert.deepEqual(env.sb.DB.d.labels, []);
+});
+
+test('Step 7 mobile UX: all Quick Labels and Inventory handlers are wired and quote-safe', async () => {
+  const env = makeQuickSandbox();
+  const { LD, Q, idb, sheet, PQ } = env;
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[1].gross = '5.000';
+  });
+  const saved = await Q.saveBatch(st, { indexedDB: idb, now: 20000, deviceId: 'dev-1', userId: 'u1' });
+  assert.equal(saved.ok, true, (saved.errors || []).join('; '));
+  const codeA = saved.pieces[0].code, codeB = saved.pieces[1].code;
+
+  // Inventory page + selection bar + Draft detail sheet.
+  LD.inventoryHome();
+  await LD.invReload();
+  LD.invPick(codeA, true);
+  const invHtml = LD.inventoryPage();
+  assert.match(invHtml, /LD\.invSearch\(this\.value\)/);
+  assert.match(invHtml, /LD\.invSort\(this\.value\)/);
+  assert.match(invHtml, /LD\.invMaterial\(this\.value\)/);
+  assert.match(invHtml, /LD\.invPurity\(this\.value\)/);
+  assert.match(invHtml, /LD\.invBatch\(this\.value\)/);
+  assert.match(invHtml, /LD\.invDateFrom\(this\.value\)/);
+  assert.match(invHtml, /LD\.invDateTo\(this\.value\)/);
+  assert.match(invHtml, /LD\.invPick\('[^']+',this\.checked\)/);
+  assert.match(invHtml, /LD\.invOpen\('[^']+'\)/);
+  assert.match(invHtml, /LD\.invReprint\('[^']+'\)/);
+  assert.match(invHtml, /LD\.invSelectAll\(this\.checked\)/);
+  const invStForMore = LD.invState();
+  invStForMore.limit = 1;
+  assert.match(LD.invListHtml(invStForMore), /LD\.invMore\(\)/);
+  invStForMore.limit = 50;
+  assert.match(invHtml, /LD\.invResetFilters\(\)/);
+  assert.match(invHtml, /LD\.invBatchActivate\(\)/);
+  assert.match(invHtml, /LD\.invBatchReprint\(\)/);
+  assert.match(invHtml, /LD\.invBatchVoid\(\)/);
+  assert.match(invHtml, /LD\.invClearSelection\(\)/);
+
+  const draftPiece = await Q.getPiece(codeA, { indexedDB: idb });
+  const draftDetail = LD.invDetailHtml(draftPiece, []);
+  const primary = html => (html.match(/\bclass="btn [^"]*\bb\b[^"]*"/g) || []).length;
+  assert.equal(primary(invHtml), 1, 'inventory page has one primary action with a selection');
+  assert.equal(primary(draftDetail), 1, 'Draft detail sheet has one primary action');
+  assert.match(draftDetail, /class="btn b"\s+onclick="LD\.invActivate\('/);
+  assert.match(draftDetail, /class="btn o"\s+onclick="LD\.invReprint\('/);
+  assert.match(draftDetail, /class="inv-dangerzone"[\s\S]*?class="btn o danger"\s+onclick="LD\.invVoid\('/);
+  assert.ok(draftDetail.indexOf('inv-dangerzone') > draftDetail.indexOf('LD.invReprint'), 'Void is separated after normal actions');
+  assert.match(draftDetail, /class="btn o"\s+onclick="closeAll\(\)">Close/);
+
+  const voidPiece = Object.assign({}, draftPiece, { status: 'Void', voided: { at: Date.now(), reason: 'Damaged' } });
+  const voidDetail = LD.invDetailHtml(voidPiece, []);
+  assert.equal(primary(voidDetail), 1, 'Void detail keeps a single primary audit-copy action');
+  assert.match(voidDetail, /class="btn b"\s+onclick="LD\.invReprint\('/);
+  assert.match(voidDetail, /Audit copy/);
+  assert.doesNotMatch(voidDetail, /inv-dangerzone|LD\.invVoid\(|LD\.invActivate\(/);
+
+  // Quick Labels active batch with saved Drafts: Create Drafts stays the only primary action.
+  LD.quickOpen(F.BUILT_INS[0].id);
+  await LD.quickLoadDrafts();
+  const quickHtml = LD.quickPage();
+  assert.equal(primary(quickHtml), 1, 'active batch has one primary action');
+  assert.match(quickHtml, /class="btn b ql-save" id="qlsave"/);
+  assert.match(quickHtml, /class="btn o sm" id="ql_print_selected"/);
+  assert.match(quickHtml, /LD\.quickSet\('[^']+','(?:item|purity|price|gross|stone|copies|makingMode|makingValue|makingBase|material)',this\.value\)/);
+  assert.match(quickHtml, /LD\.quickDuplicate\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickRemove\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickDesign\('[^']+',this\.value\)/);
+  assert.match(quickHtml, /LD\.quickField\('[^']+','used',this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickField\('[^']+','required',this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickPick\('[^']+',this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickPickAll\(this\.checked\)/);
+  assert.match(quickHtml, /LD\.quickOpenSaved\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickPrintOne\('[^']+'\)/);
+  assert.match(quickHtml, /LD\.quickPrintSelected\(\)/);
+  assert.match(quickHtml, /LD\.quickAddRow\(\)/);
+  assert.match(quickHtml, /LD\.quickSave\(\)/);
+  assert.match(quickHtml, /LD\.quickChangeTemplate\(\)/);
+  assert.match(quickHtml, /LD\.quickLogoUpload\(this\)/);
+  assert.match(quickHtml, /LD\.quickSetShared\('shopName',this\.value\)/);
+  assert.match(quickHtml, /LD\.quickSetShared\('codeType',this\.value\)/);
+
+  // Picker screen (no active batch) makes Print selected the only primary action.
+  LD._quick = null;
+  const pickerHtml = LD.quickPage();
+  assert.equal(primary(pickerHtml), 1, 'picker screen has one primary action');
+  assert.match(pickerHtml, /class="btn b sm" id="ql_print_selected"/);
+
+  // Draft detail sheet has one primary Print action.
+  LD._quickDrafts = { pieces: await Q.listPieces({ indexedDB: idb }), drafts: await Q.listDrafts({ indexedDB: idb }) };
+  await LD.quickOpenSaved(codeA);
+  assert.equal(primary(sheet.innerHTML), 1, 'Draft detail sheet has one primary action');
+  assert.match(sheet.innerHTML, /class="btn b" id="qlsavedprintbtn" onclick="LD\.quickPrintOne\('/);
+  assert.doesNotMatch(sheet.innerHTML, /class="[^"]*\bchk\b/);
+
+  // Every inline handler in these views resolves to a real LD method; none calls PrintQueue.resume directly.
+  const allHtml = [invHtml, draftDetail, voidDetail, quickHtml, pickerHtml, sheet.innerHTML].join('\n');
+  const handlers = [...allHtml.matchAll(/(?:onclick|onchange|oninput)="([^"]+)"/g)].map(m => m[1]);
+  assert.ok(handlers.length > 30);
+  for (const h of handlers) {
+    assert.doesNotMatch(h, /PrintQueue\.resume\(/);
+    for (const m of h.matchAll(/\bLD\.([A-Za-z0-9_]+)/g)) {
+      assert.equal(typeof LD[m[1]], 'function', `handler ${h} points to LD.${m[1]}`);
+    }
+  }
+
+  // Paused banner uses the refresh-aware handler.
+  PQ.pause();
+  const pausedHtml = LD.quickDraftsHtml();
+  assert.match(pausedHtml, /onclick="LD\.quickResumeQueue\(\)"/);
+  assert.doesNotMatch(pausedHtml, /PrintQueue\.resume\(/);
+  let resumed = 0, reloaded = 0;
+  const origResume = PQ.resume, origLoad = LD.quickLoadDrafts;
+  PQ.resume = function () { resumed++; this.paused = false; };
+  LD.quickLoadDrafts = async function () { reloaded++; };
+  await LD.quickResumeQueue();
+  assert.equal(resumed, 1);
+  assert.equal(reloaded, 1);
+  PQ.resume = origResume;
+  LD.quickLoadDrafts = origLoad;
+  PQ.paused = false;
+
+  // Quote/backslash-containing codes stay inside their inline JS string arguments.
+  const tricky = "A'B\\C";
+  const trickyPiece = Object.assign({}, draftPiece, { code: tricky, fields: { item: "O'Reilly\\Ring" }, template: {} });
+  const trickyRow = LD.invRowHtml(trickyPiece, Q, { selected: new Set() });
+  assert.ok(trickyRow.includes("LD.invOpen('A\\'B\\\\C')"), trickyRow);
+  assert.ok(trickyRow.includes("LD.invPick('A\\'B\\\\C',this.checked)"), trickyRow);
+  const trickyDetail = LD.invDetailHtml(trickyPiece, []);
+  assert.ok(trickyDetail.includes("LD.invActivate('A\\'B\\\\C')"), trickyDetail);
+  LD._quickDrafts = { pieces: [trickyPiece], drafts: [trickyPiece] };
+  LD._quickSel = [];
+  const trickyDrafts = LD.quickDraftsHtml();
+  assert.ok(trickyDrafts.includes("LD.quickPick('A\\'B\\\\C',this.checked)"), trickyDrafts);
+  assert.ok(trickyDrafts.includes("LD.quickOpenSaved('A\\'B\\\\C')"), trickyDrafts);
+  assert.ok(trickyDrafts.includes("LD.quickPrintOne('A\\'B\\\\C')"), trickyDrafts);
+});
+
+test('Step 7 inventory selection, gating, select-all state and mobile CSS invariants', async () => {
+  const env = makeQuickSandbox();
+  const { LD, Q, idb } = env;
+  const st = filledState(s => {
+    B.duplicateRow(s, s.rows[0].id);
+    s.rows[1].item = 'Gold Chain';
+    s.rows[1].gross = '5.000';
+  });
+  const saved = await Q.saveBatch(st, { indexedDB: idb, now: 20000, deviceId: 'dev-1', userId: 'u1' });
+  const codeA = saved.pieces[0].code, codeB = saved.pieces[1].code;
+  LD.inventoryHome();
+  await LD.invReload();
+
+  // Empty selection bar is empty string and CSS hides the container.
+  const invSt = LD.invState();
+  assert.equal(LD.invBatchBarHtml(invSt), '');
+  LD.invPick(codeA, true);
+  const bar = LD.invBatchBarHtml(invSt);
+  assert.match(bar, /1 selected/);
+  assert.match(bar, /btn b sm"\s+onclick="LD\.invBatchActivate\(\)"/);
+  assert.match(bar, /inv-batchdanger"><button type="button" class="btn danger sm"\s+onclick="LD\.invBatchVoid\(\)"/);
+
+  // Gating: only eligible selected statuses enable Activate/Void; conflicted pieces stay frozen.
+  invSt.selected = new Set(['V']);
+  invSt.pieces.push({ code: 'V', status: 'Void', fields: {}, attempt: 0, conflict: false });
+  const voidBar = LD.invBatchBarHtml(invSt);
+  assert.match(voidBar, /disabled onclick="LD\.invBatchActivate\(\)"/);
+  assert.match(voidBar, /disabled onclick="LD\.invBatchVoid\(\)"/);
+  assert.match(voidBar, /class="btn o sm" onclick="LD\.invBatchReprint\(\)"/);
+
+  invSt.selected = new Set(['C']);
+  invSt.pieces.push({ code: 'C', status: 'Draft', fields: {}, attempt: 0, conflict: { reason: 'Mismatch' } });
+  const conflictBar = LD.invBatchBarHtml(invSt);
+  assert.match(conflictBar, /disabled onclick="LD\.invBatchActivate\(\)"/);
+  assert.match(conflictBar, /disabled onclick="LD\.invBatchVoid\(\)"/);
+
+  // Select-all reflects visible filtered results and clears/indeterminates with picks.
+  invSt.pieces = invSt.pieces.filter(p => p.code !== 'V' && p.code !== 'C');
+  invSt.selected = new Set();
+  const box = { checked: false, indeterminate: false, disabled: false };
+  const origEl = LD.invEl;
+  LD.invEl = id => id === 'invselall' ? box : null;
+  LD.invSyncSelectAll();
+  assert.equal(box.disabled, false);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, false);
+  LD.invPick(codeA, true);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, true);
+  LD.invSelectAll(true);
+  assert.equal(box.checked, true);
+  assert.equal(box.indeterminate, false);
+  assert.equal(invSt.selected.size, 2);
+  LD.invPick(codeB, false);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, true);
+  LD.invSearch('does-not-match');
+  assert.equal(box.disabled, true);
+  assert.equal(box.checked, false);
+  assert.equal(box.indeterminate, false);
+  LD.invSearch('');
+  LD.invSelectAll(false);
+  assert.equal(invSt.selected.size, 0);
+  LD.invEl = origEl;
+
+  // Static mobile CSS guards for hit targets, empty selection bar, single-column sort layout and danger styles.
+  const fs = require('node:fs'), path = require('node:path');
+  const css = fs.readFileSync(path.join(__dirname, '..', 'pos.css'), 'utf8');
+  assert.match(css, /\.inv-batchbar:empty\{display:none\}/);
+  assert.match(css, /\.btn\.danger,\.btn\.o\.danger,\.btn\.lddanger,\.btn\.o\.lddanger\{/);
+  assert.match(css, /main:has\(\.qlpage\)\{padding-bottom:calc\(var\(--nav-h\) \+ env\(safe-area-inset-bottom,0px\) \+ 24px\)\}/);
+  assert.match(css, /\.ql-rowacts \.btn\{min-height:44px/);
+  assert.match(css, /\.ql-draftprint\{min-height:44px/);
+  assert.match(css, /\.ql-fieldrule\{min-height:44px/);
+  assert.match(css, /\.ql-check\{min-height:44px\}/);
+  assert.match(css, /\.inv-chip\{min-height:44px/);
+  assert.match(css, /\.inv-rowprint\{min-height:44px/);
+  assert.match(css, /\.inv-toolrow\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(112px,38%\)/);
+  assert.match(css, /\.ql-net\{grid-column:1\/-1/);
+  assert.match(css, /@media\(min-width:520px\)\{[\s\S]*?\.ql-weights\{grid-template-columns:repeat\(3,minmax\(0,1fr\)\)\}/);
+  assert.match(css, /#sheet \.sx,#sheet\.ldbottom \.sx\{width:44px;height:44px/);
+  assert.match(css, /\.ql-input \.mx-select-btn,\.ql-input \.mx-date-btn\{/);
+  assert.match(css, /\.inv-toolrow \.inv-select,\.inv-toolrow \.mx-select-btn\{/);
+  assert.match(css, /\.inv-detailacts \.inv-dangerzone\{/);
+});
