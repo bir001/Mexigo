@@ -2456,19 +2456,17 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .hd-home #inst .inst-go{min-height:48px;padding:0 16px;border-radius:999px;font:var(--mx-font-body);line-height:1.2;display:inline-flex;align-items:center;justify-content:center;white-space:nowrap}
 .hd-home #inst .inst-x{width:48px;height:48px;min-width:48px;min-height:48px}
 .hd-home .hero2{border-radius:24px;padding:16px;margin-bottom:16px}
-.hd-home .hd-hero-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin-bottom:16px}
 .hd-home .hd-hero-top>small{font:var(--mx-font-caption);letter-spacing:.08em;text-transform:uppercase;opacity:.9}
-.hd-home .hd-toggle{display:flex;gap:8px;padding:0;border-radius:999px;background:transparent;box-shadow:none;flex:none}
-.hd-home .hd-toggle button{min-height:48px;padding:0 16px;border-radius:999px;font:var(--mx-font-caption);line-height:1.2;color:inherit;opacity:.85;white-space:nowrap;background:color-mix(in srgb,var(--gold) 14%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 26%,transparent)}
-.hd-home .hd-toggle button.on{background:var(--gold);color:var(--foot);opacity:1;box-shadow:none}
+/* Compact pre-Step-4 overview selector: keep its visual size, enlarge only the invisible tap area. */
+.hd-home .hd-toggle button{position:relative}
+.hd-home .hd-toggle button::after{content:"";position:absolute;inset:-11px -2px}
 .hd-home .hd-split{display:flex;align-items:stretch;gap:16px;margin:0 0 16px}
 .hd-home .hd-split>div{flex:1;min-width:0}
 .hd-home .hd-split small{display:block;font:var(--mx-font-caption);line-height:1.5;opacity:.9;margin-bottom:8px}
 .hd-home .hd-split strong{display:block;font:var(--mx-font-display);line-height:1.2;color:inherit;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .hd-home .hd-split .hd-div{flex:none;width:1px;background:color-mix(in srgb,var(--gold) 38%,transparent)}
 .hd-home .hd-hero .hrow{gap:8px;margin-bottom:16px}
-.hd-home .hd-hero .hrow span{padding:8px 16px;font:var(--mx-font-caption);line-height:1.4;border-radius:999px;white-space:normal;overflow-wrap:anywhere}
-.hd-home .hd-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:999px;font:var(--mx-font-body);line-height:1.2;color:inherit}
+.hd-home .hd-link{font-weight:700;font-size:13px;line-height:1}
 .hd-home .hd-sec{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px;margin:16px 8px 8px;font:var(--mx-font-caption);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .hd-home .hd-sec a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 8px;margin-right:-8px;text-transform:none;letter-spacing:0;font:var(--mx-font-caption);color:var(--b);white-space:nowrap}
 .hd-home .bl-more-sec{font:var(--mx-font-caption);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:16px 8px 8px}
@@ -2647,8 +2645,6 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
  .acct-page .ed{grid-column:1/-1;width:100%}
 }
 @media(max-width:380px){
- .hd-home .hd-toggle{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
- .hd-home .hd-toggle button{padding:0 8px;min-width:0;white-space:normal;text-align:center}
  .hd-home .hd-split{flex-direction:column;gap:16px}
  .hd-home .hd-split .hd-div{display:none}
  .hd-home .hd-graph-card .hd-legend-hint{margin-left:0;flex-basis:100%}
