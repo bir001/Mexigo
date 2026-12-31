@@ -31,18 +31,66 @@ const MENU=[
  {t:'Account',items:[['account','user','Account'],['plans','crown','Plans & Pricing'],['settings','sliders','Settings']]}];
 function menuLinks(cur=location.hash.slice(1)||'home'){return MENU.map(g=>`<h5>${g.t}</h5>`+g.items.map(m=>`<a class="${m[0]===cur?'on':''}" onclick="go('${m[0]}')"${m[0]===cur?' aria-current="page"':''}>${I(m[1],21)} ${m[2]}</a>`).join('')).join('')}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
-function openSheet(h,cls){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()" aria-label="Close">${I('x',18)}</button>`+h;$('#sheet').classList.toggle('ldbottom',cls==='bottom');$('#sheet').scrollTop=0;$('#sheet').classList.add('open');$('#ov').classList.add('on');try{mxEnhanceSelects($('#sheet-body'))}catch(e){}}
-function closeAll(){$$('video').forEach(v=>{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop());v.remove()});$('#sheet').classList.remove('open');$('#drawer').classList.remove('open');$('#ov').classList.remove('on')}
+/* Unified overlay stack + history guard.
+   One history entry protects all open overlays. Phone/browser Back closes only
+   the topmost overlay; X/backdrop close only the top; the guard entry is
+   removed when the last overlay closes so no extra history entries remain. */
+let MX_OV=[],mxOvActive=false,mxOvToken=0,mxOvPurge=0,mxOvDropTimer=null;
+function mxOvHas(){return MX_OV.length>0}
+function mxOvTop(){return MX_OV[MX_OV.length-1]||null}
+function mxOvPush(id,onClose){const entry={id:String(id||''),onClose:typeof onClose==='function'?onClose:null};MX_OV.push(entry);if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null}mxOvEnsureGuard();return entry}
+function mxOvEnsureGuard(){if(!MX_OV.length||mxOvActive||mxOvPurge)return;mxOvToken++;try{history.pushState({mxOv:mxOvToken},'');mxOvActive=true}catch(e){mxOvActive=false}}
+function mxOvScheduleDrop(){if(mxOvActive&&mxOvDropTimer==null)mxOvDropTimer=setTimeout(mxOvFlushDrop,0)}
+function mxOvFlushDrop(){mxOvDropTimer=null;if(MX_OV.length||!mxOvActive)return;mxOvActive=false;mxOvPurge++;try{history.back()}catch(e){mxOvPurge=Math.max(0,mxOvPurge-1);if(MX_OV.length)mxOvEnsureGuard()}}
+function mxOvPopState(){if(mxOvPurge>0){mxOvPurge--;if(MX_OV.length&&!mxOvActive)mxOvEnsureGuard();return}if(!MX_OV.length){if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null;mxOvActive=false}return}if(!mxOvActive)return;mxOvActive=false;const top=MX_OV.pop();try{if(top&&top.onClose)top.onClose('back')}catch(e){console.warn('overlay back',e)}if(MX_OV.length)mxOvEnsureGuard()}
+function mxOvCloseEntry(entry,reason){const i=MX_OV.indexOf(entry);if(i<0)return false;MX_OV.splice(i,1);try{if(entry.onClose)entry.onClose(reason||'user')}catch(e){console.warn('overlay close',e)}if(!MX_OV.length&&mxOvActive)mxOvScheduleDrop();return true}
+function mxOvCloseTop(reason){const top=mxOvTop();if(!top)return false;return mxOvCloseEntry(top,reason||'user')}
+function mxOvKeydown(e){if(e.key!=='Escape'||!MX_OV.length||e.defaultPrevented)return;e.preventDefault();mxOvCloseTop('escape')}
+function mxStopVideos(){try{$$('video').forEach(v=>{try{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop())}catch(e){}try{v.remove()}catch(e){}})}catch(e){}}
+window.addEventListener('popstate',mxOvPopState);
+document.addEventListener('keydown',mxOvKeydown);
+let mxSheetEntry=null,mxSheetHook=null,mxDrawerEntry=null;
+function mxOvSyncBackdrop(){const ov=$('#ov');if(!ov)return;const on=(mxSheetEntry&&MX_OV.indexOf(mxSheetEntry)>=0)||(mxDrawerEntry&&MX_OV.indexOf(mxDrawerEntry)>=0);ov.classList.toggle('on',!!on)}
+function openSheet(h,cls,hook){
+ const sh=$('#sheet');
+ if(!mxSheetEntry||MX_OV.indexOf(mxSheetEntry)<0){
+  mxSheetEntry=mxOvPush('sheet',reason=>{
+   mxSheetEntry=null;const s=$('#sheet');if(s)s.classList.remove('open');
+   mxStopVideos();mxOvSyncBackdrop();
+   const hk=mxSheetHook;mxSheetHook=null;
+   if(hk)try{hk(reason||'user')}catch(e){}
+  });
+ }else{
+  const old=mxSheetHook;mxSheetHook=null;if(old)try{old('replace')}catch(e){}
+ }
+ mxSheetHook=typeof hook==='function'?hook:null;
+ $('#sheet-body').innerHTML=`<button class="sx" onclick="mxOvCloseTop()" aria-label="Close">${I('x',18)}</button>`+h;
+ if(sh){sh.classList.toggle('ldbottom',cls==='bottom');sh.scrollTop=0;sh.classList.add('open')}
+ mxOvSyncBackdrop();
+ try{mxEnhanceSelects($('#sheet-body'))}catch(e){}
+}
+function closeAll(){
+ if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null}
+ const list=MX_OV.slice();MX_OV.length=0;
+ for(let i=list.length-1;i>=0;i--){try{if(list[i].onClose)list[i].onClose('all')}catch(e){}}
+ const sh=$('#sheet');if(sh)sh.classList.remove('open');
+ const dr=$('#drawer');if(dr)dr.classList.remove('open');
+ mxStopVideos();
+ const ov=$('#ov');if(ov)ov.classList.remove('on');
+ if(mxOvActive)mxOvScheduleDrop();
+}
 
 /* Shared themed menu (bottom sheet). mxMenu(anchorEl, options, selectedValue, onPick). */
 const MX_TICK='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-let mxMenuOpen=false,mxMenuCb=null,mxMenuGuard=false,mxMenuPrev=0,mxMenuStale=false;
-function mxSeq(){try{return (history.state&&+history.state.mxSeq)||0}catch(e){return 0}}
-function mxMenuKey(e){if(e.key==='Escape'){e.preventDefault();mxMenuClose(true)}}
-function mxMenuPop(e){if(mxMenuOpen&&((e&&e.state&&(+e.state.mxSeq||0))||0)===mxMenuPrev)mxMenuClose(false)}
-function mxMenuClose(back,defer){if(!mxMenuOpen)return;mxMenuOpen=false;const ov=$('#mx-menu-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxMenuKey);window.removeEventListener('popstate',mxMenuPop);mxMenuCb=null;
- if(back&&mxMenuGuard){mxMenuGuard=false;if(defer){mxMenuStale=true;return}try{history.back()}catch(e){}}else mxMenuGuard=false}
-function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose(false);mxMenuCb=onPick;
+let mxMenuCb=null,mxMenuEntry=null;
+function mxMenuClose(reason){
+ const cb=mxMenuCb;mxMenuCb=null;
+ const e=mxMenuEntry;mxMenuEntry=null;
+ if(e&&MX_OV.indexOf(e)>=0)mxOvCloseEntry(e,reason||'user');
+ else{const ov=$('#mx-menu-ov');if(ov)ov.remove()}
+ return cb;
+}
+function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose('replace');mxMenuCb=onPick;
  const opts=options||[],searchable=opts.length>8;
  const ov=document.createElement('div');ov.id='mx-menu-ov';ov.className='mx-menu-ov';
  const card=document.createElement('div');card.className='mx-menu-card'+(menuOpts&&menuOpts.select?' mx-menu-select':'');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',title||'Select');
@@ -54,13 +102,13 @@ function mxMenu(anchor,options,selected,onPick,title,menuOpts){mxMenuClose(false
  const anchored=opts.length<=6&&anchor&&anchor.getBoundingClientRect;
  if(anchored){try{const r=anchor.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;ov.classList.add('mx-menu-anchored');card.classList.add('mx-menu-pop');const width=Math.max(200,Math.min(340,r.width||240,vw-16));card.style.width=width+'px';const want=Math.min(vh*.7,opts.length*52+78),below=r.bottom+6,topFit=vh-8-below;let top,maxH;if(topFit>=Math.min(want,160)){top=below;maxH=Math.min(want,topFit)}else{const above=Math.max(0,r.top-14);maxH=Math.min(want,Math.max(140,above));top=Math.max(8,r.top-6-maxH)}card.style.maxHeight=Math.round(maxH)+'px';card.style.top=Math.round(top)+'px';card.style.left=Math.round(Math.max(8,Math.min(r.left,vw-width-8)))+'px'}catch(e){}}
  const list=card.querySelector('.mx-menu-list');
- card.querySelector('.mx-menu-x').addEventListener('click',()=>mxMenuClose(true));
- list.addEventListener('click',e=>{const b=e.target.closest('.mx-menu-item');if(!b||b.disabled)return;const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose(true,true);try{if(f)f(v)}finally{if(mxMenuStale){mxMenuStale=false;try{history.back()}catch(e){}}}});
+ card.querySelector('.mx-menu-x').addEventListener('click',()=>mxMenuClose('user'));
+ list.addEventListener('click',e=>{const b=e.target.closest('.mx-menu-item');if(!b||b.disabled)return;const v=b.getAttribute('data-v'),f=mxMenuCb;mxMenuClose('pick');try{if(f)f(v)}catch(err){console.warn('menu pick',err)}});
  if(searchable){const q=card.querySelector('#mx-menu-q');q.addEventListener('input',()=>{const s=q.value.trim().toLowerCase();list.querySelectorAll('.mx-menu-item').forEach(b=>{b.style.display=(!s||b.textContent.toLowerCase().includes(s))?'':'none'})});q.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();const b=[...list.querySelectorAll('.mx-menu-item')].find(x=>x.style.display!=='none'&&!x.disabled);if(b)b.click()}})}
- ov.addEventListener('click',e=>{if(e.target===ov)mxMenuClose(true)});
- mxMenuOpen=true;document.addEventListener('keydown',mxMenuKey);window.addEventListener('popstate',mxMenuPop);
- if(mxMenuStale){mxMenuStale=false;const hp=mxMenuPrev;try{history.replaceState({mxSeq:hp+1,mxMenu:1},'');mxMenuGuard=true}catch(e){mxMenuGuard=false}}
- else{const hp=mxSeq();mxMenuPrev=hp;try{history.pushState({mxSeq:hp+1,mxMenu:1},'');mxMenuGuard=true}catch(e){mxMenuGuard=false}}
+ ov.addEventListener('click',e=>{if(e.target===ov)mxMenuClose('user')});
+ let ent=null;
+ ent=mxOvPush('menu',reason=>{if(mxMenuEntry===ent)mxMenuEntry=null;mxMenuCb=null;const o=$('#mx-menu-ov');if(o)o.remove()});
+ mxMenuEntry=ent;
  const first=card.querySelector('.mx-menu-item.on:not(:disabled)')||card.querySelector('.mx-menu-item:not(:disabled)')||card.querySelector('.mx-menu-item');if(first&&first.focus)try{first.focus({preventScroll:true})}catch(e){first.focus()}}
 
 /* Themed select enhancer: keeps the native select in the DOM and opens mxMenu instead of the OS picker. */
@@ -129,7 +177,7 @@ function mxEnhanceStart(){if(mxSelStarted)return;mxSelStarted=true;
 const MX_CAL='<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg>';
 const MX_LEFT='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
 const MX_RIGHT='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
-let mxDateStarted=false,mxDateTimer=null,mxCalOpen=false,mxCalGuard=false,mxCalPrev=0;
+let mxDateStarted=false,mxDateTimer=null,mxCalEntry=null;
 
 function mxDateSkip(inp){if(!inp||inp.tagName!=='INPUT'||String(inp.type).toLowerCase()!=='date'||inp.__mxDate||inp.getAttribute('data-mx'))return true;
  if(inp.closest&&(inp.closest('#printarea')||inp.closest('#ld')))return true;
@@ -158,12 +206,9 @@ function mxDateSync(inp){const btn=inp&&inp.__mxDateBtn;if(!btn)return;
  const t=mxDateTitle(inp);btn.setAttribute('aria-label',t+(txt?': '+txt:''));
  if(inp.required)btn.setAttribute('aria-required','true');else btn.removeAttribute('aria-required')}
 
-function mxCalKey(e){if(e.key==='Escape'){e.preventDefault();mxCalClose(true)}}
-function mxCalPop(e){if(mxCalOpen&&((e&&e.state&&(+e.state.mxSeq||0))||0)===mxCalPrev)mxCalClose(false)}
-function mxCalClose(back){if(!mxCalOpen)return;mxCalOpen=false;const ov=$('#mx-cal-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxCalKey);window.removeEventListener('popstate',mxCalPop);
- if(back&&mxCalGuard){mxCalGuard=false;try{history.back()}catch(e){}}else mxCalGuard=false}
+function mxCalClose(reason){const e=mxCalEntry;mxCalEntry=null;if(e&&MX_OV.indexOf(e)>=0){mxOvCloseEntry(e,reason||'user');return}const ov=$('#mx-cal-ov');if(ov)ov.remove()}
 
-function mxDateOpen(inp){mxCalClose(false);const b=mxDateBounds(inp),cur=mxDateClamp(inp.value),today=mxDateToday();
+function mxDateOpen(inp){mxCalClose('replace');const b=mxDateBounds(inp),cur=mxDateClamp(inp.value),today=mxDateToday();
  let sel=mxDateIn(cur,b)?cur:(mxDateIn(today,b)?today:(b.min&&mxDateIn(b.min,b)?b.min:(b.max&&mxDateIn(b.max,b)?b.max:today)));
  let p=mxDateParts(sel)||mxDateParts(today)||{y:new Date().getFullYear(),mo:new Date().getMonth(),d:1},view={y:p.y,mo:p.mo};
  const ov=document.createElement('div');ov.id='mx-cal-ov';ov.className='mx-cal-ov';
@@ -171,7 +216,7 @@ function mxDateOpen(inp){mxCalClose(false);const b=mxDateBounds(inp),cur=mxDateC
  card.innerHTML=`<div class="mx-cal-grab" aria-hidden="true"></div><div class="mx-cal-head"><button type="button" class="mx-cal-nav" data-nav="-1" aria-label="Previous month">${MX_LEFT}</button><div class="mx-cal-title"></div><button type="button" class="mx-cal-nav" data-nav="1" aria-label="Next month">${MX_RIGHT}</button></div><div class="mx-cal-week" aria-hidden="true">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>`<span>${d}</span>`).join('')}</div><div class="mx-cal-grid" role="grid"></div><div class="mx-cal-acts"><button type="button" class="mx-cal-btn o" data-cal="today">Today</button><button type="button" class="mx-cal-btn o" data-cal="cancel">Cancel</button><button type="button" class="mx-cal-btn b" data-cal="ok">OK</button></div>`;
  ov.appendChild(card);document.body.appendChild(ov);
  const grid=card.querySelector('.mx-cal-grid'),title=card.querySelector('.mx-cal-title');
- const commit=v=>{v=mxDateClamp(v);if(!v||!mxDateIn(v,b))return;inp.value=v;try{inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){}mxCalClose(true)};
+ const commit=v=>{v=mxDateClamp(v);if(!v||!mxDateIn(v,b))return;inp.value=v;try{inp.dispatchEvent(new Event('input',{bubbles:true}));inp.dispatchEvent(new Event('change',{bubbles:true}))}catch(e){}mxCalClose('pick')};
  const render=()=>{title.textContent=new Date(view.y,view.mo,1).toLocaleDateString('en-IN',{month:'long',year:'numeric'});
   const first=new Date(view.y,view.mo,1).getDay(),days=new Date(view.y,view.mo+1,0).getDate(),mname=new Date(view.y,view.mo,1).toLocaleDateString('en-IN',{month:'long'});
   let h='';for(let i=0;i<first;i++)h+='<span class="mx-cal-day mx-cal-blank" aria-hidden="true"></span>';
@@ -180,10 +225,11 @@ function mxDateOpen(inp){mxCalClose(false);const b=mxDateBounds(inp),cur=mxDateC
  card.addEventListener('click',e=>{const nav=e.target.closest('[data-nav]');if(nav){view.mo+=+nav.getAttribute('data-nav');if(view.mo<0){view.mo=11;view.y--}if(view.mo>11){view.mo=0;view.y++}render();return}
   const day=e.target.closest('[data-d]');if(day&&!day.disabled){commit(day.getAttribute('data-d'));return}
   const act=e.target.closest('[data-cal]');if(!act)return;const a=act.getAttribute('data-cal');
-  if(a==='cancel')mxCalClose(true);else if(a==='ok'){if(sel)commit(sel)}else if(a==='today'){let v=today;if(!mxDateIn(v,b))v=b.max&&today>b.max?b.max:(b.min||today);commit(v)}});
- ov.addEventListener('click',e=>{if(e.target===ov)mxCalClose(true)});
- render();mxCalOpen=true;document.addEventListener('keydown',mxCalKey);window.addEventListener('popstate',mxCalPop);
- const stale=mxMenuStale;if(stale)mxMenuStale=false;const hp=stale?mxMenuPrev:mxSeq();mxCalPrev=hp;try{if(stale)history.replaceState({mxSeq:hp+1,mxCal:1},'');else history.pushState({mxSeq:hp+1,mxCal:1},'');mxCalGuard=true}catch(e){mxCalGuard=false}
+  if(a==='cancel')mxCalClose('user');else if(a==='ok'){if(sel)commit(sel)}else if(a==='today'){let v=today;if(!mxDateIn(v,b))v=b.max&&today>b.max?b.max:(b.min||today);commit(v)}});
+ ov.addEventListener('click',e=>{if(e.target===ov)mxCalClose('user')});
+ render();
+ const ent=mxOvPush('cal',reason=>{if(mxCalEntry===ent)mxCalEntry=null;const o=$('#mx-cal-ov');if(o)o.remove()});
+ mxCalEntry=ent;
  const pick=grid.querySelector('.mx-cal-day.sel')||grid.querySelector('.mx-cal-day:not(.mx-cal-blank):not(:disabled)');if(pick&&pick.focus)try{pick.focus({preventScroll:true})}catch(e){pick.focus()}}
 
 function mxEnhanceDate(inp){if(mxDateSkip(inp))return false;let wrap=null;
@@ -222,15 +268,26 @@ function mxDateStart(){if(mxDateStarted)return;mxDateStarted=true;
 
 const curTheme=()=>{const t=document.documentElement.dataset.theme;return THEME_IDS.includes(t)?t:DEFAULT_THEME};
 function openDrawer(){const c=curTheme(),cur=location.hash.slice(1)||'home',tn=(THEMES.find(t=>t[0]===c)||THEMES[0])[1];
- $('#drawer').innerHTML=`<div class="dh"><div class="logo"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></div><button class="ib" onclick="closeAll()">${I('x',20)}</button></div>
+ $('#drawer').innerHTML=`<div class="dh"><div class="logo"><img class="brand-white" src="mexigo-logo.png" alt="Mexigo" width="512" height="90"><img class="brand-ink" src="mexigo-logo-light.png" alt="Mexigo" width="512" height="90"></div><button class="ib" onclick="mxOvCloseTop()">${I('x',20)}</button></div>
  <a class="dme" onclick="newBillGo()">${I('plus',22)}<div>New Bill<small>Start touch billing</small></div></a>
  ${menuLinks(cur)}
  <button class="dthr" onclick="themeSheet()"><span>Theme:</span><b>${tn}</b>${I('right',16)}</button>`;
- $('#drawer').classList.add('open');$('#ov').classList.add('on')}
+ if(!mxDrawerEntry||MX_OV.indexOf(mxDrawerEntry)<0){mxDrawerEntry=mxOvPush('drawer',reason=>{mxDrawerEntry=null;const d=$('#drawer');if(d)d.classList.remove('open');mxOvSyncBackdrop()})}
+ $('#drawer').classList.add('open');mxOvSyncBackdrop()}
 function themeSheet(){const c=curTheme();
  openSheet(`<h3>Theme</h3><p class="mut">Choose how Mexigo looks</p><div class="dth dths">${THEMES.map(t=>`<button class="${t[0]===c?'on':''}" onclick="setTheme('${t[0]}',1)"><i style="--c:${t[2]};--bgc:${t[3]}">${t[0]===c?I('check',16):''}</i><span>${t[1]}</span></button>`).join('')}</div>`)}
 function setTheme(n,silent){if(!THEME_IDS.includes(n))n=DEFAULT_THEME;document.documentElement.dataset.theme=n;localStorage.setItem('mx_theme',n);if(window.__mxThemeColor)window.__mxThemeColor();if(silent)themeSheet();else openDrawer()}
-function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n}
+function go(n){
+ const target='#'+n,hadOv=MX_OV.length>0||mxOvDropTimer!=null;
+ if(hadOv){
+  if(location.hash===target){closeAll();render();return}
+  if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null}
+  const list=MX_OV.slice();MX_OV.length=0;
+  for(let i=list.length-1;i>=0;i--){try{if(list[i].onClose)list[i].onClose('nav')}catch(e){}}
+  if(mxOvActive){mxOvActive=false;try{history.replaceState(null,'',target)}catch(e){try{location.hash=n}catch(_){}}render();return}
+ }
+ if(location.hash===target)render();else location.hash=n;
+}
 function newBillGo(){closeAll();if(typeof Cart!=='undefined'&&Cart.items.length)tabNew();else go('billing')}
 function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='undefined'&&Cloud.prof,e=$('#hset');if(e)e.innerHTML=p?`<span class="avt">${esc((p.name||p.email||'U')[0].toUpperCase())}</span>`:I('user',22)}
 function render(){if(typeof Cloud!=='undefined'&&Cloud.gate)return Cloud.screen();if(typeof Cloud!=='undefined'&&Cloud.frozen){Cloud.showLock();return}document.documentElement.classList.remove('mx-auth');hdr();let raw=location.hash.slice(1)||'home',n=V[raw]?raw:(raw.indexOf('settings/')===0?'settings':'home');if(typeof MexigoAccess!=='undefined'){const af=MexigoAccess.routeFeature(n);if(af&&!MexigoAccess.can(af)){MexigoAccess.pending=n;n='upgrade'}}if(typeof Cloud!=='undefined'&&Cloud.blocked()&&!['plans','account','settings'].includes(n.split('/')[0]))n='paywall';document.body.classList.toggle('posmode',n==='billing'||n==='fastcalc');
@@ -240,18 +297,26 @@ function render(){if(typeof Cloud!=='undefined'&&Cloud.gate)return Cloud.screen(
  $('#nav').innerHTML=n==='billing'?'':L.map(m=>m[0]==='fab'?`<a class="fab" onclick="newBillGo()" aria-label="New Bill">${I('plus',30)}<span class="lab">New Bill</span></a>`:`<a class="${navOn(m[0])?'on':''}" onclick="go('${m[0]}')">${I(m[1],22)}<span>${m[2]}</span></a>`).join('')}
 
 /* In-app dialogs (replace browser confirm/prompt so no website address shows) */
-const Dlg={cb:null,
- confirm(msg,ok,o={}){this.cb=ok;openSheet(`<h3>${esc(o.title||'Please confirm')}</h3><p class="mut" style="margin:6px 0 18px;line-height:1.45">${esc(msg)}</p><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn ${o.danger?'dng':'b'}" onclick="Dlg.go()">${esc(o.yes||'OK')}</button></div>`)},
- prompt(title,label,def,ok,btn){this.cb=ok;openSheet(`<h3>${esc(title)}</h3><label class="lb">${esc(label)}</label><input id="dlgin" value="${esc(def)}" onkeydown="if(event.key==='Enter')Dlg.go(1)"><div class="acts"><button class="btn o" onclick="closeAll()">Cancel</button><button class="btn b" onclick="Dlg.go(1)">${esc(btn||'Save')}</button></div>`);setTimeout(()=>{const e=$('#dlgin');e&&e.focus()},350)},
- go(p){const v=p?($('#dlgin')||{}).value:undefined,f=this.cb;closeAll();this.cb=null;f&&f(v)}};
+const Dlg={cb:null,_tok:0,
+ confirm(msg,ok,o={}){const t=++this._tok;this.cb=ok;
+  mxDialog({title:o.title||'Please confirm',message:msg,buttons:[{label:'Cancel',cls:'o',value:false},{label:o.yes||'OK',cls:o.danger?'danger':'b',value:true}]}).then(v=>{
+   if(this._tok!==t)return;const f=this.cb;this.cb=null;if(v===true&&f)f()})},
+ prompt(title,label,def,ok,btn){const t=++this._tok;this.cb=ok;
+  mxDialog({title,message:label,input:true,value:def||'',buttons:[{label:'Cancel',cls:'o',value:null},{label:btn||'Save',cls:'b',value:true}]}).then(v=>{
+   if(this._tok!==t)return;const f=this.cb;this.cb=null;if(v!==null&&v!==undefined&&f)f(v)})},
+ cancel(){this._tok++;this.cb=null;mxDlgClose(null,'user')},
+ go(p){this._tok++;const f=this.cb;this.cb=null;const inp=$('#mx-dlg-in');mxDlgClose(p&&inp?inp.value:undefined,'user');f&&f(p&&inp?inp.value:undefined)}};
 
 /* Promise-based themed dialogs. Call sites only; window.alert/confirm/prompt are not overridden. */
-let mxDlgOpen=false,mxDlgResolve=null,mxDlgGuard=false,mxDlgPrev=0;
-function mxDlgKey(e){if(e.key==='Escape'){e.preventDefault();mxDlgClose(null)}}
-function mxDlgPop(e){if(mxDlgOpen&&((e&&e.state&&(+e.state.mxSeq||0))||0)===mxDlgPrev)mxDlgClose(null,false)}
-function mxDlgClose(v,back){if(!mxDlgOpen)return;mxDlgOpen=false;const ov=$('#mx-dlg-ov');if(ov)ov.remove();document.removeEventListener('keydown',mxDlgKey);window.removeEventListener('popstate',mxDlgPop);
- const r=mxDlgResolve;mxDlgResolve=null;if(back!==false&&mxDlgGuard){mxDlgGuard=false;try{history.back()}catch(e){}}else mxDlgGuard=false;if(r)r(v)}
-function mxDialog(o){o=o||{};if(mxDlgOpen)mxDlgClose(null,false);
+let mxDlgEntry=null,mxDlgResolve=null;
+function mxDlgClose(v,reason){
+ const r=mxDlgResolve;mxDlgResolve=null;
+ const e=mxDlgEntry;mxDlgEntry=null;
+ if(e&&MX_OV.indexOf(e)>=0)mxOvCloseEntry(e,reason||'user');
+ else{const o=$('#mx-dlg-ov');if(o)o.remove()}
+ if(r)r(v===undefined?null:v);
+}
+function mxDialog(o){o=o||{};if(mxDlgEntry)mxDlgClose(null,'replace');
  return new Promise(res=>{mxDlgResolve=res;
   const ov=document.createElement('div');ov.id='mx-dlg-ov';ov.className='mx-dlg-ov'+(o.center?' center':'');
   const card=document.createElement('div');card.className='mx-dlg-card'+(o.center?' center':'')+(o.stack?' stack':'');card.setAttribute('role','dialog');card.setAttribute('aria-modal','true');card.setAttribute('aria-label',o.title||'Dialog');
@@ -261,11 +326,13 @@ function mxDialog(o){o=o||{};if(mxDlgOpen)mxDlgClose(null,false);
   card.innerHTML=`${icon}${o.title?`<div class="mx-dlg-title">${esc(o.title)}</div>`:''}${o.message?`<div class="mx-dlg-msg">${esc(o.message)}</div>`:''}${input}<div class="mx-dlg-acts">${btns}</div>`;
   ov.appendChild(card);document.body.appendChild(ov);
   const inp=card.querySelector('#mx-dlg-in');
-  ov.addEventListener('click',e=>{if(e.target===ov)mxDlgClose(null)});
-  card.querySelectorAll('[data-mx-act]').forEach(btn=>btn.addEventListener('click',()=>{const b=(o.buttons||[])[+btn.getAttribute('data-mx-act')];if(!b)return;if(o.input)mxDlgClose(b.value===null?null:(inp?inp.value:''));else mxDlgClose(b.value)}));
-  if(inp){inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();mxDlgClose(inp.value)}});setTimeout(()=>{try{inp.focus();inp.select()}catch(e){}},80)}
-  mxDlgOpen=true;document.addEventListener('keydown',mxDlgKey);window.addEventListener('popstate',mxDlgPop);
-  const stale=mxMenuStale;if(stale)mxMenuStale=false;const hp=stale?mxMenuPrev:mxSeq();mxDlgPrev=hp;try{if(stale)history.replaceState({mxSeq:hp+1,mxDlg:1},'');else history.pushState({mxSeq:hp+1,mxDlg:1},'');mxDlgGuard=true}catch(e){mxDlgGuard=false}})}
+  ov.addEventListener('click',e=>{if(e.target===ov)mxDlgClose(null,'user')});
+  card.querySelectorAll('[data-mx-act]').forEach(btn=>btn.addEventListener('click',()=>{const b=(o.buttons||[])[+btn.getAttribute('data-mx-act')];if(!b)return;if(o.input)mxDlgClose(b.value===null?null:(inp?inp.value:''),'user');else mxDlgClose(b.value,'user')}));
+  if(inp){inp.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();mxDlgClose(inp.value,'user')}});setTimeout(()=>{try{inp.focus();inp.select()}catch(e){}},80)}
+  let ent=null;
+  ent=mxOvPush('dlg',reason=>{if(mxDlgEntry===ent)mxDlgEntry=null;const e=$('#mx-dlg-ov');if(e)e.remove();const rr=mxDlgResolve;mxDlgResolve=null;if(rr)rr(null)});
+  mxDlgEntry=ent;
+ })}
 
 function mxAlert(message,title){return mxDialog({title:title||'Notice',message:message,buttons:[{label:'OK',cls:'b',value:true}]})}
 function mxConfirm(message,o){o=o||{};return mxDialog({title:o.title||'Please confirm',message:message,center:!!o.center,icon:o.icon,buttons:[{label:o.cancelText||'Cancel',cls:'o',value:false},{label:o.okText||'OK',cls:o.danger?'danger':'b',value:true}]}).then(v=>v===true)}

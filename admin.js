@@ -3,21 +3,66 @@ const $=(s,r=document)=>r.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']
 const csvSafe=s=>{s=String(s??'');if(!s)return s;return /^\s*[=+\-@\t\r]/.test(s)&&!/^[+-]?\d+(\.\d+)?$/.test(s.trim())?"'"+s:s};
 const money=n=>'₹'+Number(n||0).toLocaleString('en-IN');
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
-function openSheet(h){$('#sheet-body').innerHTML=`<button class="sx" onclick="closeAll()">${I('x',18)}</button>`+h;$('#sheet').classList.add('open');$('#ov').classList.add('on')}
-function closeAll(){if(A.liveUn){try{A.liveUn()}catch(e){};A.liveUn=null}$('#sheet').classList.remove('open');$('#ov').classList.remove('on')}
+/* Compact unified overlay stack for the admin page (no core.js here).
+   One history guard protects all overlays; Back/Escape/X/backdrop close only
+   the top layer and the guard is removed when the last layer closes. */
+let MX_OV=[],mxOvActive=false,mxOvToken=0,mxOvPurge=0,mxOvDropTimer=null;
+function mxOvHas(){return MX_OV.length>0}
+function mxOvTop(){return MX_OV[MX_OV.length-1]||null}
+function mxOvEnsureGuard(){if(!MX_OV.length||mxOvActive||mxOvPurge)return;mxOvToken++;try{history.pushState({mxOv:mxOvToken},'');mxOvActive=true}catch(e){mxOvActive=false}}
+function mxOvPush(id,onClose){const entry={id:String(id||''),onClose:typeof onClose==='function'?onClose:null};MX_OV.push(entry);if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null}mxOvEnsureGuard();return entry}
+function mxOvScheduleDrop(){if(mxOvActive&&mxOvDropTimer==null)mxOvDropTimer=setTimeout(mxOvFlushDrop,0)}
+function mxOvFlushDrop(){mxOvDropTimer=null;if(MX_OV.length||!mxOvActive)return;mxOvActive=false;mxOvPurge++;try{history.back()}catch(e){mxOvPurge=Math.max(0,mxOvPurge-1);if(MX_OV.length)mxOvEnsureGuard()}}
+function mxOvPopState(){if(mxOvPurge>0){mxOvPurge--;if(MX_OV.length&&!mxOvActive)mxOvEnsureGuard();return}if(!MX_OV.length){if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null}mxOvActive=false;return}if(!mxOvActive)return;mxOvActive=false;const top=MX_OV.pop();try{if(top&&top.onClose)top.onClose('back')}catch(e){console.warn('overlay back',e)}if(MX_OV.length)mxOvEnsureGuard()}
+function mxOvCloseEntry(entry,reason){const i=MX_OV.indexOf(entry);if(i<0)return false;MX_OV.splice(i,1);try{if(entry.onClose)entry.onClose(reason||'user')}catch(e){console.warn('overlay close',e)}if(!MX_OV.length&&mxOvActive)mxOvScheduleDrop();return true}
+function mxOvCloseTop(reason){const top=mxOvTop();if(!top)return false;return mxOvCloseEntry(top,reason||'user')}
+function mxOvKeydown(e){if(e.key!=='Escape'||!MX_OV.length||e.defaultPrevented)return;e.preventDefault();mxOvCloseTop('escape')}
+window.addEventListener('popstate',mxOvPopState);
+document.addEventListener('keydown',mxOvKeydown);
+let mxAdmSheetEntry=null,mxAdmSheetHook=null;
+function mxAdmSyncBackdrop(){const ov=$('#ov');if(!ov)return;ov.classList.toggle('on',!!(mxAdmSheetEntry&&MX_OV.indexOf(mxAdmSheetEntry)>=0))}
+function openSheet(h,cls,hook){
+ const sh=$('#sheet');
+ if(!mxAdmSheetEntry||MX_OV.indexOf(mxAdmSheetEntry)<0){
+  mxAdmSheetEntry=mxOvPush('sheet',reason=>{
+   mxAdmSheetEntry=null;const s=$('#sheet');if(s)s.classList.remove('open');
+   const apps=document.querySelectorAll('video');apps.forEach(v=>{try{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop())}catch(e){}try{v.remove()}catch(e){}});
+   mxAdmSyncBackdrop();
+   const hk=mxAdmSheetHook;mxAdmSheetHook=null;if(hk)try{hk(reason||'user')}catch(e){}
+  });
+ }else{const old=mxAdmSheetHook;mxAdmSheetHook=null;if(old)try{old('replace')}catch(e){}}
+ mxAdmSheetHook=typeof hook==='function'?hook:null;
+ $('#sheet-body').innerHTML=`<button class="sx" onclick="mxOvCloseTop()">${I('x',18)}</button>`+h;
+ if(sh){if(sh.classList)sh.classList.toggle('ldbottom',cls==='bottom');sh.scrollTop=0;sh.classList.add('open')}
+ mxAdmSyncBackdrop();
+}
+function closeAll(){
+ if(mxOvDropTimer!=null){clearTimeout(mxOvDropTimer);mxOvDropTimer=null}
+ const list=MX_OV.slice();MX_OV.length=0;
+ for(let i=list.length-1;i>=0;i--){try{if(list[i].onClose)list[i].onClose('all')}catch(e){}}
+ if(A.liveUn){try{A.liveUn()}catch(e){};A.liveUn=null}
+ const sh=$('#sheet');if(sh)sh.classList.remove('open');
+ document.querySelectorAll('video').forEach(v=>{try{v.srcObject&&v.srcObject.getTracks().forEach(t=>t.stop())}catch(e){}try{v.remove()}catch(e){}});
+ const ov=$('#ov');if(ov)ov.classList.remove('on');
+ if(mxOvActive)mxOvScheduleDrop();
+}
 /* Admin-only themed confirm (admin.html does not load core.js; Label Studio keeps its own shim). */
-let mxAdmDlgOpen=false,mxAdmDlgRes=null,mxAdmDlgGuard=false;
-function mxAdmDlgKey(e){if(e.key==='Escape'){e.preventDefault();mxAdmDlgClose(false)}}
-function mxAdmDlgPop(){if(mxAdmDlgOpen)mxAdmDlgClose(false,false)}
-function mxAdmDlgClose(v,back){if(!mxAdmDlgOpen)return;mxAdmDlgOpen=false;const ov=$('#mx-adm-dlg');if(ov)ov.remove();document.removeEventListener('keydown',mxAdmDlgKey);window.removeEventListener('popstate',mxAdmDlgPop);
- const r=mxAdmDlgRes;mxAdmDlgRes=null;if(back!==false&&mxAdmDlgGuard){mxAdmDlgGuard=false;try{history.back()}catch(e){}}else mxAdmDlgGuard=false;if(r)r(v)}
-function mxAdminConfirm(msg,okText){if(mxAdmDlgOpen)mxAdmDlgClose(false,false);
+let mxAdmDlgEntry=null,mxAdmDlgRes=null;
+function mxAdmDlgClose(v,reason){
+ const r=mxAdmDlgRes;mxAdmDlgRes=null;
+ const e=mxAdmDlgEntry;mxAdmDlgEntry=null;
+ if(e&&MX_OV.indexOf(e)>=0)mxOvCloseEntry(e,reason||'user');else{const o=$('#mx-adm-dlg');if(o)o.remove()}
+ if(r)r(v);
+}
+function mxAdminConfirm(msg,okText){if(mxAdmDlgEntry)mxAdmDlgClose(false,'replace');
  return new Promise(res=>{mxAdmDlgRes=res;const ov=document.createElement('div');ov.id='mx-adm-dlg';ov.className='mx-dlg-ov';
   ov.innerHTML=`<div class="mx-dlg-card" role="dialog" aria-modal="true" aria-label="Please confirm"><div class="mx-dlg-title">Please confirm</div><div class="mx-dlg-msg">${esc(msg)}</div><div class="mx-dlg-acts"><button type="button" class="mx-dlg-btn o" data-a="0">Cancel</button><button type="button" class="mx-dlg-btn danger" data-a="1">${esc(okText||'Delete')}</button></div></div>`;
   document.body.appendChild(ov);ov.addEventListener('click',e=>{if(e.target===ov)mxAdmDlgClose(false)});
   ov.querySelectorAll('[data-a]').forEach(b=>b.addEventListener('click',()=>mxAdmDlgClose(b.getAttribute('data-a')==='1')));
-  mxAdmDlgOpen=true;document.addEventListener('keydown',mxAdmDlgKey);window.addEventListener('popstate',mxAdmDlgPop);
-  try{history.pushState({mxAdmDlg:1},'');mxAdmDlgGuard=true}catch(e){mxAdmDlgGuard=false}})}
+  let ent=null;
+  ent=mxOvPush('mxadmdlg',reason=>{if(mxAdmDlgEntry===ent)mxAdmDlgEntry=null;const e=$('#mx-adm-dlg');if(e)e.remove();const rr=mxAdmDlgRes;mxAdmDlgRes=null;if(rr)rr(false)});
+  mxAdmDlgEntry=ent;
+ })}
 $('#lo').innerHTML=I('lock',20);
 const A={users:[],reqs:[],plans:[],tab:'ov',q:'',f:'all',lead:'all'};
 const DAY=864e5,LEADS=['new','contacted','interested','converted','lost'];

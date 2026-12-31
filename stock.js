@@ -116,7 +116,7 @@ function stockTakeSheetHtml(){
   <div id="stkTakeRows">${stockTakeRowsHtml()}</div>
   <div class="stk-take-sum" id="stkTakeSum">${stockTakeSummaryHtml()}</div>
   <div class="acts"><button class="btn o" onclick="stockTakeCancel()">Cancel</button><button class="btn b" onclick="stockTakeApply()">Apply</button></div></div>`}
-function stockTakeRender(){openSheet(stockTakeSheetHtml());
+function stockTakeRender(){openSheet(stockTakeSheetHtml(),undefined,()=>{const ov=$('#ov');if(ov)ov.onclick=()=>mxOvCloseTop('user')});
  const sx=document.querySelector('#sheet-body .sx');if(sx)sx.onclick=()=>stockTakeCancel();
  const ov=$('#ov');if(ov)ov.onclick=()=>stockTakeCancel()}
 function stockTakeRowsHtml(){if(!STKT||!STKT.rows.length)return '<div class="emptybox">Scan a barcode or search an item to start counting.</div>';
@@ -138,19 +138,18 @@ function stockTakeRemove(id){if(!STKT)return;STKT.rows=STKT.rows.filter(x=>x.id!
 function stockTakeCount(id,val){const r=STKT&&STKT.rows.find(x=>x.id===id);if(!r)return;r.count=val===''?0:Math.max(0,+val||0);
  const d=(+r.count||0)-(+r.sys||0),el=$('#stkTakeDiff-'+id);if(el){el.className=d>0?'pos':d<0?'neg':'zero';el.textContent=(d>0?'+':'')+d}
  const sum=$('#stkTakeSum');if(sum)sum.innerHTML=stockTakeSummaryHtml()}
-function stockTakeScan(){if(!STKT)STKT={rows:[]};mxScan({continuous:true,onResult:stockTakeScanCode});
- const sx=document.querySelector('#sheet-body .sx');if(sx)sx.onclick=()=>{mxScanCleanup(true);stockTakeRender()};
- const ov=$('#ov');if(ov)ov.onclick=()=>{mxScanCleanup(true);stockTakeRender()}}
+function stockTakeScan(){if(!STKT)STKT={rows:[]};mxScan({continuous:true,onResult:stockTakeScanCode,onClose:reason=>{const ov=$('#ov');if(ov)ov.onclick=()=>mxOvCloseTop('user');if(reason!=='all'&&reason!=='nav'&&reason!=='replace')stockTakeRender()}});
+ const ov=$('#ov');if(ov)ov.onclick=()=>mxScanCleanup(true)}
 function stockTakeScanCode(code){const p=stockScanFind(code);mxScanCleanup(true);if(!p){toast('Item not found for this barcode');stockTakeRender();return}stockTakeAdd(p)}
 async function stockTakeApply(){const rows=STKT&&STKT.rows||[];if(!rows.length)return toast('Scan or add items first');
  const changes=rows.filter(r=>(+r.count||0)!==(+r.sys||0));if(!changes.length)return toast('No differences to apply');
  const ok=await mxConfirm(`Adjust stock for ${changes.length} item${changes.length===1?'':'s'}?`,{title:'Apply stock take',okText:'Apply'});
  if(!ok)return;let n=0;
  changes.forEach(r=>{const d=stockApplyAdjust(r.id,r.count,'Stock take','Counted '+r.count);if(d!==null&&d!==0)n++});
- DB.save();STKT={rows:[]};closeAll();const ov=$('#ov');if(ov)ov.onclick=()=>closeAll();render();
+ DB.save();STKT={rows:[]};closeAll();const ov=$('#ov');if(ov)ov.onclick=()=>mxOvCloseTop('user');render();
  toast(`${n} item${n===1?'':'s'} adjusted`)}
 async function stockTakeCancel(){if(STKT&&STKT.rows.length){const ok=await mxConfirm('Discard stock take?',{title:'Discard stock take',okText:'Discard',danger:true});if(!ok)return}
- STKT={rows:[]};closeAll();const ov=$('#ov');if(ov)ov.onclick=()=>closeAll()}
+ STKT={rows:[]};closeAll();const ov=$('#ov');if(ov)ov.onclick=()=>mxOvCloseTop('user')}
 
 V.stock=()=>{const D=DB.d;
  if(SC!=='All'&&!D.cats.includes(SC))SC='All';

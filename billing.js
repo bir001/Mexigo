@@ -324,18 +324,16 @@ function scanManual(v){const el=$('#scanInput'),c=String(v||'').trim();if(el)el.
  if(e.key==='Enter'){if(buf.length>=3){if(scanCode(buf))scanFocus();e.preventDefault()}buf='';return}if(e.key&&e.key.length===1)buf+=e.key})})();
 
 /* ---- Step 17: full-screen UPI QR collection (reuses Barcode.qrSvg + bill pay state) ---- */
-let UPIQ=null,UPIQ_TOKEN=0,UPIQ_OPEN=false,UPIQ_GUARD=false;
+let UPIQ=null,UPIQ_TOKEN=0,UPIQ_OPEN=false,upiEntry=null;
 function upiShop(){const s=(DB.d&&DB.d.set)||{};return{id:String(s.upiId||'').trim(),name:String(s.upiName||s.name||'Payee').trim()||'Payee',qr:s.upiQr||''}}
 function upiReady(){return !!upiShop().id}
 function upiSetupPrompt(){return mxDialog({title:'Set up your UPI ID first',message:'Add your UPI ID in Settings so customers can scan and pay the exact amount.',buttons:[{label:'Cancel',cls:'o',value:false},{label:'Open UPI QR Setup',cls:'b',value:true}]}).then(v=>{if(v)go('upiqr')})}
-function upiQrPop(){if(UPIQ_OPEN)upiSheetClose(false)}
-function upiQrKey(e){if(e.key==='Escape'){e.preventDefault();upiSheetClose(true)}}
-function upiSheetClose(back){
+function upiSheetClose(reason){
+ const e=upiEntry;
+ if(e&&MX_OV.indexOf(e)>=0){mxOvCloseEntry(e,typeof reason==='string'?reason:'user');return}
  const ov=document.getElementById('upi-qr-ov');if(ov)ov.remove();
  document.body.classList.remove('upi-qr-open');
- document.removeEventListener('keydown',upiQrKey);window.removeEventListener('popstate',upiQrPop);
- UPIQ=null;UPIQ_OPEN=false;
- if(back&&UPIQ_GUARD){UPIQ_GUARD=false;try{history.back()}catch(e){}}else UPIQ_GUARD=false}
+ UPIQ=null;UPIQ_OPEN=false}
 function upiSheetOpen(o){if(UPIQ_OPEN)return;const shop=upiShop();if(!shop.id)return upiSetupPrompt();
  const amount=Math.round((+o.amount||0)*100)/100;if(!(amount>0))return toast('Amount is zero');
  UPIQ={kind:o.kind,id:o.id||'',amount,note:o.note||'',busy:false,token:++UPIQ_TOKEN};
@@ -346,8 +344,14 @@ function upiSheetOpen(o){if(UPIQ_OPEN)return;const shop=upiShop();if(!shop.id)re
  <div class="upi-qr-meta"><b>${esc(shop.name)}</b><span>${esc(shop.id)}</span></div></div>
  <div class="upi-qr-acts"><button type="button" id="upiQrPay" class="btn b upi-qr-pay" onclick="upiReceive()">Payment received</button><button type="button" class="btn o upi-qr-cancel" onclick="upiSheetClose(true)">Cancel</button></div>`;
  document.body.appendChild(ov);document.body.classList.add('upi-qr-open');
- UPIQ_OPEN=true;document.addEventListener('keydown',upiQrKey);window.addEventListener('popstate',upiQrPop);
- try{history.pushState({upiQr:1},'');UPIQ_GUARD=true}catch(e){UPIQ_GUARD=false}
+ UPIQ_OPEN=true;
+ let ent=null;
+ ent=mxOvPush('upi',reason=>{
+  const o=document.getElementById('upi-qr-ov');if(o)o.remove();
+  document.body.classList.remove('upi-qr-open');
+  if(upiEntry===ent)upiEntry=null;
+  UPIQ=null;UPIQ_OPEN=false});
+ upiEntry=ent;
  upiFillQr(UPIQ.token)}
 async function upiFillQr(token){const st=UPIQ;if(!st)return;let svg='';
  try{const uri=Print.uri(st.amount,st.note||'Bill');svg=uri?await Barcode.qrSvg(uri):''}catch(e){svg=''}

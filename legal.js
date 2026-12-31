@@ -69,6 +69,7 @@ const LEGAL_PRIVACY=`
 <h4>Age and safety</h4>
 <p>Mexigo is only for people aged 18 years or above. We use Google Firebase login and access rules to protect your data, but no app can promise complete security. Keep your password safe and keep your own backup.</p>`;
 
+let mxLegalEntry=null;
 function openLegal(kind){
   const priv=kind==='privacy',title=priv?'Privacy Policy':'Terms',body=priv?LEGAL_PRIVACY:LEGAL_TERMS;
   let el=document.getElementById('mxlegal');
@@ -76,5 +77,14 @@ function openLegal(kind){
   el.innerHTML=`<div class="mxlegal-bar"><button type="button" class="ib" onclick="closeLegal()" aria-label="Back">${I('back',20)}</button><h3>${title}</h3></div><div class="mxlegal-body">${body}</div>`;
   el.classList.add('open');
   const b=el.querySelector('.mxlegal-body');if(b)b.scrollTop=0;
+  if(!mxLegalEntry||MX_OV.indexOf(mxLegalEntry)<0){
+    let ent=null;
+    ent=mxOvPush('legal',reason=>{const x=document.getElementById('mxlegal');if(x)x.classList.remove('open');if(mxLegalEntry===ent)mxLegalEntry=null});
+    mxLegalEntry=ent;
+  }
 }
-function closeLegal(){const el=document.getElementById('mxlegal');if(el)el.classList.remove('open')}
+function closeLegal(reason){
+  const e=mxLegalEntry;
+  if(e&&MX_OV.indexOf(e)>=0){mxOvCloseEntry(e,typeof reason==='string'?reason:'user');return}
+  const el=document.getElementById('mxlegal');if(el)el.classList.remove('open');mxLegalEntry=null;
+}

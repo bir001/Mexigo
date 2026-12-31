@@ -1,6 +1,6 @@
 const FB=['https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js','https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js','https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js','https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js','https://cdn.jsdelivr.net/npm/bwip-js@4.4.0/dist/bwip-js-min.js'];
 /* V and C move together, and V must match the ?v= asset URLs in index.html, admin.html, datamatrix-scan-test.html and label-samples.html. */
-const V='222',C='mexigo-v'+V;
+const V='223',C='mexigo-v'+V;
 const F0=['./','index.html','datamatrix-scan-test.html','admin.html','js/label-codecs.js','js/label-fit.js','js/label-samples.js','js/label-forms.js','js/label-domain.js','js/label-batch.js','style.css','pos.css','icons.js','core.js','barcode.js','firebase-config.js','labeldesign.js','js/templates.js','mxicons.js','backup.js','legal.js','cloud.js','account.js','admin.js','admin-labels.js','native.js','thermal.js','print.js','billing.js','catalog.js','stock.js','returns.js','kot.js','ledger.js','people.js','statement.js','reports.js','phase1.js','docstudio.js','settings.js','gdrive.js','pwa.js','boot.js','manifest.json','icon-192.png','icon-512.png','icon-maskable-512.png','mexigo-logo.png','mexigo-logo-light.png','favicon.png','apple-touch-icon.png'];
 const F=F0.map(p=>/\.(?:js|css)$/.test(p)?p+'?v='+V:p);
 /* API traffic (Firestore/Auth/Drive/Sheets) must never enter Cache Storage: it carries customer data and tokens. */
