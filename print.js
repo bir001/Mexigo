@@ -306,9 +306,9 @@ const Print={busy:0,
 function fmtSheet(){const s=DB.d.set;openSheet(`<h3>Print format</h3><p class="mut">The bill is generated automatically in the size you pick</p>
  <div class="fmts">${Object.keys(FMT).map(f=>`<button class="${s.paper===f?'on':''}" onclick="setFmt('${f}')">${I('printer',22)}<b>${FMT[f]}</b><small>${f==='custom'?(s.cw||80)+'mm roll':FMTD[f]}</small></button>`).join('')}</div>
  <label class="lb">Custom roll width (mm)</label><input type="number" inputmode="numeric" value="${s.cw||''}" placeholder="e.g. 76" onchange="DB.d.set.cw=+this.value;setFmt('custom')">`)}
-function setFmt(f){DB.d.set.paper=f;DB.save();closeAll();if($('#cbar'))cartBar();if(location.hash==='#settings')render()}
+function setFmt(f){DB.d.set.paper=f;DB.save();closeAll();if($('#cbar'))cartBar();if(location.hash.indexOf('#settings')===0)render()}
 function tplSheet(){const s=DB.d.set;openSheet(`<h3>Bill template</h3><p class="mut">Pick how items appear on the bill (${TPLS.length} styles)</p>${TPLS.map(t=>`<button class="tpl ${s.tpl===t[0]?'on':''}" onclick="setTpl('${t[0]}')"><div class="row"><b>${t[1]}</b>${s.tpl===t[0]?I('check',18):''}</div><small>${t[2]}</small><pre>${esc(Print.preview(t[0]))}</pre></button>`).join('')}`)}
-function setTpl(t){DB.d.set.tpl=t;DB.save();closeAll();if(location.hash==='#settings')render();toast('Template: '+(TPLS.find(x=>x[0]===t)||[])[1])}
+function setTpl(t){DB.d.set.tpl=t;DB.save();closeAll();if(location.hash.indexOf('#settings')===0)render();toast('Template: '+(TPLS.find(x=>x[0]===t)||[])[1])}
 
 /* ---- PHASE 2: A4 document hub + quotation list ---- */
 V.a4templates=()=>{const D=DB.d,bs=D.bills.slice(0,12),ps=D.buys.slice(0,12),qs=(Array.isArray(D.quotes)?D.quotes:[]).slice(0,12);
@@ -316,7 +316,7 @@ V.a4templates=()=>{const D=DB.d,bs=D.bills.slice(0,12),ps=D.buys.slice(0,12),qs=
  const inv=bs.map(b=>row('file','Invoice #'+b.no,(b.cust||'Walk-in')+' • '+inr(b.total)+' • '+fmtD(b.t),"Print.a4('invoice','"+b.id+"')")).join('');
  const pur=ps.map(p=>row('truck','Purchase • '+(p.sup||'Supplier'),p.name+' × '+p.qty+' • '+inr(p.qty*p.cost)+' • '+fmtD(p.t),"Print.a4('purchase','"+p.id+"')")).join('');
  const quo=qs.map(q=>row('file','Quote '+q.no,(q.cust||'Walk-in')+' • '+inr(q.total)+' • '+fmtD(q.t),"Print.a4('quotation','"+q.id+"')")).join('');
- return `<div class="pagehead"><div><h1>A4 Documents</h1><p>Invoice • Purchase • Quotation</p></div><button class="btn o sm" onclick="go('settings')">${I('sliders',15)} Settings</button></div>
+ return `<div class="pagehead"><div><h1>A4 Documents</h1><p>Invoice • Purchase • Quotation</p></div><button class="btn o sm" onclick="go('settings/format')">${I('sliders',15)} Settings</button></div>
  <div class="panel card"><h3>Tax / Retail Invoice</h3><p class="muted" style="font-size:12.5px;margin:0 0 8px">Amazon / Flipkart / D-Mart style A4 invoice with tax summary and UPI QR.</p><div class="agrp">${inv||'<div class="ar"><span class="at"><b>No bills yet</b><small>Save a bill first</small></span></div>'}</div></div>
  <div class="panel card"><h3>Purchase Bill</h3><div class="agrp">${pur||'<div class="ar"><span class="at"><b>No purchases yet</b><small>Add a purchase from Inventory</small></span></div>'}</div></div>
  <div class="panel card"><h3>Quotation</h3><div class="agrp">${quo||'<div class="ar" onclick="go(&#39;fastcalc&#39;)"><span class="at"><b>Create a quotation</b><small>Use Fast Calc → Quote A4</small></span>'+I('right',17)+'</div>'}</div></div>
@@ -438,7 +438,7 @@ const LabelPrint={
  async wizPreview(){const t=this.wizT,cv=$('#calcv');if(!t||!cv)return;const s=Math.min(4,300/Math.max(1,t.w),200/Math.max(1,t.h));cv.width=Math.max(1,Math.round(t.w*s));cv.height=Math.max(1,Math.round(t.h*s));
   try{await LD.prep(t,LD.sampleVars());LD.paint(cv.getContext('2d'),t,s,LD.sampleVars(),false)}catch(e){}},
  saveWizard(){const t=this.wizT;if(!t)return;const x=LP_NUM(($('#calx')||{}).value,0),y=LP_NUM(($('#caly')||{}).value,0),g=LP_NUM(($('#calg')||{}).value,0);
-  this.setCal(t,x,y,g);closeAll();toast('Calibration saved for '+LP_MM(t.w)+'×'+LP_MM(t.h)+' mm');if(location.hash==='#settings')render()},
+  this.setCal(t,x,y,g);closeAll();toast('Calibration saved for '+LP_MM(t.w)+'×'+LP_MM(t.h)+' mm');if(location.hash.indexOf('#settings')===0)render()},
  resetWizard(){const t=this.wizT;if(!t)return;this.clearCal(t);const a=$('#calx'),b=$('#caly'),g=$('#calg');if(a)a.value=0;if(b)b.value=0;if(g)g.value=LP_NUM(t.gap,0);this.syncCalLabels();toast('Calibration reset')},
  stepCal(id,d){const el=$('#'+id);if(!el)return;el.value=Math.max(-5,Math.min(5,Math.round((LP_NUM(el.value,0)+d)*10)/10));this.syncCalLabels()},
  stepDark(d){const s=DB.d.set;s.lpDensity=Math.max(0,Math.min(30,Math.round(LP_NUM(s.lpDensity,8)+d)));DB.save();const b=$('#cald_v');if(b)b.textContent=String(s.lpDensity)},

@@ -773,7 +773,7 @@ async function dsPrint(kind,id,pdf){let d=id?(kind==='inv'?StudioStore.get(id):k
 
 /* ---------- page routes ---------- */
 V.a4templates=()=>{dsEnsure();const invN=StudioStore.all().length,quoN=StudioStore.allQuotes().length;
- return`<div class="ds-screen"><div class="pagehead"><div><h1>A4 Document Studio</h1><p>Tax invoices, quotations and history registers</p></div><span class="acts"><button class="btn o sm" onclick="go('settings')">${I('sliders',15)} Settings</button></span></div>
+ return`<div class="ds-screen"><div class="pagehead"><div><h1>A4 Document Studio</h1><p>Tax invoices, quotations and history registers</p></div><span class="acts"><button class="btn o sm" onclick="go('settings/format')">${I('sliders',15)} Settings</button></span></div>
  <div class="seg dstabs"><button class="${DS.tab==='invoice'?'on':''}" onclick="DS.tab='invoice';render()">Tax Invoices <small>${invN} saved</small></button><button class="${DS.tab==='quote'?'on':''}" onclick="DS.tab='quote';render()">Quotations / Estimates <small>${quoN} saved</small></button></div>
  ${DS.tab==='invoice'?dsInvoiceTab():dsQuoteTab()}</div>`};
 

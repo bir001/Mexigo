@@ -27,7 +27,7 @@ const MENU=[
  {t:'Buy & Stock',items:[['stock','store','Inventory & Purchase'],['products','box','Products & Categories'],['suppliers','truck','Suppliers']]},
  {t:'People',items:[['customers','users','Customers'],['suppliers','truck','Suppliers']]},
  {t:'Insights',items:[['reports','chart','Reports']]},
- {t:'Tools',items:[['labels','tag','Label Designer'],['settings','printer','Printers & Bill Format']]},
+ {t:'Tools',items:[['labels','tag','Label Designer'],['settings/connect','printer','Connect printer']]},
  {t:'Account',items:[['account','user','Account'],['plans','crown','Plans & Pricing'],['settings','sliders','Settings']]}];
 function menuLinks(cur=location.hash.slice(1)||'home'){return MENU.map(g=>`<h5>${g.t}</h5>`+g.items.map(m=>`<a class="${m[0]===cur?'on':''}" onclick="go('${m[0]}')"${m[0]===cur?' aria-current="page"':''}>${I(m[1],21)} ${m[2]}</a>`).join('')).join('')}
 function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2300)}
@@ -233,7 +233,7 @@ function setTheme(n,silent){if(!THEME_IDS.includes(n))n=DEFAULT_THEME;document.d
 function go(n){closeAll();if(location.hash==='#'+n)render();else location.hash=n}
 function newBillGo(){closeAll();if(typeof Cart!=='undefined'&&Cart.items.length)tabNew();else go('billing')}
 function hdr(){if(typeof hdrBT==='function')hdrBT();const p=typeof Cloud!=='undefined'&&Cloud.prof,e=$('#hset');if(e)e.innerHTML=p?`<span class="avt">${esc((p.name||p.email||'U')[0].toUpperCase())}</span>`:I('user',22)}
-function render(){if(typeof Cloud!=='undefined'&&Cloud.gate)return Cloud.screen();if(typeof Cloud!=='undefined'&&Cloud.frozen){Cloud.showLock();return}document.documentElement.classList.remove('mx-auth');hdr();let n=location.hash.slice(1)||'home';if(!V[n])n='home';if(typeof MexigoAccess!=='undefined'){const af=MexigoAccess.routeFeature(n);if(af&&!MexigoAccess.can(af)){MexigoAccess.pending=n;n='upgrade'}}if(typeof Cloud!=='undefined'&&Cloud.blocked()&&!['plans','account','settings'].includes(n))n='paywall';document.body.classList.toggle('posmode',n==='billing'||n==='fastcalc');
+function render(){if(typeof Cloud!=='undefined'&&Cloud.gate)return Cloud.screen();if(typeof Cloud!=='undefined'&&Cloud.frozen){Cloud.showLock();return}document.documentElement.classList.remove('mx-auth');hdr();let raw=location.hash.slice(1)||'home',n=V[raw]?raw:(raw.indexOf('settings/')===0?'settings':'home');if(typeof MexigoAccess!=='undefined'){const af=MexigoAccess.routeFeature(n);if(af&&!MexigoAccess.can(af)){MexigoAccess.pending=n;n='upgrade'}}if(typeof Cloud!=='undefined'&&Cloud.blocked()&&!['plans','account','settings'].includes(n.split('/')[0]))n='paywall';document.body.classList.toggle('posmode',n==='billing'||n==='fastcalc');
  document.body.classList.toggle('calcmode',n==='fastcalc');document.body.classList.toggle('scanmode',n==='scanbill');$('#app').innerHTML=V[n]();(AFTER[n]||(()=>{}))();window.scrollTo(0,0);
  const L=[['home','home','Home'],['bills','receipt','Bills'],['fab','plus','New Bill'],['labels','tag','Labels'],['parties','store','Stock/Parties']];
  const navOn=k=>k==='parties'?['parties','stock','customers','suppliers','products','party'].includes(n):k==='bills'?['bills','billing'].includes(n):k===n;

@@ -140,7 +140,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   <div class="hd-grid">
    ${homeTile('tag','Print Label',"go('labels')")}
    ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
-   ${homeTile('printer','Printers',"go('settings')")}
+   ${homeTile('printer','Printers',"go('settings/connect')")}
   </div>
  </div></div>
  <div class="hd-sec">Quick Access</div>
@@ -151,7 +151,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('chart','Reports',"go('reports')")}
   ${homeTile('file','Tax Invoice',"MexigoAccess.go('taxinvoice','allowA4Templates')")}
   ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
-  ${homeTile('printer','Printers',"go('settings')")}
+  ${homeTile('printer','Printers',"go('settings/connect')")}
   ${homeTile('store','Stock',"go('stock')")}
  </div></div>
  <div class="panel card hd-chart hd-graph-card" id="hdGraphCard">${hdGraphBody()}</div>
