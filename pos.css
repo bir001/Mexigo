@@ -2466,7 +2466,7 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .hd-home .hd-split strong{display:block;font:var(--mx-font-display);line-height:1.2;color:inherit;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .hd-home .hd-split .hd-div{flex:none;width:1px;background:color-mix(in srgb,var(--gold) 38%,transparent)}
 .hd-home .hd-hero .hrow{gap:8px;margin-bottom:16px}
-.hd-home .hd-link{font-weight:700;font-size:13px;line-height:1}
+.hd-home .hd-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;width:auto;border-radius:999px;background:color-mix(in srgb,var(--gold) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 26%,transparent);color:inherit;font-weight:700;font-size:13px;line-height:1}
 .hd-home .hd-sec{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px;margin:16px 8px 8px;font:var(--mx-font-caption);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .hd-home .hd-sec a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 8px;margin-right:-8px;text-transform:none;letter-spacing:0;font:var(--mx-font-caption);color:var(--b);white-space:nowrap}
 .hd-home .bl-more-sec{font:var(--mx-font-caption);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:16px 8px 8px}
@@ -2485,8 +2485,10 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .hd-home .hd-net{margin:8px 0 0;font:var(--mx-font-caption);color:var(--mut);line-height:1.5}
 .hd-home .hd-net b{font:var(--mx-font-caption);color:var(--ink);white-space:normal}
 .hd-home .hd-delta{font:var(--mx-font-caption);white-space:normal;margin-left:0}
-.hd-home .hd-graph-toggle{display:flex;flex:none;flex-wrap:wrap;gap:8px;max-width:none;overflow:visible}
-.hd-home .hd-graph-toggle button{height:48px;min-height:48px;padding:0 16px;border-radius:999px;font:var(--mx-font-caption);line-height:1.2;white-space:nowrap}
+/* Compact pre-Step-4 graph selector: keep its visual size, enlarge only the invisible tap area. */
+.hd-home .hd-graph-toggle{overflow:visible}
+.hd-home .hd-graph-toggle button{position:relative}
+.hd-home .hd-graph-toggle button::after{content:"";position:absolute;inset:-7px -2px}
 .hd-home .hd-graph-card .hd-legend{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 8px;font:var(--mx-font-caption);color:var(--mut);white-space:normal}
 .hd-home .hd-graph-card .hd-legend span{display:inline-flex;align-items:center;gap:4px}
 .hd-home .hd-graph-card .hd-legend i{width:8px;height:8px}
