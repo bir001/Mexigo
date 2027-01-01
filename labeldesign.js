@@ -415,7 +415,7 @@ const LD={T:null,sel:[],hist:[],redo:[],multi:false,show:true,zm:1,k:1,k0:1,vrot
   if(pa.tail>0){c.globalAlpha=.55;c.beginPath();c.moveTo(pa.tailStart*s,0);c.lineTo(pa.tailStart*s,T.h*s);c.stroke()}
   if(pa.fold>0&&pa.fold<T.w){c.globalAlpha=.7;c.setLineDash([Math.max(2,2*u),Math.max(2,3*u)]);c.beginPath();c.moveTo(pa.fold*s,0);c.lineTo(pa.fold*s,T.h*s);c.stroke()}
   c.restore()},
- labelOutline(c,T,s,o){const u=o.unit||1,rat=this.area(T).rat;c.save();c.globalAlpha=.9;c.strokeStyle=this.tcol('--ln','#DCE5FA');c.lineWidth=Math.max(1,u);const inset=u/2,w=Math.max(1,T.w*s-u),h=Math.max(1,T.h*s-u);
+ labelOutline(c,T,s,o){const u=o.unit||1,rat=this.area(T).rat;c.save();c.beginPath();c.globalAlpha=.9;c.strokeStyle=this.tcol('--ln','#DCE5FA');c.lineWidth=Math.max(1,u);const inset=u/2,w=Math.max(1,T.w*s-u),h=Math.max(1,T.h*s-u);
   if(T.shape==='ellipse'){c.beginPath();c.ellipse(inset+w/2,inset+h/2,w/2,h/2,0,0,Math.PI*2)}
   else if(rat)this.rr(c,inset,inset,w,h,Math.min(2*s,Math.min(w,h)/2));
   else if(T.shape==='round'){const rr=Math.max(0,Math.min(Math.min(w,h)/2,isFinite(+T.radiusMm)&&+T.radiusMm>0?+T.radiusMm*s:Math.min(w,h)*.18));this.rr(c,inset,inset,w,h,rr)}
