@@ -2648,3 +2648,30 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
  .hd-home .hd-split .hd-div{display:none}
  .hd-home .hd-graph-card .hd-legend-hint{margin-left:0;flex-basis:100%}
 }
+
+/* ===== BETA STEP 5: layered glass + ambient light ===== */
+:root{
+ --mx-glass-bg:color-mix(in srgb,var(--bg) 78%,transparent);
+ --mx-glass-card:color-mix(in srgb,var(--sf) 88%,transparent);
+ --mx-glass-edge:color-mix(in srgb,var(--ink) 9%,var(--ln));
+ --mx-glass-sheen:color-mix(in srgb,var(--sf) 38%,transparent);
+ --mx-ambient:color-mix(in srgb,var(--ok) 24%,transparent);
+}
+/* Layered glass only on header, bottom nav, bottom sheet and popups; cards, lists and bars stay solid. */
+@media screen{
+ header,nav,#sheet,.mx-dlg-card,.mx-menu-card,.mx-cal-card,.ldcpop-card,.ldmove-card{
+  -webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2);
+ }
+ header,nav{background-color:var(--mx-glass-bg);background-image:linear-gradient(180deg,var(--mx-glass-sheen),transparent 62%);border-color:var(--mx-glass-edge)}
+ #sheet{background-color:color-mix(in srgb,var(--bg) 88%,transparent);background-image:linear-gradient(180deg,var(--mx-glass-sheen),transparent 46%);outline:1px solid var(--mx-glass-edge);outline-offset:-1px}
+ .mx-dlg-card,.mx-menu-card,.mx-cal-card,.ldcpop-card,.ldmove-card{background-color:var(--mx-glass-card);background-image:linear-gradient(180deg,var(--mx-glass-sheen),transparent 58%);border-color:var(--mx-glass-edge)}
+ .stkb,.rchip,.hb,.gb,.buy,.calcbar,.scanbar,#cbar{background:var(--sf);-webkit-backdrop-filter:none;backdrop-filter:none}
+ /* Ambient light: one soft green glow behind the Home overview card and New Bill button only. */
+ .hd-home .hero2.hd-hero{box-shadow:0 0 40px 2px var(--mx-ambient),var(--sh2)}
+ nav a.fab{box-shadow:0 12px 28px color-mix(in srgb,var(--b) 55%,transparent),0 0 28px 3px var(--mx-ambient)}
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+ header,nav,#sheet,.mx-dlg-card,.mx-menu-card,.mx-cal-card,.ldcpop-card,.ldmove-card{background-image:none;-webkit-backdrop-filter:none;backdrop-filter:none}
+ header,nav,.mx-dlg-card,.mx-menu-card,.mx-cal-card,.ldcpop-card,.ldmove-card{background-color:var(--sf)}
+ #sheet{background-color:var(--bg)}
+}
