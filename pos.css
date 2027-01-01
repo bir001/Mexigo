@@ -435,10 +435,8 @@ header>.ib,header .hr{position:relative;z-index:2}
 .hd-split small{display:block;opacity:.8;font-size:12px}
 .hd-split strong{display:block;font:700 clamp(22px,5.8vw,28px) Sora;line-height:1.15;margin-top:0;color:inherit;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hd-split .hd-div{flex:none;width:1px;background:color-mix(in srgb,var(--gold) 38%,transparent)}
-.hd-hero .hrow{gap:8px;margin-bottom:8px}
+.hd-hero .hrow{gap:8px;margin-bottom:0}
 .hd-hero .hrow span{padding:4px 8px;font-size:12px}
-.hd-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;border-radius:999px;background:color-mix(in srgb,var(--gold) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 26%,transparent);color:inherit;font-weight:700;font-size:13px;line-height:1}
-.hd-link:active{transform:scale(.97)}
 .hd-home{padding-bottom:0}
 .hd-sec{display:flex;justify-content:space-between;align-items:baseline;margin:16px 8px 8px;font:700 14px Sora;text-transform:uppercase;letter-spacing:.06em;color:var(--mut)}
 .hd-sec a{text-transform:none;letter-spacing:0;font:700 13px 'Plus Jakarta Sans';color:var(--b);cursor:pointer}
@@ -2465,8 +2463,7 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .hd-home .hd-split small{display:block;font:var(--mx-font-caption);line-height:1.5;opacity:.9;margin-bottom:8px}
 .hd-home .hd-split strong{display:block;font:var(--mx-font-display);line-height:1.2;color:inherit;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 .hd-home .hd-split .hd-div{flex:none;width:1px;background:color-mix(in srgb,var(--gold) 38%,transparent)}
-.hd-home .hd-hero .hrow{gap:8px;margin-bottom:16px}
-.hd-home .hd-link{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 16px;width:auto;border-radius:999px;background:color-mix(in srgb,var(--gold) 12%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--gold) 26%,transparent);color:inherit;font-weight:700;font-size:13px;line-height:1}
+.hd-home .hd-hero .hrow{gap:8px;margin-bottom:0}
 .hd-home .hd-sec{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:48px;margin:16px 8px 8px;font:var(--mx-font-caption);letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 .hd-home .hd-sec a{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 8px;margin-right:-8px;text-transform:none;letter-spacing:0;font:var(--mx-font-caption);color:var(--b);white-space:nowrap}
 .hd-home .bl-more-sec{font:var(--mx-font-caption);letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:16px 8px 8px}
