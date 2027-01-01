@@ -151,6 +151,7 @@ V.home=()=>{const D=DB.d,sp=homeSpan(HP),s=summary(sp),low=D.prods.filter(p=>p.s
   ${homeTile('qr','UPI QR Setup',"MexigoAccess.go('upiqr','allowCustomUpiQr')")}
   ${homeTile('printer','Printers',"go('settings/connect')")}
   ${homeTile('store','Stock',"go('stock')")}
+  ${homeTile('tag','Stock Labels',"Label.open()")}
  </div></div>
  <div class="panel card hd-chart hd-graph-card" id="hdGraphCard">${hdGraphBody()}</div>
  ${low.length?`<div class="hd-alert" onclick="go('stock')"><span class="hd-ic">${I('alert',18)}</span><div><b>${low.length} item${low.length===1?'':'s'} low on stock</b><small>${esc(low.slice(0,3).map(p=>p.name).join(', '))}${low.length>3?'…':''}</small></div>${I('right',16)}</div>`:''}</div>`};

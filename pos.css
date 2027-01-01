@@ -936,10 +936,6 @@ body.calcmode{padding-bottom:0}
 .ldplan{flex:none;display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:99px;border:1px solid var(--ln);background:var(--sf);color:var(--mut);font:700 12px/1 'Plus Jakarta Sans',system-ui,sans-serif;white-space:nowrap}
 .ldplan.on{color:var(--gold);border-color:color-mix(in srgb,var(--gold) 50%,var(--ln))}
 .ldsub{margin:3px 0 0;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ldbt{position:relative;flex:none;width:44px;height:44px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);display:grid;place-items:center}
-.ldbt:active{background:var(--bg2)}
-.lddot{position:absolute;top:7px;right:7px;width:9px;height:9px;border-radius:50%;border:2px solid var(--sf);background:var(--mut)}
-.lddot.ok{background:var(--ok)}.lddot.bad{background:var(--bad)}.lddot.warn{background:var(--gold)}
 .ldacts{margin:0 0 12px}
 .ldnew{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;height:48px;min-height:48px;border:0;border-radius:16px;background:var(--grad);color:#fff;font:800 15px Sora,system-ui,sans-serif;box-shadow:var(--sh);cursor:pointer}
 .ldnew:active{transform:scale(.99)}
