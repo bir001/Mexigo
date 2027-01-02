@@ -89,7 +89,7 @@ function dsLine(i){const gross=dsNum((+i.qty||0)*(+i.rate||0)),pct=(i.discPct!==
 function dsInvItem(i){i=i||{};const qty=i.qty!==undefined?+i.qty||0:1,rate=+i.rate||0,gross=qty*rate,
  gst=+((i.gst!==undefined&&i.gst!==null)?i.gst:((+i.cgst||0)+(+i.sgst||0)+(+i.igst||0)))||0,
  discPct=(i.discPct!==undefined&&i.discPct!==null&&i.discPct!=='')?+i.discPct||0:(gross?Math.min(100,(+i.disc||0)/gross*100):0);
- return{name:i.name||'',hsn:i.hsn||'',qty,rate,discPct,gst,cgst:gst/2,sgst:gst/2,igst:0}}
+ return{name:i.name||'',hsn:i.hsn||'',qty,rate,discPct,gst,cgst:gst/2,sgst:gst/2,igst:0,unit:i.unit||''}}
 function dsTotals(items){let gross=0,disc=0,taxable=0,cgst=0,sgst=0,igst=0,tax=0,total=0;(items||[]).forEach(i=>{const l=dsLine(i);gross+=l.gross;disc+=l.disc;taxable+=l.taxable;cgst+=l.cgst;sgst+=l.sgst;igst+=l.igst;tax+=l.tax;total+=l.amount});return{gross:dsNum(gross),disc:dsNum(disc),taxable:dsNum(taxable),cgst:dsNum(cgst),sgst:dsNum(sgst),igst:dsNum(igst),tax:dsNum(tax),total:dsNum(total)}}
 function dsCreditLine(i){const taxable=dsNum((+i.qty||0)*(+i.rate||0)),cgst=dsNum(taxable*(+i.cgst||0)/100),sgst=dsNum(taxable*(+i.sgst||0)/100),igst=dsNum(taxable*(+i.igst||0)/100),tax=dsNum(cgst+sgst+igst);return{taxable,cgst,sgst,igst,tax,amount:dsNum(taxable+tax)}}
 function dsCreditTotals(items){let taxable=0,cgst=0,sgst=0,igst=0,tax=0,total=0;(items||[]).forEach(i=>{const l=dsCreditLine(i);taxable+=l.taxable;cgst+=l.cgst;sgst+=l.sgst;igst+=l.igst;tax+=l.tax;total+=l.amount});return{taxable:dsNum(taxable),cgst:dsNum(cgst),sgst:dsNum(sgst),igst:dsNum(igst),tax:dsNum(tax),total:dsNum(total)}}
@@ -242,6 +242,77 @@ const A4_QUOTE_CSS=`
 .totals .totalrow td{font-size:13px}
 .qnote{margin-top:4px}`;
 
+const INV_CSS=`
+.inv-title{text-align:center;margin:0 0 2.2mm}
+.inv-title h1{margin:0;font:700 15px Arial,Helvetica,sans-serif;letter-spacing:.02em;text-align:center;text-transform:none}
+.inv-box{border:1px solid #000;width:100%;box-sizing:border-box}
+.inv-box .top{display:flex;align-items:stretch;border-bottom:1px solid #000}
+.inv-box .top-left{width:53%;flex:none;border-right:1px solid #000}
+.inv-box .top-right{width:47%;flex:1;min-width:0;padding:2mm 2.2mm;vertical-align:top}
+.inv-box .sub{padding:1.6mm 2mm;border-bottom:1px solid #000;font-size:9px;line-height:1.32;overflow-wrap:anywhere;word-wrap:break-word}
+.inv-box .top-left .sub:last-child{border-bottom:0}
+.inv-box .cap{font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.7mm}
+.inv-box .shopname{font-size:12px;font-weight:700;line-height:1.2;margin-bottom:.6mm}
+.inv-box .pname{font-size:10px;font-weight:700;margin-bottom:.4mm}
+.inv-box .addr{white-space:normal;overflow-wrap:anywhere;word-wrap:break-word}
+.inv-box .top.compact{display:flex;justify-content:space-between;align-items:flex-start;padding:1.6mm 2mm;font-size:9px;line-height:1.32}
+.inv-box .compact-left,.inv-box .compact-right{min-width:0;overflow-wrap:anywhere;word-wrap:break-word}
+.inv-box .compact-right{text-align:right}
+.meta-grid{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
+.meta-grid td{border:1px solid #000;padding:1.3mm 1.6mm;vertical-align:top;font-size:8.6px;line-height:1.25;overflow-wrap:anywhere;word-wrap:break-word}
+.meta-grid td:first-child{border-left:0}
+.meta-grid td:last-child{border-right:0}
+.meta-grid tr:first-child td{border-top:0}
+.meta-grid tr:last-child td{border-bottom:0}
+.meta-grid .mk{display:block;font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+.meta-grid .mv{display:block;font-weight:700;overflow-wrap:anywhere;word-wrap:break-word}
+.termsdel{padding:1.6mm 0 0;margin-top:1.2mm;border-top:1px solid #000;font-size:9px;line-height:1.32;overflow-wrap:anywhere;word-wrap:break-word}
+.inv-items{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
+.inv-items th,.inv-items td{border:1px solid #000;padding:1.5mm 1.3mm;vertical-align:top;font-size:8.8px;line-height:1.32;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
+.inv-items th{border-top:0;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;text-align:left}
+.inv-items th:first-child,.inv-items td:first-child{border-left:0}
+.inv-items th:last-child,.inv-items td:last-child{border-right:0}
+.inv-items .c{text-align:center}
+.inv-items .r{text-align:right}
+.inv-items .desc{font-weight:500}
+.inv-items tr.taxrow td,.inv-items tr.totalrow td{font-size:8.6px;padding-top:1.2mm;padding-bottom:1.2mm}
+.inv-items tr.totalrow td{font-weight:700}
+.inv-items tr.fillrow td{padding:0;border-top:0}
+.words{display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;border-top:1px solid #000;padding:1.8mm 2mm;font-size:9px;line-height:1.32}
+.words .eoe{font-weight:700;white-space:nowrap;font-size:9px}
+.hsnsec{border-top:1px solid #000;padding:1.8mm 2mm 0}
+.hsntable{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:.8mm}
+.hsntable th,.hsntable td{border:1px solid #000;padding:1.2mm 1.1mm;font-size:8.3px;line-height:1.25;vertical-align:top;overflow-wrap:anywhere;word-wrap:break-word}
+.hsntable th{font-size:7.5px;font-weight:700;text-transform:uppercase;text-align:left}
+.hsntable .r{text-align:right}
+.hsntable .c{text-align:center}
+.hsntable tr.totalrow td{font-weight:700}
+.taxwords{border-top:1px solid #000;margin:.8mm -2mm 0;padding:1.6mm 2mm;font-size:9px;line-height:1.32}
+.taxwords b{display:block;margin-top:.4mm}
+.bottom{display:flex;align-items:stretch;border-top:1px solid #000;font-size:9px;line-height:1.34}
+.bottom .bot-left{width:54%;flex:none;border-right:1px solid #000;padding:1.8mm 2mm}
+.bottom .bot-right{width:46%;flex:1;min-width:0;padding:1.8mm 2mm}
+.panline{margin-bottom:1.2mm;font-size:9px}
+.declaration .cap{margin-bottom:.5mm}
+.bank{margin-bottom:1.4mm}
+.bank div{line-height:1.38}
+.upiwrap{margin:1.2mm 0 1mm}
+.qrsvg{width:26mm;height:26mm;padding:1mm;border:1px solid #000;background:#fff;box-sizing:border-box}
+.qrsvg svg{display:block;width:100%;height:100%}
+.upiqr-img{width:26mm;height:26mm;object-fit:contain;border:1px solid #000;background:#fff;display:block}
+.upiid{font-size:8.2px;margin-top:.5mm;overflow-wrap:anywhere}
+.sign{margin-top:.8mm}
+.sign .for{text-align:right;font-weight:700;font-size:9.4px}
+.sign .signspace{height:22mm}
+.sign .sig{text-align:right;font-size:9px}
+.inv-below{padding:1.6mm 2mm 0;font-size:8.4px;line-height:1.35;text-align:center}
+.inv-below .juris{text-align:left}
+@media print{
+ .page{page-break-after:always;break-after:page}
+ .page:last-child{page-break-after:auto;break-after:auto}
+ .inv-items tr{page-break-inside:avoid;break-inside:avoid}
+}
+`;
 const Doc={
  /* Template registry — future admin templates plug in here. */
  templates:{tally:{name:'Tally Standard'}},
@@ -273,10 +344,10 @@ const Doc={
    const discPct=Math.max(0,+((i.discPct!==undefined&&i.discPct!==null)?i.discPct:(i.disc||0)));
    const gst=+((i.gst!==undefined&&i.gst!==null)?i.gst:((+i.cgst||0)+(+i.sgst||0)+(+i.igst||0)));
    const gross=qty*rate,disc=gross*discPct/100,taxable=Math.max(0,gross-disc),tax=taxable*gst/100;
-   const it={name:i.name||'Item',hsn:i.hsn||'',unit:i.unit||'PCS',qty,rate,discPct,gst,disc,taxable,tax,amount:r2(taxable+tax),
+   const it={name:String(i.name||'').trim(),hsn:String(i.hsn||'').trim(),unit:String(i.unit||'').trim(),qty,rate,discPct,gst,disc,taxable,tax,amount:r2(taxable+tax),
     cgst:inter?0:r2(tax/2),sgst:inter?0:r2(tax/2),igst:inter?r2(tax):0};
    items.push(it);
-   const key=(it.hsn||'—')+'|'+gst,g=groups[key]||(groups[key]={hsn:it.hsn||'—',gst,taxable:0,tax:0,cgst:0,sgst:0,igst:0});
+   const key=(it.hsn||'')+'|'+gst,g=groups[key]||(groups[key]={hsn:it.hsn||'',gst,taxable:0,tax:0,cgst:0,sgst:0,igst:0});
    g.taxable+=taxable;g.tax+=tax;g.cgst+=it.cgst;g.sgst+=it.sgst;g.igst+=it.igst;
   });
   const groupList=Object.values(groups),raw=r2(items.reduce((a,i)=>a+i.amount,0)),grand=Math.round(raw);
@@ -288,41 +359,154 @@ const Doc={
  },
  invoiceHTML(inv,shop,qr,tplId='tally'){
   inv=inv||{};shop=shop||{};tplId=tplId||'tally';const c=this._calc(inv,shop),s=shop;
-  const shopState=this._stateLabel(c.shopCode,s.state||''),posState=this._stateLabel(c.posCode||c.shopCode,s.state||'');
+  const clean=v=>String(v===undefined||v===null?'':v).replace(/^\s+|\s+$/g,'');
+  const fmtDate=v=>{const x=clean(v);if(!x)return'';return /^\d{4}-\d{2}-\d{2}/.test(x)?this._date(x.slice(0,10)):x};
+  const N=v=>this._n(v), pct=v=>String(Math.round((+v||0)*100)/100);
+  const panOf=g=>{const m=clean(g).toUpperCase().match(/^\d{2}([A-Z]{5}\d{4}[A-Z])[0-9A-Z]Z[0-9A-Z]$/);return m?m[1]:''};
+  const stInfo=(code,extra)=>{
+   const cc=this._stateCode(code)||'',nm=cc?(IN_STATE_NAMES[cc]||''):'',ex=clean(extra),exNm=ex&&!/^\d+$/.test(ex)?ex:'',name=nm||exNm;
+   if(name&&cc)return 'State Name: '+name+', Code: '+cc;
+   if(cc)return 'State Code: '+cc;
+   if(name)return 'State Name: '+name;
+   return '';
+  };
+  const shopCode=this._stateCode(s.stateCode||s.state)||this._gstState(s.gstin);
+  const shopStateExtra=clean(s.state);
+  const shopState=stInfo(shopCode,shopStateExtra);
+  const shopStateName=shopCode?(IN_STATE_NAMES[shopCode]||(!/^\d+$/.test(shopStateExtra)?shopStateExtra:'')):(!/^\d+$/.test(shopStateExtra)?shopStateExtra:'');
   const sameC=inv.sameConsignee!==false;
-  const shipCode=sameC?(c.posCode||c.shopCode):(this._stateCode(inv.shipState)||c.posCode||c.shopCode);
-  const shipState=this._stateLabel(shipCode,s.state||'');
-  const shipName=sameC?(inv.party||'—'):(inv.consignee||'—');
-  const shipAddr=sameC?inv.addr:inv.shipAddr;
-  const shipGstin=sameC?inv.gstin:inv.consigneeGstin;
-  const pct=v=>String(Math.round((+v||0)*100)/100);
-  const meta=[['Invoice No.',inv.no||'—'],['Dated',this._date(inv.date)],['Delivery Note',inv.deliveryNote||'—'],['Mode/Terms of Payment',inv.pay||inv.mode||'—'],["Buyer's Order No.",inv.orderNo||'—'],['Dispatch through',inv.dispatch||'—'],['Destination',inv.destination||inv.pos||'—']];
-  const rows=c.items.map((i,k)=>`<tr><td class="c">${k+1}</td><td><b>${esc(i.name)}</b></td><td class="c">${esc(i.hsn||'—')}</td><td class="r">${this._n(i.qty)}</td><td class="r">${this._n(i.rate)}</td><td class="c">${esc(i.unit)}</td><td class="r">${i.discPct?pct(i.discPct)+'%':'—'}</td><td class="r">${this._n(i.amount)}</td></tr>`).join('')||`<tr><td colspan="8" class="c">No items</td></tr>`;
-  const taxRows=c.groupList.filter(g=>+g.gst>0).map(g=>c.inter
-   ?`<tr class="taxrow"><td colspan="7" class="r">IGST @ ${pct(g.gst)}%</td><td class="r">${this._n(g.igst)}</td></tr>`
-   :`<tr class="taxrow"><td colspan="7" class="r">CGST @ ${pct(g.gst/2)}%</td><td class="r">${this._n(g.cgst)}</td></tr><tr class="taxrow"><td colspan="7" class="r">SGST @ ${pct(g.gst/2)}%</td><td class="r">${this._n(g.sgst)}</td></tr>`).join('');
-  const hsnHead=c.inter?'<th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">IGST Rate</th><th class="r">IGST Amount</th><th class="r">Total Tax</th>':'<th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">CGST Rate</th><th class="r">CGST Amount</th><th class="r">SGST Rate</th><th class="r">SGST Amount</th><th class="r">Total Tax</th>';
+  const buyerCode=this._stateCode(inv.pos||inv.state)||this._gstState(inv.gstin);
+  const buyerState=stInfo(buyerCode,inv.state);
+  const shipCode=sameC?buyerCode:(this._stateCode(inv.shipState)||this._gstState(inv.consigneeGstin));
+  const shipState=stInfo(shipCode,inv.shipState);
+  const sellerName=clean(s.name),sellerAddr=clean(s.addr),sellerPhone=clean(s.phone),sellerGstin=clean(s.gstin),sellerEmail=clean(s.email);
+  const sellerHtml=`<div class="sub seller"><div class="cap">Seller</div>${sellerName?`<div class="shopname">${esc(sellerName)}</div>`:''}${sellerAddr?`<div class="addr">${this._nl(sellerAddr)}</div>`:''}${sellerPhone?`<div><b>Phone:</b> ${esc(sellerPhone)}</div>`:''}${sellerGstin?`<div><b>GSTIN/UIN:</b> ${esc(sellerGstin)}</div>`:''}${shopState?`<div>${esc(shopState)}</div>`:''}${sellerEmail?`<div><b>E-Mail:</b> ${esc(sellerEmail)}</div>`:''}</div>`;
+  const partyBlock=(cap,name,addr,gstin,state,phone)=>`<div class="sub"><div class="cap">${cap}</div>${name?`<div class="pname">${esc(name)}</div>`:''}${addr?`<div class="addr">${this._nl(addr)}</div>`:''}${gstin?`<div><b>GSTIN/UIN:</b> ${esc(gstin)}</div>`:''}${state?`<div>${esc(state)}</div>`:''}${phone?`<div><b>Phone:</b> ${esc(phone)}</div>`:''}</div>`;
+  const shipName=sameC?clean(inv.party):clean(inv.consignee),shipAddr=sameC?clean(inv.addr):clean(inv.shipAddr),shipGstin=sameC?clean(inv.gstin):clean(inv.consigneeGstin);
+  const consigneeHtml=partyBlock('Consignee (Ship to)',shipName,shipAddr,shipGstin,shipState,'');
+  const buyerHtml=partyBlock('Buyer (Bill to)',clean(inv.party),clean(inv.addr),clean(inv.gstin),buyerState,clean(inv.phone));
+  const invNo=clean(inv.no),dated=fmtDate(inv.date);
+  const deliveryNote=clean(inv.deliveryNote||inv.deliveryNoteNo);
+  const payTerms=clean(inv.pay||inv.mode||inv.paymentTerms||inv.paymentMode);
+  const refNo=clean(inv.referenceNo||inv.refNo||inv.reference),refDate=fmtDate(inv.referenceDate||inv.refDate);
+  const refVal=[refNo,refDate].filter(Boolean).join(' & ');
+  const otherRefs=clean(inv.otherReferences||inv.otherRef||inv.otherRefs);
+  const orderNo=clean(inv.orderNo||inv.buyerOrderNo||inv.poNo),orderDate=fmtDate(inv.orderDate||inv.buyerOrderDate||inv.poDate);
+  const dispatchDoc=clean(inv.dispatchDocNo||inv.dispatchNo||inv.dispatchDoc),deliveryNoteDate=fmtDate(inv.deliveryNoteDate);
+  const dispatchedThrough=clean(inv.dispatchedThrough||inv.dispatch||inv.transport||inv.transporter),destination=clean(inv.destination);
+  const metaPairs=[
+   [['Invoice No.',invNo],['Dated',dated]],
+   [['Delivery Note',deliveryNote],['Mode/Terms of Payment',payTerms]],
+   [['Reference No. & Date',refVal],['Other References',otherRefs]],
+   [["Buyer's Order No.",orderNo],['Dated',orderDate]],
+   [['Dispatch Doc No.',dispatchDoc],['Delivery Note Date',deliveryNoteDate]],
+   [['Dispatched through',dispatchedThrough],['Destination',destination]]
+  ];
+  const metaHtml=metaPairs.map(pair=>{
+   const cells=pair.map(([l,v])=>({l,v:clean(v)}));
+   if(!cells.some(x=>x.v))return'';
+   return '<tr>'+cells.map(x=>x.v?`<td><span class="mk">${esc(x.l)}</span><span class="mv">${esc(x.v)}</span></td>`:'<td></td>').join('')+'</tr>';
+  }).join('');
+  const savedTerms=clean(s.terms||inv.terms);
+  const deliveryTerms=clean(inv.deliveryTerms||s.deliveryTerms||inv.note)||((savedTerms&&!/jurisdiction/i.test(savedTerms))?savedTerms:'');
+  const fullTop=`<div class="top"><div class="top-left">${sellerHtml}${consigneeHtml}${buyerHtml}</div><div class="top-right"><table class="meta-grid"><tbody>${metaHtml}</tbody></table>${deliveryTerms?`<div class="termsdel"><div class="cap">Terms of Delivery</div><div>${this._nl(deliveryTerms)}</div></div>`:''}</div></div>`;
+  const compactTop=`<div class="top compact"><div class="compact-left">${sellerName?`<b>${esc(sellerName)}</b>`:''}${sellerGstin?`<div><b>GSTIN/UIN:</b> ${esc(sellerGstin)}</div>`:''}</div><div class="compact-right">${invNo?`<div><b>Invoice No.:</b> ${esc(invNo)}</div>`:''}${dated?`<div><b>Dated:</b> ${esc(dated)}</div>`:''}</div></div>`;
+  const numRows=(v)=>{const x=+v||0;return this._n(x)};
+  const itemRows=c.items.map((i,k)=>{
+   const qs=numRows(i.qty),rs=numRows(i.rate),as=numRows(i.amount);
+   const html=`<tr class="itemrow"><td class="c">${k+1}</td><td class="desc">${esc(i.name)}</td><td class="c">${esc(i.hsn)}</td><td class="r">${qs}</td><td class="r">${rs}</td><td class="c">${esc(i.unit)}</td><td class="r">${as}</td></tr>`;
+   const lines=Math.max(hdLines(i.name,38),hdLines(i.hsn,9),hdLines(qs,7),hdLines(rs,10),hdLines(i.unit,5),hdLines(as,12),1);
+   return{html,h:3.6+lines*3.2};
+  });
+  const taxRows=[];
+  if(c.taxTotal>0){
+   if(c.inter){const gs=c.groupList.filter(g=>+g.gst>0);taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">IGST${gs.length===1?' @ '+pct(gs[0].gst)+'%':''}</td><td class="r">${N(c.igst)}</td></tr>`)}
+   else{const gs=c.groupList.filter(g=>+g.gst>0),one=gs.every(g=>+g.gst===+gs[0].gst),rl=gs.length&&one?' @ '+pct(gs[0].gst/2)+'%':'';taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">CGST${rl}</td><td class="r">${N(c.cgst)}</td></tr>`);taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">SGST/UTGST${rl}</td><td class="r">${N(c.sgst)}</td></tr>`)}
+  }
+  taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">Round Off</td><td class="r">${N(c.roundOff)}</td></tr>`);
+  taxRows.push(`<tr class="totalrow"><td colspan="3" class="r">Total</td><td class="r">${numRows(c.qty)}</td><td colspan="2"></td><td class="r">${N(c.grand)}</td></tr>`);
+  const taxRowsHtml=taxRows.join('');
+  const hsnHead=c.inter
+   ?`<tr><th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">IGST Rate</th><th class="r">IGST Amount</th><th class="r">Total Tax Amount</th></tr>`
+   :`<tr><th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">CGST Rate</th><th class="r">CGST Amount</th><th class="r">SGST/UTGST Rate</th><th class="r">SGST/UTGST Amount</th><th class="r">Total Tax Amount</th></tr>`;
   const hsnRows=c.groupList.map(g=>c.inter
-   ?`<tr><td class="c">${esc(g.hsn)}</td><td class="r">${this._n(g.taxable)}</td><td class="r">${pct(g.gst)}%</td><td class="r">${this._n(g.igst)}</td><td class="r">${this._n(g.tax)}</td></tr>`
-   :`<tr><td class="c">${esc(g.hsn)}</td><td class="r">${this._n(g.taxable)}</td><td class="r">${pct(g.gst/2)}%</td><td class="r">${this._n(g.cgst)}</td><td class="r">${pct(g.gst/2)}%</td><td class="r">${this._n(g.sgst)}</td><td class="r">${this._n(g.tax)}</td></tr>`).join('')||`<tr><td colspan="7" class="c">—</td></tr>`;
+   ?`<tr><td>${esc(g.hsn)}</td><td class="r">${N(g.taxable)}</td><td class="r">${pct(g.gst)}%</td><td class="r">${N(g.igst)}</td><td class="r">${N(g.tax)}</td></tr>`
+   :`<tr><td>${esc(g.hsn)}</td><td class="r">${N(g.taxable)}</td><td class="r">${pct(g.gst/2)}%</td><td class="r">${N(g.cgst)}</td><td class="r">${pct(g.gst/2)}%</td><td class="r">${N(g.sgst)}</td><td class="r">${N(g.tax)}</td></tr>`).join('')||`<tr><td colspan="${c.inter?5:7}" class="c"></td></tr>`;
   const hsnTotal=c.inter
-   ?`<tr class="totalrow"><td>Total</td><td class="r">${this._n(c.taxable)}</td><td></td><td class="r">${this._n(c.igst)}</td><td class="r">${this._n(c.taxTotal)}</td></tr>`
-   :`<tr class="totalrow"><td>Total</td><td class="r">${this._n(c.taxable)}</td><td></td><td class="r">${this._n(c.cgst)}</td><td></td><td class="r">${this._n(c.sgst)}</td><td class="r">${this._n(c.taxTotal)}</td></tr>`;
-  const upiId=inv.upiId||s.upiId||'';
-  const upiBlock=upiId?`<div class="upiwrap"><div class="cap">UPI QR</div>${qr?`<div class="qrsvg">${qr}</div>`:''}<div class="upiid">${esc(upiId)}${c.grand?' • '+this._amt(c.grand):''}</div></div>`:'';
-  const bank=[['Bank',inv.bankName||s.bankName||'—'],['A/c No.',inv.bankAcc||s.bankAcc||'—'],['IFSC',inv.bankIfsc||s.bankIfsc||'—'],['Branch',inv.bankBranch||s.bankBranch||'—']];
-  const decl=s.declaration||'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
-  const terms=inv.terms||s.terms||'Goods once sold will not be taken back. Subject to local jurisdiction.';
-  return`<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(inv.no?'Tax Invoice '+inv.no:'Tax Invoice')}</title><style>${A4_CSS}${docPrintCss('A4')}</style></head><body><div class="page">
-<div class="box title"><h1>TAX INVOICE</h1><div class="orig">(ORIGINAL FOR RECIPIENT)</div></div>
-<div class="box two"><div class="cell"><div class="shopname">${esc(s.name||'My Shop')}</div><div>${this._nl(s.addr)}</div><div>GSTIN: <b>${esc(s.gstin||'—')}</b></div><div>State: ${esc(shopState)}</div><div>${s.phone?'Phone: '+esc(s.phone):''}${s.phone&&s.email?' · ':''}${s.email?'Email: '+esc(s.email):''}</div></div><div class="cell"><table class="meta">${meta.map(([k,v])=>`<tr><td class="mk">${esc(k)}</td><td>${esc(v)}</td></tr>`).join('')}</table></div></div>
-<div class="box two"><div class="cell"><div class="subbox"><div class="cap">Consignee (Ship to)</div><b>${esc(shipName)}</b><div>${this._nl(shipAddr)}</div><div>GSTIN: ${esc(shipGstin||'—')}</div><div>State: ${esc(shipState)}</div></div><div class="subbox"><div class="cap">Buyer (Bill to)</div><b>${esc(inv.party||'—')}</b><div>${this._nl(inv.addr)}</div><div>GSTIN: ${esc(inv.gstin||'—')}</div><div>State: ${esc(posState)}</div></div><div class="cap" style="margin-top:4px">Place of Supply</div><div>${esc(posState)}</div></div><div class="cell"><div class="cap">Terms of Delivery</div><div>${this._nl(inv.deliveryTerms||s.deliveryTerms||'As per agreed terms.')}</div></div></div>
-<table class="items"><thead><tr><th class="c">Sl</th><th>Description of Goods</th><th>HSN/SAC</th><th class="r">Quantity</th><th class="r">Rate</th><th class="c">per</th><th class="r">Disc %</th><th class="r">Amount</th></tr></thead><tbody>${rows}${taxRows}<tr class="taxrow"><td colspan="7" class="r">Round Off</td><td class="r">${this._n(c.roundOff)}</td></tr><tr class="totalrow"><td colspan="3" class="r">Total</td><td class="r">${this._n(c.qty)}</td><td colspan="3"></td><td class="r">${this._n(c.grand)}</td></tr></tbody></table>
-<div class="box words"><span>Amount Chargeable (in words)</span><b>${esc(rupeesInWords(c.grand))}</b></div>
-<div class="box hsn"><div class="cell"><div class="cap">HSN / SAC Tax Summary</div><table><thead><tr>${hsnHead}</tr></thead><tbody>${hsnRows}${hsnTotal}</tbody></table></div><div class="taxwords"><span>Tax Amount (in words)</span><b>${esc(rupeesInWords(c.taxTotal))}</b></div></div>
-<div class="box two"><div class="cell"><div class="cap">Company's Bank Details</div>${bank.map(([k,v])=>`<div>${esc(k)}: <b>${esc(v)}</b></div>`).join('')}${upiBlock}<div class="cap" style="margin-top:5px">Declaration</div><div>${this._nl(decl)}</div><div class="cap" style="margin-top:5px">Terms &amp; Conditions</div><div>${this._nl(terms)}</div></div><div class="cell sign"><div class="for">for ${esc(s.name||'My Shop')}</div><div class="signspace"></div><div class="sig">Authorised Signatory</div></div></div>
-<div class="last">This is a Computer Generated Invoice</div>
-</div></body></html>`;
+   ?`<tr class="totalrow"><td>Total</td><td class="r">${N(c.taxable)}</td><td></td><td class="r">${N(c.igst)}</td><td class="r">${N(c.taxTotal)}</td></tr>`
+   :`<tr class="totalrow"><td>Total</td><td class="r">${N(c.taxable)}</td><td></td><td class="r">${N(c.cgst)}</td><td></td><td class="r">${N(c.sgst)}</td><td class="r">${N(c.taxTotal)}</td></tr>`;
+  const wordsHtml=`<div class="words"><div class="wtext"><div class="cap">Amount Chargeable (in words)</div><b>${esc(rupeesInWords(c.grand))}</b></div><div class="eoe">E. & O.E</div></div>`;
+  const hsnHtml=`<div class="hsnsec"><div class="cap">HSN / SAC Tax Summary</div><table class="hsntable"><thead>${hsnHead}</thead><tbody>${hsnRows}${hsnTotal}</tbody></table></div><div class="taxwords"><span class="cap">Tax Amount (in words)</span><b>${esc(rupeesInWords(c.taxTotal))}</b></div>`;
+  const upiId=clean(inv.upiId||s.upiId),upiImg=qr||clean(s.upiQr);
+  const upiHtml=(upiId||qr||clean(s.upiQr))?`<div class="upiwrap"><div class="cap">UPI QR</div>${qr?`<div class="qrsvg">${qr}</div>`:(clean(s.upiQr)?`<img class="upiqr-img" src="${esc(s.upiQr)}" alt="UPI QR">`:'')}${upiId?`<div class="upiid">${esc(upiId)}${c.grand?' • '+esc(this._amt(c.grand)):''}</div>`:''}</div>`:'';
+  const bankFields=[['Bank Name',clean(inv.bankName||s.bankName)],['A/c No.',clean(inv.bankAcc||s.bankAcc)],['IFSC Code',clean(inv.bankIfsc||s.bankIfsc)],['Branch',clean(inv.bankBranch||s.bankBranch)]].filter(x=>x[1]);
+  const bankHtml=bankFields.length?`<div class="bank"><div class="cap">Company's Bank Details</div>${bankFields.map(([l,v])=>`<div><b>${esc(l)}:</b> ${esc(v)}</div>`).join('')}</div>`:'';
+  const pan=clean(s.pan||inv.pan)||panOf(s.gstin);
+  const panHtml=pan?`<div class="panline"><b>Company's PAN:</b> ${esc(pan)}</div>`:'';
+  const decl=clean(s.declaration||inv.declaration)||'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
+  const bottomHtml=`<div class="bottom"><div class="bot-left">${panHtml}<div class="declaration"><div class="cap">Declaration</div><div>${this._nl(decl)}</div></div></div><div class="bot-right">${bankHtml}${upiHtml}<div class="sign"><div class="for">${sellerName?'for '+esc(sellerName):''}</div><div class="signspace"></div><div class="sig">Authorised Signatory</div></div></div></div>`;
+  let juris='';const jraw=clean(inv.jurisdiction||s.jurisdiction);
+  if(jraw)juris=/jurisdiction/i.test(jraw)?jraw:('Subject to '+jraw+' Jurisdiction');
+  else if(savedTerms&&/jurisdiction/i.test(savedTerms))juris=savedTerms;
+  else if(shopStateName)juris='Subject to '+shopStateName+' Jurisdiction';
+  const belowHtml=`<div class="inv-below">${juris?`<div class="juris">${this._nl(juris)}</div>`:''}<div class="cgen">This is a Computer Generated Invoice</div></div>`;
+  /* Estimate A4 heights in millimetres so printing and on-screen preview use the same page breaks. */
+  function hdLines(text,cols){return String(text||'').split(/\r?\n/).reduce((n,l)=>n+Math.max(1,Math.ceil(String(l).length/cols)),0)}
+  const lineH=3.45,capH=4.4,padH=3.2,blockH=n=>capH+n*lineH+padH;
+  const sellerLines=(sellerName?hdLines(sellerName,24)*1.25:0)+(sellerAddr?hdLines(sellerAddr,46):0)+(sellerPhone?hdLines('Phone: '+sellerPhone,46):0)+(sellerGstin?hdLines('GSTIN/UIN: '+sellerGstin,46):0)+(shopState?hdLines(shopState,46):0)+(sellerEmail?hdLines('E-Mail: '+sellerEmail,46):0);
+  const consLines=(shipName?hdLines(shipName,24)*1.1:0)+(shipAddr?hdLines(shipAddr,46):0)+(shipGstin?hdLines('GSTIN/UIN: '+shipGstin,46):0)+(shipState?hdLines(shipState,46):0);
+  const buyerLines=(clean(inv.party)?hdLines(clean(inv.party),24)*1.1:0)+(clean(inv.addr)?hdLines(clean(inv.addr),46):0)+(clean(inv.gstin)?hdLines('GSTIN/UIN: '+clean(inv.gstin),46):0)+(buyerState?hdLines(buyerState,46):0)+(clean(inv.phone)?hdLines('Phone: '+clean(inv.phone),46):0);
+  const leftH=blockH(sellerLines)+blockH(consLines)+blockH(buyerLines);
+  const metaRowsH=metaPairs.reduce((sum,pair)=>{
+   const cells=pair.map(([l,v])=>({l,v:clean(v)}));
+   if(!cells.some(x=>x.v))return sum;
+   return sum+Math.max(...cells.map(x=>x.v?(2.6+2.48+Math.max(1,hdLines(x.v,50))*2.84+0.3):2.6));
+  },0);
+  const termsLines=deliveryTerms?hdLines(deliveryTerms,38):0;
+  const rightH=metaRowsH+(termsLines?capH+termsLines*lineH+3:0)+4;
+  const topH=Math.max(leftH,rightH,24)+3,titleH=9.5,thH=7.5,compactH=15;
+  const wordsH=capH+Math.max(1,hdLines(rupeesInWords(c.grand),120))*lineH+padH;
+  const hsnH=capH+8.5+(c.groupList.length+1)*5.4+padH;
+  const taxWordsH=capH+lineH+padH;
+  const declLines=hdLines(decl,45);
+  const botLeftH=(pan?5:0)+capH+declLines*lineH+padH;
+  const botBankH=bankFields.length?(capH+bankFields.length*lineH+2):0;
+  const botUpiH=(upiId||qr||clean(s.upiQr))?(capH+30+2.5):0;
+  const botRightH=botBankH+botUpiH+capH+22+4+2;
+  const bottomH=Math.max(botLeftH,botRightH)+padH;
+  const belowH=(juris?hdLines(juris,110)*lineH:0)+5+4;
+  const endH=taxRows.length*6+wordsH+hsnH+taxWordsH+bottomH+belowH+8;
+  const margin=(typeof docMarginMm==='function')?docMarginMm('A4'):12;
+  const usable=297-2*Math.max(0,Math.min(40,+margin||0));
+  const firstAvail=Math.max(25,usable-titleH-topH-thH-2);
+  const contAvail=Math.max(25,usable-titleH-compactH-thH-2);
+  const chunks=[];let idx=0,pno=0;
+  while(idx<itemRows.length){
+   const isFirst=pno===0,avail=isFirst?firstAvail:contAvail;
+   let remH=0;for(let j=idx;j<itemRows.length;j++)remH+=itemRows[j].h;
+   if(remH+endH<=avail){chunks.push({rows:itemRows.slice(idx),first:isFirst,last:true});idx=itemRows.length}
+   else if(itemRows.length-idx===1){chunks.push({rows:[itemRows[idx]],first:isFirst,last:true});idx++}
+   else{
+    let h=0,taken=0;
+    for(let j=idx;j<itemRows.length-1;j++){if(h+itemRows[j].h<=avail){h+=itemRows[j].h;taken++}else break}
+    if(taken===0)taken=1;
+    chunks.push({rows:itemRows.slice(idx,idx+taken),first:isFirst,last:false});idx+=taken;
+   }
+   pno++;
+  }
+  if(!chunks.length)chunks.push({rows:[],first:true,last:true});
+  const colgroup='<colgroup><col style="width:6%"><col style="width:38%"><col style="width:13%"><col style="width:11%"><col style="width:12%"><col style="width:7%"><col style="width:13%"></colgroup>';
+  const itemsHead='<thead><tr><th class="c">Sl No.</th><th>Description of Goods</th><th class="c">HSN/SAC</th><th class="r">Quantity</th><th class="r">Rate</th><th class="c">per</th><th class="r">Amount</th></tr></thead>';
+  const title='<div class="inv-title"><h1>Tax Invoice</h1></div>';
+  const css=(typeof docPrintCss==='function')?docPrintCss('A4'):'';
+  const pages=chunks.map(ch=>{
+   const rowsH=ch.rows.reduce((a,r)=>a+r.h,0),topUsed=ch.first?topH:compactH,endUsed=ch.last?endH:0;
+   const fillH=Math.max(0,usable-titleH-topUsed-thH-rowsH-endUsed-1);
+   const filler=fillH>1?`<tr class="fillrow">${Array.from({length:7},()=>`<td style="height:${fillH.toFixed(1)}mm"></td>`).join('')}</tr>`:'';
+   const table=`<table class="inv-items">${colgroup}${itemsHead}<tbody>${ch.rows.map(r=>r.html).join('')}${filler}${ch.last?taxRowsHtml:''}</tbody></table>`;
+   return `<div class="page inv-page">${title}<div class="inv-box">${ch.first?fullTop:compactTop}${table}${ch.last?`${wordsHtml}${hsnHtml}${bottomHtml}`:''}</div>${ch.last?belowHtml:''}</div>`;
+  }).join('');
+  return `<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(invNo?'Tax Invoice '+invNo:'Tax Invoice')}</title><style>${A4_CSS}${INV_CSS}${css}</style></head><body>${pages}</body></html>`;
  },
  /* Tally-style A4 quotation. Shares the invoice page CSS, totals, state and
     rupees-in-words helpers; the QR SVG is generated by the caller. */
@@ -394,7 +578,7 @@ function dsFitPreview(){const f=$('#dsPreview');if(!f||f.tagName!=='IFRAME')retu
  f.style.width='794px';f.style.height=h+'px';f.style.transform='scale('+sc+')';f.style.transformOrigin='top left';
  wrap.style.height=Math.round(h*sc)+'px'}
 async function dsInvHtmlFull(d,shop){const s=shop||dsShop(),upi=d.upiId||s.upiId||'';let qr='';
- if(upi){try{const c=dsInvTotals(d),uri='upi://pay?pa='+encodeURIComponent(upi)+'&pn='+encodeURIComponent(d.upiName||s.name||'Payee')+'&am='+(+c.grand||0).toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Invoice '+(d.no||''));if(typeof Barcode!=='undefined'&&Barcode.qrSvg)qr=await Barcode.qrSvg(uri)}catch(e){}}
+ if(upi){try{const c=Doc._calc(d,s),uri='upi://pay?pa='+encodeURIComponent(upi)+'&pn='+encodeURIComponent(d.upiName||s.name||'Payee')+'&am='+(+c.grand||0).toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Invoice '+(d.no||''));if(typeof Barcode!=='undefined'&&Barcode.qrSvg)qr=await Barcode.qrSvg(uri)}catch(e){}}
  return Doc.invoiceHTML(d,s,qr)}
 async function dsQuoteHtmlFull(d,shop){const s=shop||dsShop(),upi=d.upiId||s.upiId||'';let qr='';
  if(upi){try{const c=Doc._calc(d,s),uri='upi://pay?pa='+encodeURIComponent(upi)+'&pn='+encodeURIComponent(d.upiName||s.name||'Payee')+'&am='+(+c.grand||0).toFixed(2)+'&cu=INR&tn='+encodeURIComponent('Quotation '+(d.no||''));if(typeof Barcode!=='undefined'&&Barcode.qrSvg)qr=await Barcode.qrSvg(uri)}catch(e){}}
