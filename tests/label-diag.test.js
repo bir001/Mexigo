@@ -9,577 +9,562 @@ const vm = require('node:vm');
 const ROOT = path.join(__dirname, '..');
 const read = f => fs.readFileSync(path.join(ROOT, f), 'utf8');
 
-const CP_KEYS = ['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpPrintDir','lpX','lpY','lpGap','lpDelay','lpCalW','lpCalH'];
-const CP_DEF = {
-  lpLang: 'auto', lpDpi: 203, lpSpeed: 2, lpDensity: 8, lpPrintMode: 'dt',
-  lpSensor: 'auto', lpPrintDir: 0, lpX: 0, lpY: 0, lpGap: 0, lpDelay: 250, lpCalW: 50, lpCalH: 25
+const F_FIELDS = [
+  ['speed', 'Speed', '3'], ['density', 'Density (0-15)', '8'], ['width', 'Width (mm)', '100'],
+  ['height', 'Height (mm)', '15'], ['sensor', 'Media sensor', 'GAP'], ['gap', 'Gap (mm)', '3'],
+  ['gapoff', 'Gap offset (mm)', '0'], ['ribbon', 'Ribbon', 'Keep'], ['dir', 'Direction', '0'],
+  ['refx', 'Reference X (dots)', '0'], ['refy', 'Reference Y (dots)', '0'], ['offset', 'Offset (mm)', '0'],
+  ['shift', 'Shift Y (dots)', '0'], ['shiftx', 'Shift X (dots)', '0'], ['post', 'Post-print action', 'TEAR'],
+  ['head', 'Head-up sensor', 'Keep'], ['reprint', 'Reprint after error', 'Keep'],
+  ['page', 'Code page', 'Keep'], ['country', 'Country code', 'Keep'], ['maxlen', 'Maximum length (mm)', '']
+];
+const F_DEFAULTS = Object.fromEntries(F_FIELDS.map(([id,,def]) => [id, def]));
+const SELECT_OPTIONS = {
+  sensor: ['GAP', 'BLINE', 'CONTINUOUS'],
+  ribbon: ['Keep', 'ON', 'OFF'],
+  dir: ['0', '1'],
+  post: ['TEAR', 'PEEL', 'CUTTER', 'NONE'],
+  head: ['Keep', 'ON', 'OFF'],
+  reprint: ['Keep', 'ON', 'OFF'],
+  page: ['Keep', '1252', '850', '437', 'UTF-8'],
+  country: ['Keep', '001', '061', '044'],
+  model: ['Gobbler XP-T451B', '4BARCODE 4B-2054TH', 'Xprinter XP-T451B', 'Xprinter XP-420B', 'Xprinter XP-460B', 'TSC TTP-244 Pro', 'TSC TE244', 'TSC DA210', 'Other TSPL printer', 'Zebra GK420t', 'Zebra GC420t', 'Zebra ZD220', 'Zebra ZD230', 'Other ZPL printer (203 dpi)']
 };
-const CP_LANGS = [['auto','Auto'],['tspl','TSPL'],['zpl','ZPL'],['cpcl','CPCL'],['epl','EPL'],['escpos','ESC/POS']];
-const CP_SENSORS = [['auto','Auto-detect'],['gap','Gap'],['black','Black mark'],['cont','Continuous']];
-const num = (v, d) => { const n = +v; return Number.isFinite(n) ? n : d; };
 
-function normProfile(src) {
-  const p = Object.assign({}, CP_DEF);
-  CP_KEYS.forEach(k => { if (src && src[k] !== undefined) p[k] = src[k]; });
-  p.lpLang = CP_LANGS.some(x => x[0] === p.lpLang) ? p.lpLang : 'auto';
-  p.lpDpi = +p.lpDpi === 300 ? 300 : 203;
-  p.lpSpeed = Math.max(1, Math.min(12, Math.round(num(p.lpSpeed, 2))));
-  p.lpDensity = Math.max(0, Math.min(30, Math.round(num(p.lpDensity, 8))));
-  p.lpPrintMode = p.lpPrintMode === 'tt' ? 'tt' : 'dt';
-  p.lpSensor = CP_SENSORS.some(x => x[0] === p.lpSensor) ? p.lpSensor : 'auto';
-  p.lpPrintDir = +p.lpPrintDir === 180 ? 180 : 0;
-  p.lpX = num(p.lpX, 0); p.lpY = num(p.lpY, 0); p.lpGap = num(p.lpGap, 0);
-  p.lpDelay = Math.max(0, Math.min(10000, Math.round(num(p.lpDelay, 250))));
-  p.lpCalW = Math.max(10, num(p.lpCalW, 50)); p.lpCalH = Math.max(5, num(p.lpCalH, 25));
-  return p;
+function makeEl(id, opts = {}) {
+  const allowed = opts.allowed;
+  let value = opts.value === undefined ? '' : String(opts.value);
+  const el = {
+    id, tagName: opts.tagName || 'INPUT', hidden: !!opts.hidden,
+    innerHTML: '', textContent: opts.textContent || '', style: {},
+    dataset: opts.dataset || {},
+    listeners: {},
+    addEventListener(type, fn) { (this.listeners[type] = this.listeners[type] || []).push(fn); },
+    querySelectorAll() { return []; }
+  };
+  if (opts.select) {
+    el.tagName = 'SELECT';
+    Object.defineProperty(el, 'value', {
+      get() { return value; },
+      set(x) { const s = String(x); value = allowed.includes(s) ? s : ''; }
+    });
+  } else {
+    el.value = value;
+  }
+  if (opts.classList) el.classList = opts.classList;
+  if (opts.options) el.options = opts.options;
+  if (opts.selectedOptions) el.selectedOptions = opts.selectedOptions;
+  return el;
 }
 
 function loadDiag(opts = {}) {
-  const calls = {
-    printerConnect: 0, render: 0, go: [], wizard: [], autoCalibrate: [], testPrint: [],
-    persist: [], dbSave: 0, toast: [], sheet: [], confirm: [], prompt: [], downloads: [], shared: []
+  const calls = { sent: [], alerts: [], shared: [], connect: [], status: 0, devices: 0, writes: [], modelChanges: 0 };
+  const storage = new Map(Object.entries(opts.storage || {}));
+  const localStorage = {
+    getItem(k) { return storage.has(k) ? storage.get(k) : null; },
+    setItem(k, val) { const s = String(val); storage.set(k, s); calls.writes.push([k, s]); },
+    removeItem(k) { storage.delete(k); }
   };
-  const profiles = (opts.profiles || []).map(p => Object.assign({}, p));
-  const store = { printProfiles: profiles };
-  const calStore = opts.calStore || {};
-  const dbSet = Object.assign({
-    conn: 'bt', pname: 'XP-80', lpLang: 'tspl', lpDpi: 203, lpSpeed: 2, lpDensity: 8,
-    lpPrintMode: 'dt', lpSensor: 'auto', lpX: 0.5, lpY: -1, lpGap: 3, lpDelay: 250,
-    lpCalW: 50, lpCalH: 25, upiId: 'secret@upi', token: 'SECRET-TOKEN', email: 'owner@example.com'
-  }, opts.set || {});
-  const labelsBefore = [{ id: 'keep-label', name: 'Keep' }];
-  const state = {
-    promptValue: opts.promptValue === undefined ? 'My Preset' : opts.promptValue,
-    confirmValue: opts.confirmValue === undefined ? true : opts.confirmValue,
-    share: opts.share,
-    canShare: opts.canShare
-  };
-  class FakeBlob {
-    constructor(parts, o) { this.parts = parts || []; this.type = (o && o.type) || ''; }
-    async text() { return this.parts.map(String).join(''); }
-  }
-  class FakeFile extends FakeBlob {
-    constructor(parts, name, o) { super(parts, o); this.name = name; }
-  }
-  const nav = {};
-  if (state.share !== false) nav.share = async payload => {
-    if (state.share === false) throw new Error('share unsupported');
-    calls.shared.push(payload);
-    if (opts.shareThrows) throw opts.shareThrows;
-  };
-  if (state.canShare !== undefined) nav.canShare = payload => state.canShare;
-  const fileInput = { value: '' };
+  const values = Object.assign({}, F_DEFAULTS, opts.values || {});
+  const elements = {};
+  F_FIELDS.forEach(([id]) => {
+    const select = Object.prototype.hasOwnProperty.call(SELECT_OPTIONS, id);
+    elements[id] = makeEl(id, { select, allowed: SELECT_OPTIONS[id] || [], value: values[id], tagName: select ? 'SELECT' : 'INPUT' });
+  });
+  const modelValue = opts.model || '4BARCODE 4B-2054TH';
+  elements.model = makeEl('model', { select: true, allowed: SELECT_OPTIONS.model, value: modelValue, tagName: 'SELECT' });
+  elements.model.onchange = () => { calls.modelChanges++; };
+  elements.dev = makeEl('dev', { value: opts.dev || '', tagName: 'SELECT' });
+  elements.ldg_saved = makeEl('ldg_saved', { value: opts.savedProfileValue || '0', tagName: 'SELECT' });
+  elements.code = makeEl('code', { tagName: 'TEXTAREA', value: '' });
+  elements.cmd = makeEl('cmd', { tagName: 'TEXTAREA', value: '' });
+  elements.msg = makeEl('msg', { tagName: 'SPAN', textContent: 'Not connected' });
+  elements.dot = makeEl('dot', { tagName: 'SPAN' });
+  elements.web = makeEl('web', { tagName: 'DIV', hidden: true });
+  elements.size = makeEl('size', { tagName: 'SPAN' });
+  elements.form = makeEl('form', { tagName: 'DIV' });
+
+  const tabEls = [
+    makeEl('stage', { hidden: false, dataset: { tab: 'home' } }),
+    makeEl('sec_home', { hidden: false, dataset: { tab: 'home' } }),
+    makeEl('sec_set', { hidden: true, dataset: { tab: 'set' } }),
+    makeEl('sec_con', { hidden: true, dataset: { tab: 'con' } })
+  ];
+  const navButtons = ['home', 'set', 'con'].map(t => {
+    const b = makeEl('nav_' + t, { tagName: 'BUTTON', dataset: { t } });
+    const classes = new Set();
+    b.classList = {
+      toggle(name, on) { if (on) classes.add(name); else classes.delete(name); },
+      contains(name) { return classes.has(name); }
+    };
+    return b;
+  });
+  elements.ldg = makeEl('ldg', { tagName: 'DIV' });
+  elements.ldg.querySelectorAll = sel => sel === '[data-tab]' ? tabEls : sel === '.ldg-tabs button' ? navButtons : [];
+
   const document = {
-    getElementById: id => id === 'ldi_import_file' ? fileInput : null,
-    createElement: () => ({ style: {}, click() {} })
+    getElementById(id) { return Object.prototype.hasOwnProperty.call(elements, id) ? elements[id] : null; },
+    querySelectorAll() { return []; }
   };
+  const callsForAndroid = {
+    devices: () => { calls.devices++; return JSON.stringify(opts.devices || []); },
+    connect: mac => { calls.connect.push(mac); },
+    send: b64 => { calls.sent.push(b64); },
+    status: () => { calls.status++; },
+    share: text => { calls.shared.push(text); }
+  };
+  const android = opts.noAndroid ? undefined : (opts.android || callsForAndroid);
   const sb = {
-    console, Date, Math, JSON, Promise, Number, String, Object, Array, Blob: FakeBlob, File: FakeFile,
-    navigator: nav,
-    document,
-    V: {},
-    DB: {
-      d: { set: dbSet, labels: labelsBefore },
-      save() { calls.dbSave++; }
-    },
-    esc: s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-    I: (name) => `[${name}]`,
-    render() { calls.render++; },
-    go(route) { calls.go.push(route); },
-    printerConnect() { calls.printerConnect++; },
-    Native: opts.native || { on: false },
-    Thermal: opts.thermal || {},
-    btState: opts.btState || (() => ({ k: 'none' })),
-    toast(m) { calls.toast.push(String(m)); },
-    openSheet(html) { calls.sheet.push(String(html)); },
-    closeAll() {},
-    mxPrompt: async (msg, def) => { calls.prompt.push({ msg, def }); return state.promptValue; },
-    mxConfirm: async (msg, o) => { calls.confirm.push({ msg, opts: o }); return state.confirmValue; },
-    Save: { blob(name, blob) { calls.downloads.push({ name, blob }); } },
-    LD: {
-      profileList() { return profiles.slice(); },
-      profileSaveStore(a, id) {
-        calls.persist.push({ names: (a || []).map(x => x.name), id: id || '' });
-        store.printProfiles = (a || []).slice(0, 5);
-        profiles.splice(0, profiles.length, ...store.printProfiles);
-        if (id) store.printProfileId = id;
-      }
-    },
-    LabelPrint: {
-      profile: src => normProfile(src),
-      wizard(T) { calls.wizard.push(T); },
-      autoCalibrate(T) { calls.autoCalibrate.push(T); },
-      testPrint(T) { calls.testPrint.push(T); },
-      testLabel(w, h, T) { return Object.assign({}, T, { w, h, ruler: true }); },
-      calKey: (w, h) => Number(w) + 'x' + Number(h),
-      getCalStore: () => calStore,
-      saveCalStore: o => { const copy = Object.assign({}, o); Object.keys(calStore).forEach(k => delete calStore[k]); Object.assign(calStore, copy); }
-    }
+    console, Date, Math, JSON, Promise, Number, String, Object, Array, Buffer,
+    btoa: s => Buffer.from(String(s), 'latin1').toString('base64'),
+    localStorage, document, V: {}, AFTER: {},
+    setTimeout: fn => { fn(); return 0; }, clearTimeout() {},
+    alert: m => { calls.alerts.push(String(m)); }
   };
-  sb.LP_LANGS = CP_LANGS; sb.LP_SENSORS = CP_SENSORS;
-  sb.QSIZES = [[100,15],[100,12],[92,15],[92,12],[90,15],[90,12],[63,11],[50,50],[50,25],[38,25]];
+  if (android) sb.Android = android;
+  sb.window = sb;
   sb.globalThis = sb;
   const ctx = vm.createContext(sb);
   vm.runInContext(read('labeldiag.js'), ctx, { filename: 'labeldiag.js' });
-  return { sb, calls, profiles, store, calStore, dbSet, labels: labelsBefore, setPrompt: v => { state.promptValue = v; }, setConfirm: v => { state.confirmValue = v; }, setShare: v => { state.share = v; }, setCanShare: v => { state.canShare = v; } };
+  return {
+    sb, calls, storage, els: elements, tabEls, navButtons,
+    set(id, val) { elements[id].value = String(val); },
+    decoded(index = -1) { const b = calls.sent.at(index); return b === undefined ? '' : Buffer.from(b, 'base64').toString('latin1'); },
+    rawDecoded(index = -1) { const b = calls.sent.at(index); return b === undefined ? null : Buffer.from(b, 'base64'); }
+  };
 }
 
-function loadPrintIntegration(opts = {}) {
-  const storage = new Map();
-  const localStorage = {
-    getItem: k => storage.has(k) ? storage.get(k) : null,
-    setItem: (k, v) => storage.set(k, String(v)),
-    removeItem: k => storage.delete(k)
-  };
-  const sent = [];
-  let rendered = null;
-  const sb = {
-    console, Date, Math, JSON, Number, String, Object, Array, Promise, Uint8Array, TextEncoder,
-    setTimeout, clearTimeout,
-    localStorage, V: {},
-    DB: {
-      d: { set: Object.assign({ lpLang: 'escpos', lpDpi: 203, lpSpeed: 2, lpDensity: 8, lpPrintMode: 'dt', lpSensor: 'auto', lpPrintDir: 0, lpX: 0, lpY: 0, lpGap: 0, lpDelay: 250, lpCalW: 50, lpCalH: 25 }, opts.set || {}) },
-      save() {}
-    },
-    toast() {},
-    Thermal: { send: async bytes => { sent.push(bytes); } },
-    printerOk: async () => true,
-    printerReady: () => true,
-    printerPrompt() {},
-    printerSaveSaved() {},
-    document: { createElement: () => ({ getContext: () => ({}), width: 0, height: 0 }) },
-    LD: {
-      sampleVars: () => ({}),
-      vars: () => ({}),
-      bitmap: async (label, vars, dpi) => { rendered = { w: label.w, h: label.h, dpi }; return {}; },
-      bits: () => ({ W: 8, H: 8, rb: 1, d: new Uint8Array([255]) }),
-      fitCv: cv => cv
-    }
-  };
-  sb.globalThis = sb;
-  const ctx = vm.createContext(sb);
-  vm.runInContext(read('print.js'), ctx, { filename: 'print.js' });
-  const LP = vm.runInContext('LabelPrint', ctx);
-  return { sb, LP, storage, sent, rendered: () => rendered };
-}
+const TSPL_DEFAULT = [
+  'SIZE 100 mm,15 mm', 'GAP 3 mm,0 mm', 'SPEED 3', 'DENSITY 8',
+  'SET PEEL OFF', 'SET CUTTER OFF', 'SET TEAR ON', 'DIRECTION 0',
+  'REFERENCE 0,0', 'OFFSET 0 mm', 'SHIFT 0,0'
+].join('\r\n');
 
-test('Label Diagnostic is a real route with Home Quick Access tile and cache v235', () => {
-  const { sb } = loadDiag();
+test('Route, cache version, preview and original three-tab order are present', () => {
+  const { sb } = loadDiag({ noAndroid: true });
   assert.equal(typeof sb.V.labeldiag, 'function');
-  const start = read('reports.js').indexOf('<div class="hd-sec">Quick Access</div>');
-  const end = read('reports.js').indexOf('id="hdGraphCard"', start);
-  assert.ok(start >= 0 && end > start);
-  assert.match(read('reports.js').slice(start, end), /\$\{homeTile\('sliders','Label Diagnostic',"go\('labeldiag'\)"\)\}/);
-  assert.match(read('index.html'), /<script src="labeldiag\.js\?v=235"><\/script>/);
-  assert.match(read('sw.js'), /const V='235'/);
+  assert.equal(typeof sb.AFTER.labeldiag, 'function');
+  assert.match(read('index.html'), /<script src="labeldiag\.js\?v=236"><\/script>/);
+  assert.match(read('sw.js'), /const V='236'/);
   assert.match(read('sw.js'), /'labeldiag\.js'/);
-});
-
-test('Connection status only reports Connected from a live link and never exposes RawBT', () => {
-  let env = loadDiag({ set: { conn: 'browser' } });
-  let html = env.sb.V.labeldiag();
-  assert.match(html, /System print dialog/);
-  assert.doesNotMatch(html, /<b>Connected<\/b>/);
-  assert.doesNotMatch(html, /\bReady\b/i);
-
-  env = loadDiag({ set: { conn: 'bt' }, thermal: { ch: null, dev: { gatt: { connected: false } } } });
-  assert.match(env.sb.V.labeldiag(), /<b>Not connected<\/b>/);
-  assert.doesNotMatch(env.sb.V.labeldiag(), /<b>Connected<\/b>/);
-
-  env = loadDiag({ set: { conn: 'bt' }, thermal: { ch: {}, dev: { gatt: { connected: true } } } });
-  assert.match(env.sb.V.labeldiag(), /<b>Connected<\/b>/);
-  env = loadDiag({ set: { conn: 'usb' }, thermal: { usb: { opened: true } } });
-  assert.match(env.sb.V.labeldiag(), /<b>Connected<\/b>/);
-
-  env = loadDiag({ set: { conn: 'rawbt', pname: 'Old' } });
-  html = env.sb.V.labeldiag();
-  assert.doesNotMatch(html, /rawbt/i);
-  assert.doesNotMatch(html, /<b>Connected<\/b>/);
-  assert.doesNotMatch(read('labeldiag.js'), /rawbt/i);
-
-  env = loadDiag({
-    native: { on: true, printer: () => ({ name: 'BT Printer', type: 'bt' }) },
-    btState: () => ({ k: 'warn' })
-  });
-  html = env.sb.V.labeldiag();
-  assert.match(html, /Saved printer/);
-  assert.doesNotMatch(html, /<b>Connected<\/b>/);
-  env = loadDiag({
-    native: { on: true, printer: () => ({ name: 'BT Printer', type: 'bt' }) },
-    btState: () => ({ k: 'ok' })
-  });
-  assert.match(env.sb.V.labeldiag(), /<b>Connected<\/b>/);
-});
-
-test('Screen is compact: status row, preset selector, three tools, collapsible fields and one Save', () => {
-  const { sb } = loadDiag();
+  assert.match(read('reports.js'), /\$\{homeTile\('sliders','Label Diagnostic',"go\('labeldiag'\)"\)\}/);
   const html = sb.V.labeldiag();
-  assert.match(html, /labeldiag-status/);
-  assert.match(html, /class="btn b sm" onclick="printerConnect\(\)"/);
-  assert.match(html, /4BARCODE 4B-2054TH/);
-  assert.match(html, /4Barcode 4B-2054TH|4BARCODE 4B-2054TH/);
-  assert.match(html, /<option value="tspl" selected>TSPL/);
-  assert.match(html, /0\/5 saved/);
-  assert.match(html, /<details class="set-adv labeldiag-settings"/);
-  assert.match(html, /<summary>Label settings<\/summary>/);
-  assert.match(html, /Alignment wizard/);
-  assert.match(html, /Auto-calibrate/);
-  assert.match(html, /Ruler label/);
-  assert.doesNotMatch(html, /Current label profile/);
-  assert.doesNotMatch(html, /\bchk\b/);
-  assert.doesNotMatch(html, /[\u0900-\u097F]/);
+  assert.match(html, /<h1>Label Diagnostic<\/h1>/);
+  assert.match(html, /<div id="state"><span id="dot"><\/span><span id="msg">Not connected<\/span><\/div>/);
+  assert.match(html, /id="web">Needs the Android app<\/div>/);
+  assert.match(html, />MEXIGO<\/text>/);
+  assert.doesNotMatch(html, />VS<\/text>/);
+  assert.match(html, /aria-label="Label preview"/);
+  assert.match(html, /<span id="size">100 × 15 mm, gap 3 mm<\/span>/);
+  const nav = /<nav class="ldg-tabs"[\s\S]*?<\/nav>/.exec(html);
+  assert.ok(nav, 'tab nav exists');
+  const tabs = [...nav[0].matchAll(/<button data-t="([^"]+)">([^<]+)<\/button>/g)].map(m => [m[1], m[2]]);
+  assert.deepEqual(tabs, [['home', 'Printer'], ['set', 'Settings'], ['con', 'Console']]);
+  const order = [
+    'id="stage"', 'Printer model', 'id="model"', 'Connection', 'id="dev"',
+    'onclick="connect()"', 'onclick="getStatus()"', 'Printer functions',
+    'onclick="calibrate()"', 'onclick="testPage()"', 'onclick="feed()"', 'onclick="restart()"',
+    '>Configuration<', 'id="form"', 'onclick="send(config())"', 'onclick="save()"',
+    'Remote support', 'onclick="shareCfg()"', 'id="code"', 'onclick="importCfg()"',
+    'Command tool', 'id="cmd"', 'onclick="run()"'
+  ];
+  let pos = -1;
+  order.forEach(part => { const next = html.indexOf(part, pos + 1); assert.ok(next > pos, 'order: ' + part); pos = next; });
+  ['Printer', 'Settings', 'Console', 'Connect', 'Get status', 'Calibrate sensor', 'Print test page',
+    'Feed one label', 'Restart printer', 'Apply to printer', 'Save profile', 'Share my settings',
+    'Import settings', 'Send command'].forEach(label => assert.ok(html.includes(label), label));
   assert.doesNotMatch(html, /rawbt/i);
-
-  const labels = ['Label size','Printer language','Width (mm)','Height (mm)','Gap (mm)','DPI','Print mode','Media sensor','Speed','Darkness','X offset (mm)','Y offset (mm)','Delay (ms)'];
-  labels.forEach(l => assert.match(html, new RegExp(l.replace(/[()]/g, '\\$&'))));
-  const fields = ['ldi_size','ldi_lang','ldi_w','ldi_h','ldi_gap','ldi_dpi','ldi_mode','ldi_sensor','ldi_speed','ldi_density','ldi_x','ldi_y','ldi_delay'];
-  fields.forEach(id => assert.match(html, new RegExp('id="' + id + '"')));
-  assert.match(html, /id="ldi_size"[\s\S]*100 × 15 mm/);
-  assert.match(html, /value="custom"[^>]*>Custom size/);
-  const saveButtons = [...html.matchAll(/<button\b[^>]*onclick="labelDiagSave\(\)"[^>]*>([\s\S]*?)<\/button>/g)];
-  assert.equal(saveButtons.length, 1, 'single Save button');
-  assert.match(saveButtons[0][1], /Save/);
-  const handlers = [...html.matchAll(/onclick="([^"]+)"/g)].map(m => m[1]);
-  assert.ok(handlers.every(h => h && !/^#|void\(/.test(h)), 'no dummy handlers');
-  assert.ok(handlers.includes('labelDiagWizard()'));
-  assert.ok(handlers.includes('labelDiagAutoCalibrate()'));
-  assert.ok(handlers.includes('labelDiagRuler()'));
+  assert.doesNotMatch(html, /\.chk\b/);
+  assert.doesNotMatch(html, /Install the APK/i);
 });
 
-test('Edits stay in memory until Save and tools receive the selected values', () => {
-  const { sb, calls, profiles, dbSet, labels } = loadDiag();
-  sb.labelDiagSelect('builtin_4barcode_4b2054th');
-  sb.labelDiagEdit('lpLang', 'zpl');
-  sb.labelDiagEdit('lpDpi', '300');
-  sb.labelDiagEdit('lpSpeed', '7');
-  sb.labelDiagEdit('lpDensity', '12');
-  sb.labelDiagEdit('lpSensor', 'black');
-  sb.labelDiagEdit('lpCalW', '80');
-  sb.labelDiagEdit('lpCalH', '40');
-  sb.labelDiagEdit('lpGap', '2.5');
-  sb.labelDiagEdit('lpX', '1.5');
-  sb.labelDiagEdit('lpY', '-2');
-  sb.labelDiagEdit('lpDelay', '400');
+test('Every original model and Settings field/default is rendered in the original order', () => {
+  const { sb } = loadDiag({ storage: { cfg3: JSON.stringify({ speed: '6', width: '80', sensor: 'BLINE', maxlen: '50' }) } });
+  const html = sb.V.labeldiag();
+  const models = [
+    'Gobbler XP-T451B', '4BARCODE 4B-2054TH', 'Xprinter XP-T451B', 'Xprinter XP-420B', 'Xprinter XP-460B',
+    'TSC TTP-244 Pro', 'TSC TE244', 'TSC DA210', 'Other TSPL printer',
+    'Zebra GK420t', 'Zebra GC420t', 'Zebra ZD220', 'Zebra ZD230', 'Other ZPL printer (203 dpi)'
+  ];
+  let last = -1;
+  models.forEach(m => { const at = html.indexOf('>' + m + '<'); assert.ok(at > last, 'model order: ' + m); last = at; });
+  assert.match(html, /<optgroup label="TSPL">/);
+  assert.match(html, /<optgroup label="ZPL">/);
 
-  // Nothing persisted just by editing.
-  assert.equal(profiles.length, 0);
-  assert.equal(calls.persist.length, 0);
-  assert.equal(calls.dbSave, 0);
-  assert.equal(dbSet.lpLang, 'tspl');
-  assert.equal(dbSet.lpDpi, 203);
+  let fpos = -1;
+  F_FIELDS.forEach(([id, label]) => {
+    const labelAt = html.indexOf('>' + label);
+    assert.ok(labelAt > fpos, 'field order: ' + label);
+    fpos = labelAt;
+    assert.match(html, new RegExp('id="' + id + '"'));
+  });
+  assert.match(html, /<select id="sensor" data-native>/);
+  assert.match(html, /<select id="model" data-native>/);
+  assert.match(html, /id="speed"[^>]*value="6"/);
+  assert.match(html, /id="width"[^>]*value="80"/);
+  assert.match(html, /id="maxlen"[^>]*value="50"/);
+  assert.match(html, /<select id="sensor" data-native><option>GAP<\/option><option selected>BLINE<\/option><option>CONTINUOUS<\/option><\/select>/);
+  assert.match(html, /<span id="size">80 × 15 mm, gap 3 mm<\/span>/);
+  assert.match(html, /<option data-l="TSPL" selected>Gobbler XP-T451B<\/option>/);
+  assert.ok(html.includes('<select id="post" data-native><option selected>TEAR</option><option>PEEL</option><option>CUTTER</option><option>NONE</option></select>'));
+  const savedModel = loadDiag({ storage: { model: 'Zebra ZD230' } });
+  assert.match(savedModel.sb.V.labeldiag(), /<option data-l="ZPL" selected>Zebra ZD230<\/option>/);
+  assert.match(read('labeldiag.js'), /F=\[\['speed','Speed',3\],\['density','Density \(0-15\)',8\]/);
+});
 
-  sb.labelDiagWizard();
-  sb.labelDiagAutoCalibrate();
-  sb.labelDiagRuler();
-  assert.equal(calls.wizard.length, 1);
-  assert.equal(calls.autoCalibrate.length, 1);
-  assert.equal(calls.testPrint.length, 1);
-  for (const T of [calls.wizard[0], calls.autoCalibrate[0], calls.testPrint[0]]) {
-    assert.equal(T.lpLang, 'zpl');
-    assert.equal(T.lpDpi, 300);
-    assert.equal(T.lpSpeed, 7);
-    assert.equal(T.lpDensity, 12);
-    assert.equal(T.lpSensor, 'black');
-    assert.equal(T.w, 80);
-    assert.equal(T.h, 40);
-    assert.equal(T.lpCalW, 80);
-    assert.equal(T.lpCalH, 40);
-    assert.equal(T.lpGap, 2.5);
-    assert.equal(T.lpX, 1.5);
-    assert.equal(T.lpY, -2);
-    assert.equal(T.lpDelay, 400);
-    assert.equal(T.lpInline, true);
+test('Init applies saved values, loads devices, selects Printer and keeps tabs south of bottom nav', () => {
+  const { sb, els, tabEls, navButtons, storage } = loadDiag({
+    devices: [{ name: 'Zebra <BT>', mac: 'AA:BB' }],
+    storage: { cfg3: JSON.stringify({ width: '60', gap: '2' }) },
+    savedProfileValue: '0'
+  });
+  sb.AFTER.labeldiag();
+  assert.equal(els.width.value, '60');
+  assert.equal(els.gap.value, '2');
+  assert.equal(els.size.textContent, '60 × 15 mm, gap 2 mm');
+  assert.equal(els.dev.innerHTML, '<option value="AA:BB">Zebra BT></option>');
+  assert.equal(els.web.hidden, true);
+  assert.equal(tabEls[0].hidden, false);
+  assert.equal(tabEls[2].hidden, true);
+  assert.equal(navButtons[0].classList.contains('on'), true);
+  assert.equal(navButtons[1].classList.contains('on'), false);
+  sb.tab('set');
+  assert.equal(tabEls[2].hidden, false);
+  assert.equal(tabEls[0].hidden, true);
+  assert.equal(navButtons[1].classList.contains('on'), true);
+  assert.equal(typeof els.model.onchange, 'function');
+  els.model.value = 'Zebra GC420t';
+  els.model.onchange();
+  assert.equal(storage.get('model'), 'Zebra GC420t');
+});
+
+test('TSPL configuration matches the original command lines and optional fields', () => {
+  const env = loadDiag();
+  assert.equal(env.sb.config(), TSPL_DEFAULT);
+
+  env.set('sensor', 'BLINE');
+  env.set('width', '100'); env.set('height', '50'); env.set('gap', '2'); env.set('gapoff', '1');
+  env.set('speed', '6'); env.set('density', '12'); env.set('post', 'CUTTER');
+  env.set('ribbon', 'ON'); env.set('head', 'OFF'); env.set('reprint', 'ON');
+  env.set('page', '850'); env.set('country', '044'); env.set('maxlen', '120');
+  env.set('dir', '1'); env.set('refx', '2'); env.set('refy', '3'); env.set('offset', '-1.5');
+  env.set('shift', '4'); env.set('shiftx', '-2');
+  assert.equal(env.sb.config(), [
+    'SIZE 100 mm,50 mm', 'BLINE 2 mm,1 mm', 'SPEED 6', 'DENSITY 12',
+    'SET PEEL OFF', 'SET CUTTER 1', 'SET TEAR OFF', 'DIRECTION 1',
+    'REFERENCE 2,3', 'OFFSET -1.5 mm', 'SHIFT -2,4',
+    'SET RIBBON ON', 'SET HEAD OFF', 'SET REPRINT ON', 'CODEPAGE 850', 'COUNTRY 044', 'LIMITFEED 120 mm'
+  ].join('\r\n'));
+
+  env.set('post', 'PEEL'); env.set('sensor', 'CONTINUOUS'); env.set('ribbon', 'Keep');
+  env.set('maxlen', '');
+  assert.match(env.sb.config(), /^SIZE 100 mm,50 mm\r\nGAP 0 mm,0 mm\r\nSPEED 6\r\nDENSITY 12\r\nSET PEEL ON\r\nSET CUTTER OFF\r\nSET TEAR OFF/);
+  assert.doesNotMatch(env.sb.config(), /SET RIBBON|LIMITFEED/);
+  assert.match(env.sb.config(), /SET CUTTER OFF/);
+  env.set('page', 'Keep'); env.set('country', 'Keep');
+  assert.doesNotMatch(env.sb.config(), /CODEPAGE|COUNTRY/);
+});
+
+test('ZPL configuration and TSPL/ZPL printer commands match the original branches', () => {
+  const env = loadDiag({ model: 'Zebra GK420t' });
+  assert.equal(env.sb.zplConfig(), '^XA^PW800^LL120^MNY^PR3^JUS^XZ\r\n~SD16');
+  env.set('width', '50.5'); env.set('height', '25.4'); env.set('sensor', 'BLINE'); env.set('ribbon', 'ON');
+  env.set('speed', '5'); env.set('density', '20');
+  assert.equal(env.sb.zplConfig(), '^XA^PW404^LL203^MNM^MTT^PR5^JUS^XZ\r\n~SD30');
+  env.set('sensor', 'CONTINUOUS'); env.set('ribbon', 'OFF'); env.set('speed', ''); env.set('density', '-5');
+  assert.equal(env.sb.zplConfig(), '^XA^PW404^LL203^MNN^MTD^PR3^JUS^XZ\r\n~SD00');
+  env.set('density', '0'); env.set('speed', '0'); env.set('ribbon', 'Keep');
+  assert.match(env.sb.zplConfig(), /\^MNN\^PR3\^JUS\^XZ\r\n~SD00$/);
+
+  env.set('density', '8'); env.set('speed', '3'); env.set('sensor', 'GAP');
+  env.sb.calibrate();
+  assert.equal(env.decoded(), '^XA^PW404^LL203^MNY^PR3^JUS^XZ\r\n~SD16\r\n~JC\r\n');
+  env.calls.sent.length = 0;
+  env.sb.feed();
+  assert.equal(env.decoded(), '~PH\r\n');
+  env.calls.sent.length = 0;
+  env.sb.testPage();
+  assert.equal(env.decoded(), '~WC\r\n');
+  env.calls.sent.length = 0;
+  env.sb.restart();
+  assert.equal(env.decoded(), '~JR\r\n');
+  env.calls.alerts.length = 0;
+  env.sb.getStatus();
+  assert.deepEqual(env.calls.alerts, ['Live status is not available for ZPL printers yet']);
+  assert.equal(env.calls.status, 0);
+
+  const tspl = loadDiag();
+  tspl.sb.getStatus();
+  assert.equal(tspl.calls.status, 1);
+  tspl.calls.sent.length = 0;
+  tspl.sb.testPage();
+  assert.equal(tspl.decoded(), 'SELFTEST\r\n');
+  tspl.calls.sent.length = 0;
+  tspl.sb.restart();
+  assert.deepEqual(Array.from(tspl.rawDecoded()), [0x1b, 0x21, 0x52, 0x0d, 0x0a]);
+  tspl.calls.sent.length = 0;
+  tspl.sb.feed();
+  assert.equal(tspl.decoded(), TSPL_DEFAULT + '\r\nFORMFEED\r\n');
+  tspl.calls.sent.length = 0;
+  tspl.sb.calibrate();
+  assert.equal(tspl.decoded(), TSPL_DEFAULT + '\r\nGAPDETECT\r\n');
+  tspl.set('sensor', 'BLINE'); tspl.calls.sent.length = 0;
+  tspl.sb.calibrate();
+  assert.match(tspl.decoded(), /\r\nBLINEDETECT\r\n$/);
+  tspl.set('sensor', 'CONTINUOUS'); tspl.calls.sent.length = 0; tspl.calls.alerts.length = 0;
+  tspl.sb.calibrate();
+  assert.equal(tspl.calls.sent.length, 0);
+  assert.deepEqual(tspl.calls.alerts, ['Continuous media needs no calibration']);
+});
+
+test('Send base64-encodes CRLF-terminated Latin-1 text and console blocklists are enforced', () => {
+  const env = loadDiag();
+  env.sb.send('A🙂B');
+  assert.equal(env.decoded(), 'AB\r\n');
+  assert.equal(env.calls.sent[0], Buffer.from('AB\r\n', 'latin1').toString('base64'));
+
+  env.set('cmd', 'SELFTEST\nLINE2');
+  env.sb.run();
+  assert.equal(env.decoded(), 'SELFTEST\r\nLINE2\r\n');
+
+  for (const bad of ['INITIALPRINTER', 'kill', '~!f', 'xINITIALPRINTERy']) {
+    const n = env.calls.sent.length;
+    env.calls.alerts.length = 0;
+    env.set('cmd', bad);
+    env.sb.run();
+    assert.equal(env.calls.sent.length, n, bad + ' must not send');
+    assert.deepEqual(env.calls.alerts, ['This command is blocked to protect printer settings']);
   }
-
-  // Save persists normalized values to current settings once.
-  sb.labelDiagSave();
-  assert.equal(calls.dbSave, 1);
-  assert.equal(dbSet.lpLang, 'zpl');
-  assert.equal(dbSet.lpDpi, 300);
-  assert.equal(dbSet.lpSpeed, 7);
-  assert.equal(dbSet.lpDensity, 12);
-  assert.equal(dbSet.lpCalW, 80);
-  assert.equal(dbSet.lpCalH, 40);
-  assert.equal(dbSet.lpX, 1.5);
-  assert.equal(dbSet.lpY, -2);
-  assert.equal(dbSet.lpGap, 2.5);
-  assert.equal(dbSet.lpDelay, 400);
-  assert.deepEqual(JSON.parse(JSON.stringify(labels)), [{ id: 'keep-label', name: 'Keep' }], 'label data untouched');
-});
-
-test('Presets support save as new, rename, delete, limit and count', async () => {
-  const { sb, calls, profiles, setPrompt, setConfirm } = loadDiag();
-  sb.labelDiagSelect('builtin_4barcode_4b2054th');
-  sb.labelDiagEdit('lpSpeed', '5');
-
-  setPrompt('Shop Printer');
-  assert.equal(await sb.labelDiagSaveNew(), true);
-  assert.equal(profiles.length, 1);
-  assert.equal(profiles[0].name, 'Shop Printer');
-  assert.equal(profiles[0].lpLang, 'tspl');
-  assert.equal(profiles[0].lpSpeed, 5);
-  assert.equal(calls.persist.at(-1).id, profiles[0].id);
-
-  let html = sb.V.labeldiag();
-  assert.match(html, /1\/5 saved/);
-  assert.match(html, /Shop Printer/);
-  assert.doesNotMatch(html, /<button[^>]*onclick="labelDiagRename\(\)"[^>]*disabled/);
-  assert.doesNotMatch(html, /<button[^>]*onclick="labelDiagDelete\(\)"[^>]*disabled/);
-
-  // Editing saved preset does not persist until Save.
-  const before = JSON.stringify(profiles[0]);
-  sb.labelDiagEdit('lpDensity', '15');
-  assert.equal(JSON.stringify(profiles[0]), before);
-  sb.labelDiagSave();
-  assert.equal(profiles[0].lpDensity, 15);
-  assert.equal(calls.persist.at(-1).id, profiles[0].id);
-
-  setPrompt('Counter TSPL');
-  assert.equal(await sb.labelDiagRename(), true);
-  assert.equal(profiles[0].name, 'Counter TSPL');
-
-  // Fill up to the existing limit of 5.
-  for (let i = 2; i <= 5; i++) {
-    setPrompt('Preset ' + i);
-    sb.labelDiagSelect('builtin_4barcode_4b2054th');
-    assert.equal(await sb.labelDiagSaveNew(), true);
+  for (const zbad of ['^JUF', 'X^JUNY', '^juf']) {
+    const n = env.calls.sent.length;
+    env.calls.alerts.length = 0;
+    env.set('cmd', zbad);
+    env.sb.run();
+    assert.equal(env.calls.sent.length, n, zbad + ' must not send');
+    assert.deepEqual(env.calls.alerts, ['This command is blocked']);
   }
-  assert.equal(profiles.length, 5);
-  html = sb.V.labeldiag();
-  assert.match(html, /5\/5 saved/);
-  assert.match(html, /<button[^>]*onclick="labelDiagSaveNew\(\)"[^>]*disabled/);
-  setPrompt('Overflow');
-  assert.equal(await sb.labelDiagSaveNew(), false);
-  assert.equal(profiles.length, 5);
-
-  // Delete requires confirmation.
-  const deletedId = profiles[0].id;
-  sb.labelDiagSelect(deletedId);
-  setConfirm(false);
-  assert.equal(await sb.labelDiagDelete(), false);
-  assert.equal(profiles.length, 5);
-  setConfirm(true);
-  assert.equal(await sb.labelDiagDelete(), true);
-  assert.equal(profiles.length, 4);
-  assert.equal(sb.labelDiagFind(deletedId), null);
-
-  // Built-in cannot be renamed or deleted.
-  sb.labelDiagSelect('builtin_4barcode_4b2054th');
-  assert.equal(await sb.labelDiagRename(), false);
-  assert.equal(await sb.labelDiagDelete(), false);
+  const n = env.calls.sent.length;
+  env.set('cmd', 'JUF');
+  env.sb.run();
+  assert.equal(env.calls.sent.length, n + 1, 'plain JUF is not the ZPL blocklist');
+  env.set('cmd', '   ');
+  const m = env.calls.sent.length;
+  env.calls.alerts.length = 0;
+  env.sb.run();
+  assert.equal(env.calls.sent.length, m);
+  assert.deepEqual(env.calls.alerts, []);
 });
 
-test('Built-in model name maps to TSPL and selected values flow through LabelPrint', async () => {
-  const { LP, storage, sent, rendered } = loadPrintIntegration();
-  assert.equal(LP.langFromName('4BARCODE 4B-2054TH'), 'tspl');
-  assert.equal(LP.langFromName('4barcode 4b-2054th'), 'tspl');
+test('Status bits, show colors and global native callbacks use original bit mapping', () => {
+  const env = loadDiag();
+  assert.equal(typeof env.sb.show, 'function');
+  assert.equal(typeof env.sb.onStatus, 'function');
+  env.sb.onStatus(-1);
+  assert.equal(env.els.msg.textContent, 'No status reply');
+  assert.equal(env.els.dot.style.background, 'var(--bad)');
+  env.sb.onStatus(0);
+  assert.equal(env.els.msg.textContent, 'Ready');
+  assert.equal(env.els.dot.style.background, 'var(--ok)');
+  env.sb.onStatus(1);
+  assert.equal(env.els.msg.textContent, 'Head open');
+  assert.equal(env.els.dot.style.background, 'var(--gold)');
+  env.sb.onStatus(255);
+  assert.equal(env.els.msg.textContent, 'Head open, Paper jam, Out of paper, Out of ribbon, Paused, Printing, Error');
+  env.sb.onStatus(32 | 128);
+  assert.equal(env.els.msg.textContent, 'Printing, Error');
+  env.sb.show('Connected');
+  assert.equal(env.els.msg.textContent, 'Connected');
+  assert.equal(env.els.dot.style.background, 'var(--mut)');
+});
 
-  // A saved preset must not beat explicit selected inline values.
-  storage.set('mx_studio_v1', JSON.stringify({
-    printProfiles: [{ id: 'p_old', name: 'Old', lpLang: 'zpl', lpDpi: 203, lpSpeed: 2, lpDensity: 8, lpCalW: 50, lpCalH: 25 }]
+test('Save profile writes only cfg3 with all original fields', () => {
+  const env = loadDiag({ storage: { mx_studio_v1: '{"keep":1}', mx_pos_v2: '{"keep":2}' } });
+  env.set('speed', ' 5 '); env.set('width', '75'); env.set('maxlen', '90');
+  env.sb.save();
+  assert.deepEqual(env.calls.alerts, ['Profile saved']);
+  const saved = JSON.parse(env.storage.get('cfg3'));
+  assert.deepEqual(Object.keys(saved), F_FIELDS.map(x => x[0]));
+  assert.equal(saved.speed, '5');
+  assert.equal(saved.width, '75');
+  assert.equal(saved.maxlen, '90');
+  assert.equal(saved.sensor, 'GAP');
+  assert.equal(env.storage.get('mx_studio_v1'), '{"keep":1}');
+  assert.equal(env.storage.get('mx_pos_v2'), '{"keep":2}');
+  assert.deepEqual(env.calls.writes.map(w => w[0]), ['cfg3']);
+});
+
+test('Share exports model plus every field; import validates, restores selects, updates caption and model', () => {
+  const env = loadDiag({ model: 'Zebra ZD230', values: { speed: ' 4 ', page: 'UTF-8' } });
+  env.sb.shareCfg();
+  assert.equal(env.calls.shared.length, 1);
+  const shared = JSON.parse(env.calls.shared[0]);
+  assert.deepEqual(Object.keys(shared), ['model', ...F_FIELDS.map(x => x[0])]);
+  assert.equal(shared.model, 'Zebra ZD230');
+  assert.equal(shared.speed, '4');
+  assert.equal(shared.page, 'UTF-8');
+
+  const before = new Map(env.storage);
+  env.set('code', JSON.stringify({
+    model: 'Zebra GK420t', speed: 7, density: '9', width: '80', height: '25', gap: '2.5',
+    sensor: 'bad-option?', ribbon: 'ON', post: 'NONE', head: 'ON', maxlen: '50', unknown: 'ignored'
   }));
-  storage.set('mx_label_cal_v1', JSON.stringify({ '100x150': { x: 9, y: 9, gap: 9 } }));
-  const selected = {
-    profileId: 'p_old', lpInline: true,
-    lpLang: 'tspl', lpDpi: 300, lpSpeed: 5, lpDensity: 12, lpPrintMode: 'tt',
-    lpSensor: 'black', lpPrintDir: 0, lpX: 1.5, lpY: -2, lpGap: 4, lpDelay: 300,
-    lpCalW: 100, lpCalH: 150, w: 100, h: 150, paper: 'black', gap: 4, mode: 'auto', dir: 0, tear: 'off', els: []
-  };
-  const p = LP.profile(selected);
-  assert.equal(p.lpLang, 'tspl');
-  assert.equal(p.lpDpi, 300);
-  assert.equal(p.lpSpeed, 5);
-  assert.equal(p.lpDensity, 12);
-  assert.equal(p.lpCalW, 100);
-  assert.equal(p.lpCalH, 150);
-  assert.equal(LP.lang(selected), 'tspl');
-  assert.deepEqual(JSON.parse(JSON.stringify(LP.cal(selected))), { x: 1.5, y: -2, gap: 4 });
-  assert.match(Array.from(LP.calibrateBytes(selected), c => String.fromCharCode(c)).join(''), /GAPDETECT\r\nSIZE 100 mm,150 mm/);
+  env.sb.importCfg();
+  assert.equal(env.calls.modelChanges, 1);
+  assert.equal(env.els.model.value, 'Zebra GK420t');
+  assert.equal(env.els.speed.value, '7');
+  assert.equal(env.els.density.value, '9');
+  assert.equal(env.els.width.value, '80');
+  assert.equal(env.els.height.value, '25');
+  assert.equal(env.els.gap.value, '2.5');
+  assert.equal(env.els.sensor.value, 'GAP', 'invalid select option rolls back');
+  assert.equal(env.els.ribbon.value, 'ON');
+  assert.equal(env.els.post.value, 'NONE');
+  assert.equal(env.els.head.value, 'ON');
+  assert.equal(env.els.maxlen.value, '50');
+  assert.equal(env.els.size.textContent, '80 × 25 mm, gap 2.5 mm');
+  assert.deepEqual(env.calls.alerts, ['Settings imported. Now tap Apply to printer.']);
+  assert.deepEqual(env.storage, before, 'import does not write storage');
 
-  const ruler = LP.testLabel(100, 150, selected);
-  assert.equal(ruler.w, 100);
-  assert.equal(ruler.h, 150);
-  assert.equal(ruler.lpDpi, 300);
-  assert.equal(ruler.lpInline, true);
-  assert.equal(ruler.lpLang, 'tspl');
-
-  await LP.testPrint(selected);
-  assert.equal(rendered().dpi, 300);
-  assert.equal(sent.length, 1);
-  const text = Array.from(sent[0], c => String.fromCharCode(c)).join('');
-  assert.match(text, /SIZE 100 mm,150 mm/);
-  assert.match(text, /SPEED 5/);
-  assert.match(text, /DENSITY 12/);
-  assert.match(text, /SET RIBBON ON/);
+  env.set('code', '{not json');
+  env.calls.alerts.length = 0;
+  env.sb.importCfg();
+  assert.deepEqual(env.calls.alerts, ['This code is not valid']);
+  env.set('code', JSON.stringify({ speed: '5;DROP' }));
+  env.calls.alerts.length = 0;
+  env.els.speed.value = '3';
+  env.sb.importCfg();
+  assert.equal(env.els.speed.value, '3', 'disallowed characters are not applied');
+  assert.deepEqual(env.calls.alerts, ['Settings imported. Now tap Apply to printer.']);
 });
 
-test('Share exports all preset settings + calibration as JSON with no account secrets', async () => {
-  const env = loadDiag({ calStore: { '100x100': { x: 1.5, y: -1, gap: 2.5 } } });
-  const { sb, calls, calStore } = env;
-  sb.labelDiagSelect('builtin_4barcode_4b2054th');
-  sb.labelDiagEdit('lpLang', 'tspl');
-  sb.labelDiagEdit('lpDpi', '300');
-  sb.labelDiagEdit('lpSpeed', '4');
-  sb.labelDiagEdit('lpDensity', '10');
-  sb.labelDiagEdit('lpGap', '2.5');
+test('Browser mode always says Needs the Android app instead of faking status or doing nothing', () => {
+  const env = loadDiag({ noAndroid: true });
+  assert.equal(typeof env.sb.Android, 'object');
+  assert.equal(env.sb.Android.devices(), '[]');
+  assert.match(env.sb.V.labeldiag(), /id="web">Needs the Android app<\/div>/);
+  assert.doesNotMatch(env.sb.V.labeldiag(), /<b>Connected<\/b>|>Ready</);
 
-  assert.equal(await sb.labelDiagShare(), true);
-  assert.equal(calls.shared.length, 1);
-  const shared = calls.shared[0];
-  assert.ok(Array.isArray(shared.files) && shared.files.length === 1);
-  const file = shared.files[0];
-  assert.match(file.name, /\.json$/);
-  assert.equal(file.type, 'application/json');
-  const data = JSON.parse(await file.text());
-  assert.equal(data.kind, 'mexigo-label-preset');
-  assert.equal(data.version, 1);
-  assert.equal(data.preset.name, '4BARCODE 4B-2054TH');
-  assert.equal(data.preset.settings.lpLang, 'tspl');
-  assert.equal(data.preset.settings.lpDpi, 300);
-  assert.equal(data.preset.settings.lpSpeed, 4);
-  assert.equal(data.preset.settings.lpDensity, 10);
-  assert.equal(data.preset.settings.lpCalW, 100);
-  assert.equal(data.preset.settings.lpCalH, 100);
-  assert.equal(data.preset.settings.lpGap, 2.5);
-  assert.equal(data.calibration.key, '100x100');
-  assert.equal(data.calibration.x, 1.5);
-  assert.equal(data.calibration.y, -1);
-  assert.equal(data.calibration.gap, 2.5);
-  const raw = JSON.stringify(data);
-  for (const secret of ['secret@upi', 'SECRET-TOKEN', 'owner@example.com', 'upiId', 'token', 'email', 'password', 'gstin', 'uid']) {
-    assert.equal(raw.includes(secret), false, 'export must not contain ' + secret);
+  for (const action of [
+    () => env.sb.connect(),
+    () => env.sb.getStatus(),
+    () => { env.set('sensor', 'CONTINUOUS'); env.sb.calibrate(); },
+    () => env.sb.testPage(),
+    () => env.sb.feed(),
+    () => env.sb.restart(),
+    () => env.sb.shareCfg(),
+    () => { env.set('cmd', 'SELFTEST'); env.sb.run(); }
+  ]) {
+    env.calls.alerts.length = 0;
+    action();
+    assert.ok(env.calls.alerts.includes('Needs the Android app'), 'browser action says Needs the Android app');
+    assert.equal(env.els.msg.textContent, 'Needs the Android app');
   }
-  assert.deepEqual(Object.keys(data.preset.settings).sort(), CP_KEYS.slice().sort());
-  assert.ok(calStore['100x100']);
-
-  // Unsupported share falls back to a JSON download.
-  env.setShare(false);
-  assert.equal(await sb.labelDiagShare(), true);
-  assert.equal(calls.downloads.length, 1);
-  assert.match(calls.downloads[0].name, /\.json$/);
-  const downloaded = JSON.parse(await calls.downloads[0].blob.text());
-  assert.equal(downloaded.preset.name, '4BARCODE 4B-2054TH');
-  assert.equal(downloaded.preset.settings.lpDpi, 300);
-
-  // canShare false also falls back to download.
-  env.setShare(undefined);
-  env.setCanShare(false);
-  sb.labelDiagShare.toString();
-  // reload with a share function that rejects file sharing
-  const env2 = loadDiag();
-  env2.sb.navigator.share = async () => { throw new Error('no files'); };
-  env2.sb.navigator.canShare = () => false;
-  assert.equal(await env2.sb.labelDiagShare(), true);
-  assert.equal(env2.calls.downloads.length, 1);
+  env.calls.alerts.length = 0;
+  env.set('code', JSON.stringify({ speed: '4' }));
+  env.els.msg.textContent = 'Not connected';
+  env.sb.importCfg();
+  assert.equal(env.els.speed.value, '4', 'browser can still import settings');
+  assert.equal(env.els.msg.textContent, 'Not connected', 'local import does not fake connection');
+  assert.doesNotMatch(read('labeldiag.js'), /Install the APK|rawbt/i);
 });
 
-test('Import validates, previews, requires confirmation before overwrite and stores calibration', async () => {
-  const env = loadDiag();
-  const { sb, calls, profiles, calStore, setConfirm } = env;
-  const exported = sb.labelDiagExportData();
-  exported.preset.name = 'Imported Printer';
-  exported.preset.settings.lpLang = 'tspl';
-  exported.preset.settings.lpDpi = 300;
-  exported.preset.settings.lpCalW = 100;
-  exported.preset.settings.lpCalH = 150;
-  exported.preset.settings.lpSpeed = 6;
-  exported.preset.settings.lpDensity = 11;
-  exported.calibration = { key: '100x150', x: 1.25, y: -0.5, gap: 2.5 };
-  const json = JSON.stringify(exported);
-
-  // Invalid inputs are rejected without opening preview or saving.
-  assert.equal(sb.labelDiagImportText('{not json'), false);
-  const bad = JSON.parse(json); bad.preset.settings.lpLang = 'unknown';
-  assert.equal(sb.labelDiagImportText(JSON.stringify(bad)), false);
-  const bad2 = JSON.parse(json); bad2.preset.settings.lpSpeed = 99;
-  assert.equal(sb.labelDiagImportText(JSON.stringify(bad2)), false);
-  assert.equal(calls.sheet.length, 0);
-  assert.equal(profiles.length, 0);
-
-  // Valid import shows a preview with all settings + calibration.
-  assert.equal(sb.labelDiagImportText(json), true);
-  assert.equal(calls.sheet.length, 1);
-  const preview = calls.sheet[0];
-  assert.match(preview, /Import preset preview/);
-  assert.match(preview, /Imported Printer/);
-  assert.match(preview, /Import preset/);
-  assert.match(preview, /300 DPI/);
-  assert.match(preview, /100 × 150 mm/);
-  assert.match(preview, /X 1\.25/);
-  assert.equal(profiles.length, 0, 'preview does not save');
-
-  assert.equal(await sb.labelDiagImportApply(), true);
-  assert.equal(profiles.length, 1);
-  assert.equal(profiles[0].name, 'Imported Printer');
-  assert.equal(profiles[0].lpLang, 'tspl');
-  assert.equal(profiles[0].lpDpi, 300);
-  assert.equal(profiles[0].lpSpeed, 6);
-  assert.equal(profiles[0].lpX, 1.25);
-  assert.equal(profiles[0].lpY, -0.5);
-  assert.equal(profiles[0].lpGap, 2.5);
-  assert.equal(calStore['100x150'].x, 1.25);
-  assert.equal(calStore['100x150'].y, -0.5);
-  assert.equal(calStore['100x150'].gap, 2.5);
-  assert.match(sb.V.labeldiag(), /1\/5 saved/);
-  assert.match(sb.V.labeldiag(), /Imported Printer/);
-
-  // Importing the same preset must ask before overwrite; Cancel changes nothing.
-  const changed = JSON.parse(json);
-  changed.preset.name = 'Imported Printer';
-  changed.preset.settings.lpSpeed = 9;
-  changed.calibration = { x: 2, y: 1, gap: 3 };
-  assert.equal(sb.labelDiagImportText(JSON.stringify(changed)), true);
-  assert.match(calls.sheet.at(-1), /overwritten only after you confirm/);
-  const before = JSON.stringify(profiles[0]);
-  setConfirm(false);
-  assert.equal(await sb.labelDiagImportApply(), false);
-  assert.equal(JSON.stringify(profiles[0]), before);
-  assert.equal(calls.confirm.length, 1);
-
-  setConfirm(true);
-  assert.equal(await sb.labelDiagImportApply(), true);
-  assert.equal(profiles.length, 1, 'overwrite replaces instead of adding');
-  assert.equal(profiles[0].lpSpeed, 9);
-  assert.equal(profiles[0].lpX, 2);
-  assert.equal(calls.confirm.length, 2);
-  assert.match(calls.confirm.at(-1).opts.okText, /Overwrite/);
-
-  // Full store blocks new imports but still allows confirmed overwrite.
-  env.setPrompt('A'); sb.labelDiagSelect('builtin_4barcode_4b2054th'); await sb.labelDiagSaveNew();
-  env.setPrompt('B'); sb.labelDiagSelect('builtin_4barcode_4b2054th'); await sb.labelDiagSaveNew();
-  env.setPrompt('C'); sb.labelDiagSelect('builtin_4barcode_4b2054th'); await sb.labelDiagSaveNew();
-  env.setPrompt('D'); sb.labelDiagSelect('builtin_4barcode_4b2054th'); await sb.labelDiagSaveNew();
-  assert.equal(profiles.length, 5);
-  const fresh = JSON.parse(json); fresh.preset.name = 'Sixth Printer'; fresh.preset.id = '';
-  assert.equal(sb.labelDiagImportText(JSON.stringify(fresh)), true);
-  assert.equal(await sb.labelDiagImportApply(), false);
-  assert.equal(profiles.length, 5);
+test('Native bridge contract is used when window.Android exists', () => {
+  const env = loadDiag({ devices: [{ name: 'Printer', mac: '11:22:33' }] });
+  assert.match(env.sb.V.labeldiag(), /<div id="web" hidden>Needs the Android app<\/div>/);
+  env.sb.loadDevices();
+  env.els.dev.value = '11:22:33';
+  env.sb.connect();
+  assert.deepEqual(env.calls.connect, ['11:22:33']);
+  assert.equal(env.els.msg.textContent, 'Connecting...');
+  env.sb.send('X');
+  assert.equal(env.decoded(), 'X\r\n');
+  env.sb.getStatus();
+  assert.equal(env.calls.status, 1);
+  env.sb.shareCfg();
+  assert.equal(env.calls.shared.length, 1);
+  env.sb.AFTER.labeldiag();
+  assert.equal(env.els.web.hidden, true);
 });
 
-test('Import file reader handles a picked JSON file', async () => {
-  const env = loadDiag();
-  const json = JSON.stringify(env.sb.labelDiagExportData());
-  const input = { files: [{ text: async () => json }], value: 'C:\\fakepath\\preset.json' };
-  assert.equal(await env.sb.labelDiagImportFile(input), true);
-  assert.equal(env.calls.sheet.length, 1);
-  assert.equal(input.value, '');
+test('Saved profiles from the current screen appear in Settings and load read-only mapping', () => {
+  const oldStore = JSON.stringify({
+    cats: { keep: true }, printProfileId: 'p1',
+    printProfiles: [
+      { id: 'p1', name: 'Shop TSC', lpCalW: 100, lpCalH: 150, lpGap: 2.5, lpSensor: 'black', lpSpeed: 6, lpDensity: 20, lpPrintMode: 'tt', lpPrintDir: 180, lpX: 1.5, lpY: -3 },
+      { id: 'p2', name: 'Counter Zebra', lpCalW: 50, lpCalH: 25, lpGap: 0, lpSensor: 'cont', lpSpeed: 2, lpDensity: 8, lpPrintMode: 'dt', lpPrintDir: 0, lpX: 0, lpY: 0 }
+    ]
+  });
+  const env = loadDiag({ storage: { mx_studio_v1: oldStore, cfg3: JSON.stringify({ speed: '3' }) }, savedProfileValue: '0' });
+  const html = env.sb.V.labeldiag();
+  assert.match(html, /<section data-tab="set" class="ldg-saved" hidden><h2>Saved profiles<\/h2>/);
+  assert.match(html, /<option value="0">Shop TSC<\/option><option value="1">Counter Zebra<\/option>/);
+  assert.match(html, /onclick="loadSavedProfile\(\)">Load profile<\/button>/);
+
+  const writesBefore = env.calls.writes.length;
+  assert.equal(env.sb.loadSavedProfile(), true);
+  assert.equal(env.els.width.value, '100');
+  assert.equal(env.els.height.value, '150');
+  assert.equal(env.els.gap.value, '2.5');
+  assert.equal(env.els.sensor.value, 'BLINE');
+  assert.equal(env.els.speed.value, '6');
+  assert.equal(env.els.density.value, '15');
+  assert.equal(env.els.ribbon.value, 'ON');
+  assert.equal(env.els.dir.value, '1');
+  assert.equal(env.els.offset.value, '1.5');
+  assert.equal(env.els.shift.value, '-3');
+  assert.equal(env.els.size.textContent, '100 × 150 mm, gap 2.5 mm');
+
+  env.els.ldg_saved.value = '1';
+  assert.equal(env.sb.loadSavedProfile(), true);
+  assert.equal(env.els.width.value, '50');
+  assert.equal(env.els.height.value, '25');
+  assert.equal(env.els.gap.value, '0');
+  assert.equal(env.els.sensor.value, 'CONTINUOUS');
+  assert.equal(env.els.ribbon.value, 'OFF');
+  assert.equal(env.els.dir.value, '0');
+  assert.equal(env.storage.get('mx_studio_v1'), oldStore, 'old store is read-only');
+  assert.equal(env.calls.writes.length, writesBefore, 'loading never writes storage');
+
+  const noOld = loadDiag();
+  assert.doesNotMatch(noOld.sb.V.labeldiag(), /Saved profiles/);
 });
 
-test('Diagnostic CSS uses theme variables, responsive 360px layout and clears the bottom nav', () => {
+test('CSS uses theme variables/fonts, keeps tool tabs clear of the bottom nav, and stays original-scoped', () => {
   const css = read('pos.css');
-  const block = css.slice(css.indexOf('/* Label Diagnostic:'), css.indexOf('/* ---- Account ---- */'));
-  assert.ok(block.length > 0, 'diagnostic CSS block exists');
-  assert.match(block, /\.set-page\.labeldiag-page\{padding-bottom:calc\(var\(--nav-h\) \+ var\(--mx-s3\) \+ env\(safe-area-inset-bottom,0px\)\)\}/);
-  assert.match(block, /\.labeldiag-tools\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
-  assert.match(block, /@media\(max-width:380px\)/);
+  const start = css.indexOf('/* Label Diagnostic:');
+  const end = css.indexOf('/* ---- Account ---- */', start);
+  assert.ok(start >= 0 && end > start, 'diagnostic CSS block exists');
+  const block = css.slice(start, end);
+  assert.match(block, /\.ldg\{/);
+  assert.match(block, /\.ldg \.ldg-tabs\{[^}]*bottom:calc\(var\(--nav-h\) \+ 14px \+ env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(block, /\.ldg\{[^}]*padding:0 0 calc\(var\(--nav-h\) \+ 84px \+ env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(block, /'Plus Jakarta Sans'/);
+  assert.match(block, /Sora/);
+  assert.match(block, /var\(--b\)/);
   assert.doesNotMatch(block, /#[0-9a-f]{3,8}\b/i);
   assert.doesNotMatch(block, /\b(?:rgba?|hsla?)\(/i);
   assert.doesNotMatch(block, /\.chk\b/);
+  assert.doesNotMatch(block, /\.labeldiag-/);
+
   const src = read('labeldiag.js');
+  assert.match(src, /<text class="ldg-brand"[^>]*>MEXIGO<\/text>/);
+  assert.doesNotMatch(src, />VS</);
   assert.doesNotMatch(src, /rawbt/i);
   assert.doesNotMatch(src, /\.chk\b/);
-  assert.doesNotMatch(src, /[\u0900-\u097F]/);
-  assert.match(src, /4BARCODE 4B-2054TH/);
-  assert.match(read('print.js'), /\['4barcode','tspl'\]/);
-  assert.match(read('print.js'), /\['4b-2054','tspl'\]/);
+  assert.doesNotMatch(src, /Install the APK/i);
+  assert.doesNotMatch(src, /LabelPrint|autoCalibrate|testPrint|printerConnect|Thermal|Native\b/);
+  assert.doesNotMatch(src, /mx_label_cal_v1|mx_pos_v2|mx_label_forms_v1|DB\.d/);
+  assert.match(src, /\/INITIALPRINTER\|KILL\|~!F\/i/);
+  assert.match(src, /\/\\\^JUF\|\\\^JUN\/i/);
+  assert.match(src, /MODELS=\{TSPL:\['Gobbler XP-T451B','4BARCODE 4B-2054TH'/);
+});
+
+test('All versioned HTML assets and service worker use the bumped cache version', () => {
+  const sw = read('sw.js');
+  assert.match(sw, /const V='236'/);
+  for (const f of ['index.html', 'admin.html', 'datamatrix-scan-test.html', 'label-samples.html']) {
+    const vs = [...read(f).matchAll(/\?v=(\d+)/g)].map(x => x[1]);
+    assert.ok(vs.length > 0, f + ' has versioned assets');
+    assert.ok(vs.every(v => v === '236'), f + ' uses only v=236');
+  }
 });

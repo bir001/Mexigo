@@ -1,560 +1,353 @@
-/* LABEL DIAGNOSTIC: compact printer tools, editable presets and JSON share/import. */
-const LD_DIAG_KEYS=['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpPrintDir','lpX','lpY','lpGap','lpDelay','lpCalW','lpCalH'];
-const LD_DIAG_DEF={lpLang:'auto',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'auto',lpPrintDir:0,lpX:0,lpY:0,lpGap:0,lpDelay:250,lpCalW:50,lpCalH:25};
-const LD_DIAG_MAX=5;
-const LD_DIAG_BUILTIN={
- id:'builtin_4barcode_4b2054th',name:'4BARCODE 4B-2054TH',builtin:true,
- lpLang:'tspl',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'gap',
- lpPrintDir:0,lpX:0,lpY:0,lpGap:3,lpDelay:250,lpCalW:100,lpCalH:100
-};
-const LD_DIAG_LANGS=[['auto','Auto — follow label mode'],['tspl','TSPL — TSC / Xprinter / GPrinter / TVS'],['zpl','ZPL — Zebra'],['cpcl','CPCL — mobile Bluetooth labels'],['epl','EPL — older Zebra / Argox'],['escpos','ESC/POS — raster fallback']];
-const LD_DIAG_SENSORS=[['auto','Auto-detect'],['gap','Gap'],['black','Black mark'],['cont','Continuous']];
-const LD_DIAG_FALLBACK_SIZES=[[100,15],[100,12],[92,15],[92,12],[90,15],[90,12],[63,11],[50,50],[50,25],[38,25]];
-let LD_DIAG={sel:'',draft:null,open:false,pendingImport:null};
+/* LABEL DIAGNOSTIC: faithful port of the standalone tool (three tabs, original models, fields and commands). */
+(function(G){
+'use strict';
 
-function labelDiagLang(code){
- const k=String(code||'auto');
- return ({tspl:'TSPL',zpl:'ZPL',cpcl:'CPCL',epl:'EPL',escpos:'ESC/POS',auto:'Auto — follow label mode'})[k]||'Auto — follow label mode';
-}
-function labelDiagSensor(code){
- return ({auto:'Auto-detect',gap:'Gap',black:'Black mark',cont:'Continuous'})[String(code||'auto')]||'Auto-detect';
-}
-function labelDiagNum(v,d){const n=+v;return Number.isFinite(n)?Math.round(n*10)/10:d}
-function labelDiagFine(v,d){const n=+v;return Number.isFinite(n)?Math.round(n*100)/100:(d===undefined?0:d)}
-function labelDiagEsc(s){
- if(typeof esc==='function')return esc(s==null?'':String(s));
- return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function labelDiagIcon(name,size){
- try{if(typeof I==='function')return I(name,size||18)}catch(e){}
- return '';
-}
-function labelDiagLangs(){
- try{if(typeof LP_LANGS!=='undefined'&&Array.isArray(LP_LANGS)&&LP_LANGS.length)return LP_LANGS}catch(e){}
- return LD_DIAG_LANGS;
-}
-function labelDiagSensors(){
- try{if(typeof LP_SENSORS!=='undefined'&&Array.isArray(LP_SENSORS)&&LP_SENSORS.length)return LP_SENSORS}catch(e){}
- return LD_DIAG_SENSORS;
-}
-function labelDiagSizes(){
- let src=[];
- try{if(typeof QSIZES!=='undefined'&&Array.isArray(QSIZES)&&QSIZES.length)src=QSIZES}catch(e){}
- if(!src.length){try{if(typeof JEWEL_SIZES!=='undefined'&&Array.isArray(JEWEL_SIZES)&&JEWEL_SIZES.length)src=JEWEL_SIZES}catch(e){}}
- if(!src.length)src=LD_DIAG_FALLBACK_SIZES;
- const out=[],seen={};
- src.forEach(x=>{
-  if(!x||!(+x[0]>0)||!(+x[1]>0))return;
-  const w=+x[0],h=+x[1],k=w+'x'+h;
-  if(seen[k])return;
-  seen[k]=1;out.push([w,h]);
- });
- return out.length?out:LD_DIAG_FALLBACK_SIZES;
-}
+/* Printer models: TSPL or ZPL */
+const MODELS={TSPL:['Gobbler XP-T451B','4BARCODE 4B-2054TH','Xprinter XP-T451B','Xprinter XP-420B','Xprinter XP-460B','TSC TTP-244 Pro','TSC TE244','TSC DA210','Other TSPL printer'],
+ZPL:['Zebra GK420t','Zebra GC420t','Zebra ZD220','Zebra ZD230','Other ZPL printer (203 dpi)']};
 
-/* Derive the status from the live print link only. Saved details alone are never shown as connected. */
-function labelDiagPrinter(){
- const s=(typeof DB!=='undefined'&&DB.d&&DB.d.set)||{};
- const name=String(s.pname||'').trim();
- try{
-  if(typeof Native!=='undefined'&&Native.on){
-   const p=Native.printer()||{},type=String(p.type||'').trim().toUpperCase();
-   if(!p.type)return{k:'none',t:'No printer paired',d:'Pair a Bluetooth, USB or LAN printer to print labels.',ok:false};
-   const st=typeof btState==='function'?btState():(Native.pst||{k:'none'});
-   const label=(p.name||'Printer')+(type?' • '+type:'');
-   if(st.k==='ok')return{k:'ok',t:'Connected',d:label,ok:true};
-   if(st.k==='off')return{k:'off',t:'Not connected',d:label+' • Reconnect to print.',ok:false};
-   return{k:'warn',t:'Saved printer',d:label+' • Connecting…',ok:false};
-  }
-  const c=String(s.conn||'').trim();
-  if(c==='bt'||c==='usb'){
-   const live=c==='bt'
-    ?!!(typeof Thermal!=='undefined'&&Thermal.ch&&Thermal.dev&&Thermal.dev.gatt&&Thermal.dev.gatt.connected)
-    :!!(typeof Thermal!=='undefined'&&Thermal.usb&&Thermal.usb.opened);
-   if(live)return{k:'ok',t:'Connected',d:(name||'Printer')+' • '+c.toUpperCase(),ok:true};
-   if(name)return{k:'off',t:'Not connected',d:name+' • '+c.toUpperCase()+' • Turn on the printer and pair again.',ok:false};
-   return{k:'none',t:'No printer paired',d:'Pair a Bluetooth or USB label printer.',ok:false};
-  }
-  if(c==='browser')return{k:'none',t:'System print dialog',d:'Choose the printer in the phone print screen each time.',ok:false};
-  return{k:'off',t:'Not connected',d:'Pair a Bluetooth or USB label printer to print labels.',ok:false};
- }catch(e){
-  return{k:'off',t:'Not connected',d:'Printer status is unavailable right now.',ok:false};
- }
-}
+/* Configuration form */
+const F=[['speed','Speed',3],['density','Density (0-15)',8],['width','Width (mm)',100],['height','Height (mm)',15],
+['sensor','Media sensor',['GAP','BLINE','CONTINUOUS']],['gap','Gap (mm)',3],['gapoff','Gap offset (mm)',0],['ribbon','Ribbon',['Keep','ON','OFF']],['dir','Direction',['0','1']],['refx','Reference X (dots)',0],['refy','Reference Y (dots)',0],['offset','Offset (mm)',0],['shift','Shift Y (dots)',0],['shiftx','Shift X (dots)',0],
+['post','Post-print action',['TEAR','PEEL','CUTTER','NONE']],['head','Head-up sensor',['Keep','ON','OFF']],['reprint','Reprint after error',['Keep','ON','OFF']],
+['page','Code page',['Keep','1252','850','437','UTF-8']],['country','Country code',['Keep','001','061','044']],['maxlen','Maximum length (mm)','']];
 
-function labelDiagNorm(src){
- const input=Object.assign({},LD_DIAG_DEF);
- LD_DIAG_KEYS.forEach(k=>{if(src&&src[k]!==undefined)input[k]=src[k]});
- try{
-  if(typeof LabelPrint!=='undefined'&&LabelPrint&&typeof LabelPrint.profile==='function'){
-   const p=LabelPrint.profile(input),out={};
-   LD_DIAG_KEYS.forEach(k=>out[k]=p[k]===undefined?LD_DIAG_DEF[k]:p[k]);
-   return out;
-  }
- }catch(e){}
- const p=Object.assign({},LD_DIAG_DEF,input);
- p.lpLang=labelDiagLangs().some(x=>x[0]===p.lpLang)?p.lpLang:'auto';
- p.lpDpi=+p.lpDpi===300?300:203;
- p.lpSpeed=Math.max(1,Math.min(12,Math.round(labelDiagNum(p.lpSpeed,2))));
- p.lpDensity=Math.max(0,Math.min(30,Math.round(labelDiagNum(p.lpDensity,8))));
- p.lpPrintMode=p.lpPrintMode==='tt'?'tt':'dt';
- p.lpSensor=labelDiagSensors().some(x=>x[0]===p.lpSensor)?p.lpSensor:'auto';
- p.lpPrintDir=+p.lpPrintDir===180?180:0;
- p.lpX=labelDiagNum(p.lpX,0);p.lpY=labelDiagNum(p.lpY,0);p.lpGap=labelDiagNum(p.lpGap,0);
- p.lpDelay=Math.max(0,Math.min(10000,Math.round(labelDiagNum(p.lpDelay,250))));
- p.lpCalW=Math.max(10,labelDiagNum(p.lpCalW,50));p.lpCalH=Math.max(5,labelDiagNum(p.lpCalH,25));
- const out={};LD_DIAG_KEYS.forEach(k=>out[k]=p[k]);
- return out;
+function doc(){try{return G.document||(typeof document!=='undefined'?document:null)}catch(e){return null}}
+function ls(){try{return G.localStorage||(typeof localStorage!=='undefined'?localStorage:null)}catch(e){return null}}
+function $(id){const d=doc();return d&&typeof d.getElementById==='function'?d.getElementById(id):null}
+function v(id){const e=$(id);return e&&e.value!==undefined&&e.value!==null?String(e.value).trim():''}
+function escHtml(s){return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function sayAlert(t){
+ if(typeof G.alert==='function'){G.alert(t);return}
+ if(typeof alert==='function')alert(t);
 }
-function labelDiagSettings(src){return labelDiagNorm(src)}
-function labelDiagProfile(src){return labelDiagNorm(src||((typeof DB!=='undefined'&&DB.d&&DB.d.set)||{}))}
+function readSavedCfg(){
+ try{
+  const s=ls(),raw=s?s.getItem('cfg3'):null,o=raw?JSON.parse(raw):{};
+  return o&&typeof o==='object'&&!Array.isArray(o)?o:{};
+ }catch(e){return{}}
+}
+function fieldDefaults(){
+ const o={};F.forEach(([i,n,d])=>{o[i]=Array.isArray(d)?d[0]:String(d)});return o;
+}
+function initialValues(){
+ const d=fieldDefaults(),saved=readSavedCfg(),o={};
+ F.forEach(([i])=>{const has=Object.prototype.hasOwnProperty.call(saved,i)&&saved[i]!==undefined&&saved[i]!==null;o[i]=has?String(saved[i]):d[i]});
+ return o;
+}
+function captionText(vals){
+ const a=vals||initialValues();
+ return `${String(a.width==null?'':a.width).trim()} × ${String(a.height==null?'':a.height).trim()} mm, gap ${String(a.gap==null?'':a.gap).trim()} mm`;
+}
+function caption(){const el=$('size');if(el)el.textContent=`${v('width')} × ${v('height')} mm, gap ${v('gap')} mm`}
 
-function labelDiagSaved(){
- try{
-  if(typeof LD!=='undefined'&&LD&&typeof LD.profileList==='function'){
-   const a=LD.profileList();return Array.isArray(a)?a:[];
-  }
- }catch(e){}
- try{
-  if(typeof LabelPrint!=='undefined'&&LabelPrint&&typeof LabelPrint.profiles==='function'){
-   const a=LabelPrint.profiles();return Array.isArray(a)?a:[];
-  }
- }catch(e){}
- return [];
-}
-function labelDiagPersist(list,id){
- const clean=(Array.isArray(list)?list:[]).slice(0,LD_DIAG_MAX);
- try{
-  if(typeof LD!=='undefined'&&LD&&typeof LD.profileSaveStore==='function'){LD.profileSaveStore(clean,id);return true}
- }catch(e){}
- try{
-  if(typeof localStorage!=='undefined'){
-   const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}')||{};
-   o.printProfiles=clean;if(id)o.printProfileId=id;
-   localStorage.setItem('mx_studio_v1',JSON.stringify(o));return true;
-  }
- }catch(e){}
- return false;
-}
-function labelDiagNewId(existing){
- const a=existing||[],used={};
- a.forEach(x=>{if(x&&x.id)used[x.id]=1});
- let id='pp'+Date.now().toString(36)+Math.random().toString(36).slice(2,4),n=1;
- while(used[id])id='pp'+Date.now().toString(36)+(n++);
- return id;
-}
-function labelDiagPresets(){
- const out=[LD_DIAG_BUILTIN],seen={};
- labelDiagSaved().forEach(p=>{
-  if(!p||!p.id||p.id===LD_DIAG_BUILTIN.id||seen[p.id])return;
-  seen[p.id]=1;out.push(p);
- });
- return out;
-}
-function labelDiagFind(id){
- const key=String(id||'');
- return labelDiagPresets().find(p=>String(p.id)===key)||null;
-}
-function labelDiagState(){
- if(!LD_DIAG||typeof LD_DIAG!=='object')LD_DIAG={sel:'',draft:null,open:false,pendingImport:null};
- if(!LD_DIAG.sel||!labelDiagFind(LD_DIAG.sel)){
-  LD_DIAG.sel=LD_DIAG_BUILTIN.id;LD_DIAG.draft=null;
- }
- if(!LD_DIAG.draft){
-  const cur=labelDiagFind(LD_DIAG.sel)||LD_DIAG_BUILTIN;
-  LD_DIAG.draft=labelDiagNorm(cur);
- }
- return LD_DIAG;
-}
-function labelDiagDraft(){return Object.assign({},labelDiagState().draft)}
-function labelDiagSelect(id){
- const p=labelDiagFind(id);if(!p)return false;
- const st=labelDiagState();
- st.sel=p.id;st.draft=labelDiagNorm(p);
- if(typeof render==='function')render();
- return true;
-}
-function labelDiagOpen(open){const st=labelDiagState();st.open=!!open}
-function labelDiagEdit(key,val){
- if(LD_DIAG_KEYS.indexOf(key)<0)return;
- const st=labelDiagState();
- st.draft=Object.assign({},st.draft,{[key]:val});
- if(key==='lpCalW'||key==='lpCalH')labelDiagSyncSizeDom();
-}
-function labelDiagPickSize(val){
- const st=labelDiagState();
- if(!val||val==='custom')return;
- const m=String(val).match(/^([0-9]+(?:\.[0-9]+)?)x([0-9]+(?:\.[0-9]+)?)$/);
- if(!m)return;
- st.draft=Object.assign({},st.draft,{lpCalW:+m[1],lpCalH:+m[2]});
- try{
-  const wEl=document.getElementById('ldi_w'),hEl=document.getElementById('ldi_h');
-  if(wEl)wEl.value=m[1];if(hEl)hEl.value=m[2];
-  labelDiagSyncSizeDom();
- }catch(e){}
-}
-function labelDiagSyncSizeDom(){
- try{
-  const st=labelDiagState(),sel=document.getElementById('ldi_size');
-  if(sel)sel.value=labelDiagSizeValue(st.draft);
- }catch(e){}
-}
-function labelDiagSizeValue(draft){
- const w=labelDiagNum(draft&&draft.lpCalW,50),h=labelDiagNum(draft&&draft.lpCalH,25);
- const hit=labelDiagSizes().find(x=>Math.abs(x[0]-w)<.01&&Math.abs(x[1]-h)<.01);
- return hit?hit[0]+'x'+hit[1]:'custom';
-}
-
-function labelDiagApplyDb(p){
- try{
-  const s=(typeof DB!=='undefined'&&DB.d&&DB.d.set)?DB.d.set:null;
-  if(!s)return;
-  LD_DIAG_KEYS.forEach(k=>{if(p[k]!==undefined)s[k]=p[k]});
-  if(typeof DB.save==='function')DB.save();
- }catch(e){}
-}
-function labelDiagSave(){
- const st=labelDiagState(),p=labelDiagNorm(st.draft),cur=labelDiagFind(st.sel);
- st.draft=labelDiagSettings(p);
- if(cur&&!cur.builtin){
-  const saved=labelDiagSaved(),entry=Object.assign({},cur,labelDiagSettings(p),{id:cur.id,name:cur.name,at:Date.now()});
-  let list=saved.map(x=>x.id===cur.id?entry:x);
-  if(!saved.some(x=>x.id===cur.id)){
-   if(saved.length>=LD_DIAG_MAX){if(typeof toast==='function')toast('Max 5 presets');return false}
-   list=[entry].concat(saved).slice(0,LD_DIAG_MAX);
-  }
-  labelDiagPersist(list,cur.id);
- }
- labelDiagApplyDb(p);
- if(typeof toast==='function')toast(cur&&!cur.builtin?'Preset saved':'Settings saved');
- if(typeof render==='function')render();
- return true;
-}
-async function labelDiagSaveNew(){
- const st=labelDiagState(),saved=labelDiagSaved();
- if(saved.length>=LD_DIAG_MAX){if(typeof toast==='function')toast('Max 5 presets');return false}
- const cur=labelDiagFind(st.sel)||LD_DIAG_BUILTIN;
- let name=cur.name||'Printer preset';
- try{if(typeof mxPrompt==='function')name=await mxPrompt('Preset name',name)}catch(e){}
- if(name===null||name===undefined)return false;
- name=String(name).trim().slice(0,32);
- if(!name){if(typeof toast==='function')toast('Enter a name');return false}
- const p=labelDiagNorm(st.draft),id=labelDiagNewId(saved);
- st.draft=labelDiagSettings(p);
- const entry=Object.assign({id,name,at:Date.now()},st.draft);
- const list=[entry].concat(saved).slice(0,LD_DIAG_MAX);
- labelDiagPersist(list,id);
- st.sel=id;st.draft=labelDiagNorm(entry);
- if(typeof toast==='function')toast('Preset saved');
- if(typeof render==='function')render();
- return true;
-}
-async function labelDiagRename(){
- const st=labelDiagState(),cur=labelDiagFind(st.sel);
- if(!cur||cur.builtin){if(typeof toast==='function')toast('Built-in preset cannot be renamed');return false}
- let name=cur.name||'Printer preset';
- try{if(typeof mxPrompt==='function')name=await mxPrompt('Rename preset',name)}catch(e){}
- if(name===null||name===undefined)return false;
- name=String(name).trim().slice(0,32);
- if(!name){if(typeof toast==='function')toast('Enter a name');return false}
- const saved=labelDiagSaved().map(x=>x.id===cur.id?Object.assign({},x,{name}):x);
- labelDiagPersist(saved);
- if(typeof toast==='function')toast('Preset renamed');
- if(typeof render==='function')render();
- return true;
-}
-async function labelDiagDelete(){
- const st=labelDiagState(),cur=labelDiagFind(st.sel);
- if(!cur||cur.builtin){if(typeof toast==='function')toast('Built-in preset cannot be deleted');return false}
- let ok=false;
- try{if(typeof mxConfirm==='function')ok=await mxConfirm('Delete preset “'+cur.name+'”?',{okText:'Delete',danger:true})}catch(e){ok=false}
- if(!ok)return false;
- const saved=labelDiagSaved().filter(x=>x.id!==cur.id);
- labelDiagPersist(saved);
- st.sel=LD_DIAG_BUILTIN.id;st.draft=labelDiagNorm(LD_DIAG_BUILTIN);
- if(typeof toast==='function')toast('Preset deleted');
- if(typeof render==='function')render();
- return true;
-}
-
-function labelDiagCalibration(p){
- const key=(typeof LabelPrint!=='undefined'&&LabelPrint&&typeof LabelPrint.calKey==='function')?LabelPrint.calKey(p.lpCalW,p.lpCalH):(labelDiagNum(p.lpCalW,50)+'x'+labelDiagNum(p.lpCalH,25));
- let x=labelDiagNum(p.lpX,0),y=labelDiagNum(p.lpY,0),gap=labelDiagNum(p.lpGap,0);
- try{
-  if(typeof LabelPrint!=='undefined'&&LabelPrint&&typeof LabelPrint.getCalStore==='function'){
-   const c=(LabelPrint.getCalStore()||{})[key];
-   if(c&&typeof c==='object'){
-    if(Number.isFinite(+c.x))x=+c.x;
-    if(Number.isFinite(+c.y))y=+c.y;
-    if(Number.isFinite(+c.gap))gap=+c.gap;
-   }
-  }
- }catch(e){}
- return {key,x:labelDiagNum(x,0),y:labelDiagNum(y,0),gap:labelDiagNum(gap,0)};
-}
-function labelDiagExportData(){
- const st=labelDiagState(),p=labelDiagNorm(st.draft),cur=labelDiagFind(st.sel)||LD_DIAG_BUILTIN;
- const preset={name:cur.name||'Printer preset'};
- if(cur.id&&!cur.builtin)preset.id=cur.id;
- const settings={};LD_DIAG_KEYS.forEach(k=>settings[k]=p[k]);
- return {kind:'mexigo-label-preset',version:1,app:'Mexigo',preset:Object.assign(preset,{settings}),calibration:labelDiagCalibration(p)};
-}
-function labelDiagJsonName(name){
- const s=String(name||'label-preset').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40)||'label-preset';
- return 'mexigo-'+s+'.json';
-}
-function labelDiagDownload(name,json){
- try{
-  const blob=new Blob([json],{type:'application/json'});
-  if(typeof Save!=='undefined'&&Save&&typeof Save.blob==='function'){Save.blob(name,blob);return true}
-  if(typeof document!=='undefined'&&document&&typeof document.createElement==='function'&&typeof URL!=='undefined'&&typeof URL.createObjectURL==='function'){
-   const a=document.createElement('a'),url=URL.createObjectURL(blob);
-   a.href=url;a.download=name;if(typeof a.click==='function')a.click();
-   try{if(typeof URL.revokeObjectURL==='function')setTimeout(()=>URL.revokeObjectURL(url),1000)}catch(e){}
-   return true;
-  }
- }catch(e){}
- return false;
-}
-async function labelDiagShare(){
- const data=labelDiagExportData(),json=JSON.stringify(data,null,2),name=labelDiagJsonName(data.preset.name);
- try{
-  const nav=typeof navigator!=='undefined'?navigator:null;
-  if(nav&&typeof nav.share==='function'&&typeof File==='function'){
-   let file=null;
-   try{file=new File([json],name,{type:'application/json'})}catch(e){}
-   let can=!!file;
-   if(file&&typeof nav.canShare==='function'){try{can=!!nav.canShare({files:[file]})}catch(e){can=false}}
-   if(file&&can){
-    await nav.share({title:'Label preset: '+data.preset.name,text:'Mexigo label printer preset',files:[file]});
-    return true;
-   }
-  }
- }catch(e){
-  if(e&&e.name==='AbortError')return false;
- }
- const ok=labelDiagDownload(name,json);
- if(!ok&&typeof toast==='function')toast('Sharing is not available');
- return ok;
-}
-
-function labelDiagNumOk(v,min,max,integer){
- if(typeof v!=='number'&&typeof v!=='string')return false;
- if(typeof v==='string'&&!v.trim())return false;
- const n=+v;
- if(!Number.isFinite(n))return false;
- if(integer&&Math.round(n)!==n)return false;
- return n>=min&&n<=max;
-}
-function labelDiagValidateImport(obj){
- if(!obj||typeof obj!=='object'||Array.isArray(obj))return {ok:false,error:'File is not a preset'};
- let source=obj,settings=null,name,id='';
- if(obj.kind!==undefined||obj.preset!==undefined){
-  if(obj.kind!=='mexigo-label-preset')return {ok:false,error:'Unknown preset format'};
-  if(obj.version!==1)return {ok:false,error:'Unsupported preset version'};
-  source=obj.preset;
-  if(!source||typeof source!=='object'||Array.isArray(source))return {ok:false,error:'Missing preset'};
-  settings=(source.settings&&typeof source.settings==='object'&&!Array.isArray(source.settings))?source.settings:source;
-  name=source.name;
-  if(typeof source.id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(source.id)&&source.id!==LD_DIAG_BUILTIN.id)id=source.id;
- }else{
-  if(obj.lpLang===undefined&&obj.settings===undefined)return {ok:false,error:'Not a label preset'};
-  settings=(obj.settings&&typeof obj.settings==='object'&&!Array.isArray(obj.settings))?obj.settings:obj;
-  name=obj.name;
-  if(typeof obj.id==='string'&&/^[a-zA-Z0-9_-]{1,64}$/.test(obj.id)&&obj.id!==LD_DIAG_BUILTIN.id)id=obj.id;
- }
- if(typeof name!=='string')return {ok:false,error:'Preset name is missing'};
- name=name.trim();
- if(!name||name.length>32)return {ok:false,error:'Preset name must be 1–32 characters'};
- if(!settings||typeof settings!=='object'||Array.isArray(settings))return {ok:false,error:'Missing settings'};
- const langs=labelDiagLangs().map(x=>x[0]),sensors=labelDiagSensors().map(x=>x[0]);
- if(!langs.includes(settings.lpLang))return {ok:false,error:'Invalid printer language'};
- if(!(Number(settings.lpDpi)===203||Number(settings.lpDpi)===300))return {ok:false,error:'DPI must be 203 or 300'};
- if(!labelDiagNumOk(settings.lpSpeed,1,12,true))return {ok:false,error:'Speed must be 1–12'};
- if(!labelDiagNumOk(settings.lpDensity,0,30,true))return {ok:false,error:'Darkness must be 0–30'};
- if(settings.lpPrintMode!=='dt'&&settings.lpPrintMode!=='tt')return {ok:false,error:'Invalid print mode'};
- if(!sensors.includes(settings.lpSensor))return {ok:false,error:'Invalid media sensor'};
- if(!labelDiagNumOk(settings.lpX,-20,20,false))return {ok:false,error:'Invalid X offset'};
- if(!labelDiagNumOk(settings.lpY,-20,20,false))return {ok:false,error:'Invalid Y offset'};
- if(!labelDiagNumOk(settings.lpGap,0,20,false))return {ok:false,error:'Invalid gap'};
- if(!labelDiagNumOk(settings.lpDelay,0,10000,true))return {ok:false,error:'Invalid delay'};
- if(!labelDiagNumOk(settings.lpCalW,10,300,false))return {ok:false,error:'Invalid label width'};
- if(!labelDiagNumOk(settings.lpCalH,5,300,false))return {ok:false,error:'Invalid label height'};
- if(settings.lpPrintDir!==undefined&&Number(settings.lpPrintDir)!==0&&Number(settings.lpPrintDir)!==180)return {ok:false,error:'Invalid print direction'};
- const clean={
-  lpLang:settings.lpLang,lpDpi:Number(settings.lpDpi),lpSpeed:Math.round(Number(settings.lpSpeed)),
-  lpDensity:Math.round(Number(settings.lpDensity)),lpPrintMode:settings.lpPrintMode,lpSensor:settings.lpSensor,
-  lpPrintDir:Number(settings.lpPrintDir)===180?180:0,lpX:Number(settings.lpX),lpY:Number(settings.lpY),
-  lpGap:Number(settings.lpGap),lpDelay:Math.round(Number(settings.lpDelay)),
-  lpCalW:Number(settings.lpCalW),lpCalH:Number(settings.lpCalH)
- };
- let calibration=null;
- if(obj.calibration!==undefined){
-  const c=obj.calibration;
-  if(!c||typeof c!=='object'||Array.isArray(c))return {ok:false,error:'Invalid calibration'};
-  if(!labelDiagNumOk(c.x,-20,20,false)||!labelDiagNumOk(c.y,-20,20,false)||!labelDiagNumOk(c.gap,0,20,false))return {ok:false,error:'Invalid calibration values'};
-  calibration={x:Number(c.x),y:Number(c.y),gap:Number(c.gap)};
- }
- const norm=labelDiagNorm(clean);
- return {ok:true,preset:Object.assign({name,id},norm),calibration};
-}
-function labelDiagImportCollision(preset){
- const id=String(preset&&preset.id||''),nm=String(preset&&preset.name||'').trim().toLowerCase();
- return labelDiagSaved().find(x=>x&&((id&&x.id===id)||String(x.name||'').trim().toLowerCase()===nm))||null;
-}
-function labelDiagImportPreviewHtml(res){
- const p=res.preset,c=res.calibration,hit=labelDiagImportCollision(p);
- const row=(l,v)=>`<div class="set-row"><div class="set-main"><b>${labelDiagEsc(l)}</b><small>${labelDiagEsc(v)}</small></div></div>`;
- return `<h3>Import preset preview</h3><p class="set-ex">${labelDiagEsc(p.name)}</p><div class="set-card">${row('Printer language',labelDiagLang(p.lpLang))}${row('Label size',labelDiagNum(p.lpCalW,50)+' × '+labelDiagNum(p.lpCalH,25)+' mm')}${row('DPI',p.lpDpi+' DPI')}${row('Print mode',p.lpPrintMode==='tt'?'Thermal transfer (ribbon)':'Direct thermal')}${row('Speed / darkness','Speed '+p.lpSpeed+' • Darkness '+p.lpDensity)}${row('Media sensor',labelDiagSensor(p.lpSensor))}${row('Gap',labelDiagFine(p.lpGap)+' mm')}${row('X / Y offset','X '+labelDiagFine(p.lpX)+' mm • Y '+labelDiagFine(p.lpY)+' mm')}${row('Delay',p.lpDelay+' ms')}${c?row('Calibration','X '+labelDiagFine(c.x)+' • Y '+labelDiagFine(c.y)+' • Gap '+labelDiagFine(c.gap)+' mm'):''}</div>${hit?`<p class="set-ex">An existing preset “${labelDiagEsc(hit.name)}” will be overwritten only after you confirm.</p>`:''}<div class="acts" style="margin-top:12px"><button type="button" class="btn b" onclick="labelDiagImportApply()">${labelDiagIcon('down',18)} Import preset</button><button type="button" class="btn o" onclick="labelDiagImportCancel()">Cancel</button></div>`;
-}
-function labelDiagImportText(text){
- let obj;
- try{obj=JSON.parse(String(text==null?'':text))}catch(e){
-  if(typeof toast==='function')toast('Invalid preset file');return false;
- }
- const res=labelDiagValidateImport(obj);
- if(!res.ok){if(typeof toast==='function')toast('Invalid preset: '+res.error);return false}
- const st=labelDiagState();
- st.pendingImport=res;
- if(typeof openSheet==='function')openSheet(labelDiagImportPreviewHtml(res));
- return true;
-}
-function labelDiagImportCancel(){
- const st=labelDiagState();
- st.pendingImport=null;
- if(typeof closeAll==='function')closeAll();
-}
-async function labelDiagImportApply(){
- const st=labelDiagState(),pend=st.pendingImport;
- if(!pend)return false;
- const p=pend.preset,saved=labelDiagSaved(),hit=labelDiagImportCollision(p);
- if(hit){
-  let ok=false;
-  try{if(typeof mxConfirm==='function')ok=await mxConfirm('Overwrite existing preset “'+hit.name+'”?',{okText:'Overwrite',danger:true})}catch(e){ok=false}
-  if(!ok)return false;
- }
- let id;
- if(hit)id=hit.id;
- else{
-  if(saved.length>=LD_DIAG_MAX){if(typeof toast==='function')toast('Max 5 presets');return false}
-  id=(p.id&&!saved.some(x=>x.id===p.id))?p.id:labelDiagNewId(saved);
- }
- const settings=labelDiagSettings(p);
- if(pend.calibration){
-  settings.lpX=pend.calibration.x;settings.lpY=pend.calibration.y;settings.lpGap=pend.calibration.gap;
- }
- const entry=Object.assign({id,name:p.name,at:Date.now()},settings);
- const list=hit?saved.map(x=>x.id===hit.id?entry:x):[entry].concat(saved).slice(0,LD_DIAG_MAX);
- labelDiagPersist(list,id);
- if(pend.calibration){
-  try{
-   if(typeof LabelPrint!=='undefined'&&LabelPrint&&typeof LabelPrint.getCalStore==='function'&&typeof LabelPrint.saveCalStore==='function'){
-    const cs=LabelPrint.getCalStore()||{};
-    const key=typeof LabelPrint.calKey==='function'?LabelPrint.calKey(settings.lpCalW,settings.lpCalH):(labelDiagNum(settings.lpCalW,50)+'x'+labelDiagNum(settings.lpCalH,25));
-    cs[key]={x:pend.calibration.x,y:pend.calibration.y,gap:pend.calibration.gap,ts:Date.now()};
-    LabelPrint.saveCalStore(cs);
-   }
-  }catch(e){}
- }
- st.pendingImport=null;st.sel=id;st.draft=labelDiagNorm(settings);
- if(typeof closeAll==='function')closeAll();
- if(typeof toast==='function')toast('Preset imported');
- if(typeof render==='function')render();
- return true;
-}
-async function labelDiagImportFile(input){
- const f=input&&input.files&&input.files[0];
- if(!f)return false;
- let text='';
- try{
-  if(typeof f.text==='function')text=await f.text();
-  else if(typeof FileReader!=='undefined')text=await new Promise((resolve,reject)=>{
-   const r=new FileReader();r.onload=()=>resolve(String(r.result||''));r.onerror=()=>reject(r.error||new Error('read'));r.readAsText(f);
+/* Tabs */
+function tab(t){
+ const root=$('ldg')||doc();
+ if(root&&typeof root.querySelectorAll==='function'){
+  root.querySelectorAll('[data-tab]').forEach(e=>{
+   const k=e.dataset?e.dataset.tab:(e.getAttribute?e.getAttribute('data-tab'):'');
+   e.hidden=k!==t;
   });
-  else throw new Error('read');
- }catch(e){
-  if(typeof toast==='function')toast('Could not read preset file');
-  return false;
+  root.querySelectorAll('.ldg-tabs button').forEach(b=>{
+   const k=b.dataset?b.dataset.t:(b.getAttribute?b.getAttribute('data-t'):'');
+   if(b.classList&&typeof b.classList.toggle==='function')b.classList.toggle('on',k===t);
+   else b.className=k===t?'on':'';
+  });
  }
- try{input.value=''}catch(e){}
- return labelDiagImportText(text);
-}
-function labelDiagImportPick(){
- try{const el=document.getElementById('ldi_import_file');if(el&&typeof el.click==='function')el.click()}catch(e){}
+ if(typeof scrollTo==='function'){try{scrollTo(0,0)}catch(e){}}
 }
 
-function labelDiagToolT(){
- const p=labelDiagNorm(labelDiagState().draft);
- const T={
-  id:'labeldiag_tool',name:'Label Diagnostic',w:p.lpCalW,h:p.lpCalH,
-  paper:p.lpSensor==='black'?'black':p.lpSensor==='cont'?'cont':'gap',
-  gap:p.lpGap,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,flip:false,
-  dpi:p.lpDpi,unit:'mm',snap:1,cat:'other',els:[],lpInline:true
- };
- LD_DIAG_KEYS.forEach(k=>T[k]=p[k]);
- return T;
+/* Common */
+let fallbackAndroid=null;
+const initialAndroid=G.Android||(typeof globalThis!=='undefined'&&globalThis!==G?globalThis.Android:null)||null;
+function show(t,c){
+ const m=$('msg');if(m)m.textContent=t;
+ const d=$('dot');if(d&&d.style)d.style.background=c||'var(--mut)';
 }
-function labelDiagWizard(){return LabelPrint.wizard(labelDiagToolT())}
-function labelDiagAutoCalibrate(){return LabelPrint.autoCalibrate(labelDiagToolT())}
-function labelDiagRuler(){
- const T=labelDiagToolT();
- let t=T;
+function notifyNeedsApp(){
+ show('Needs the Android app','var(--gold)');
+ sayAlert('Needs the Android app');
+}
+if(!initialAndroid){
+ fallbackAndroid={_ldgStub:true,devices:()=>'[]',connect(){notifyNeedsApp()},send(){notifyNeedsApp()},status(){notifyNeedsApp()},share(){notifyNeedsApp()}};
+ G.Android=fallbackAndroid;
+ if(typeof globalThis!=='undefined'&&globalThis!==G)globalThis.Android=fallbackAndroid;
+}else if(G.Android!==initialAndroid){
+ G.Android=initialAndroid;
+}
+function android(){return G.Android||fallbackAndroid}
+function isBrowser(){const a=G.Android;return !a||a._ldgStub===true}
+
+function base64Fallback(raw){
+ const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+ let out='';
+ for(let i=0;i<raw.length;i+=3){
+  const a=raw.charCodeAt(i)&255;
+  const hasB=i+1<raw.length,hasC=i+2<raw.length;
+  const b=hasB?raw.charCodeAt(i+1)&255:0;
+  const c=hasC?raw.charCodeAt(i+2)&255:0;
+  out+=chars[a>>2]+chars[((a&3)<<4)|(b>>4)]+(hasB?chars[((b&15)<<2)|(c>>6)]:'=')+(hasC?chars[c&63]:'=');
+ }
+ return out;
+}
+function encodeCommand(t){
+ const raw=(t+'\r\n').replace(/[^\x00-\xFF]/g,'');
+ if(typeof btoa==='function')return btoa(raw);
+ if(typeof G.btoa==='function')return G.btoa(raw);
+ return base64Fallback(raw);
+}
+function send(t){const a=android();if(a&&a.send)a.send(encodeCommand(t))}
+
+/* Configuration commands */
+function tsplConfig(){
+ const s=v('sensor'),p=v('post');
+ const c=[`SIZE ${v('width')} mm,${v('height')} mm`,s==='CONTINUOUS'?'GAP 0 mm,0 mm':`${s} ${v('gap')} mm,${v('gapoff')} mm`,
+ `SPEED ${v('speed')}`,`DENSITY ${v('density')}`,'SET PEEL '+(p==='PEEL'?'ON':'OFF'),'SET CUTTER '+(p==='CUTTER'?'1':'OFF'),'SET TEAR '+(p==='TEAR'?'ON':'OFF'),
+ `DIRECTION ${v('dir')}`,`REFERENCE ${v('refx')},${v('refy')}`,`OFFSET ${v('offset')} mm`,`SHIFT ${v('shiftx')},${v('shift')}`];
+ const opt=(i,cmd)=>{if(v(i)&&v(i)!=='Keep')c.push(cmd+v(i))};
+ opt('ribbon','SET RIBBON ');opt('head','SET HEAD ');opt('reprint','SET REPRINT ');opt('page','CODEPAGE ');opt('country','COUNTRY ');
+ if(v('maxlen'))c.push(`LIMITFEED ${v('maxlen')} mm`);return c.join('\r\n');
+}
+
+/* ZPL commands */
+function zplConfig(){
+ const s=v('sensor'),r=v('ribbon');
+ return '^XA'+`^PW${Math.round(v('width')*8)}^LL${Math.round(v('height')*8)}`+(s==='GAP'?'^MNY':s==='BLINE'?'^MNM':'^MNN')+(r==='ON'?'^MTT':r==='OFF'?'^MTD':'')+`^PR${parseInt(v('speed'))||3}`+'^JUS^XZ\r\n~SD'+String(Math.min(30,Math.max(0,parseInt(v('density'))*2||0))).padStart(2,'0');
+}
+function zpl(){
+ const m=$('model');if(!m)return false;
+ const o=m.selectedOptions&&m.selectedOptions[0];
+ if(o){
+  const l=o.dataset?o.dataset.l:(o.getAttribute?o.getAttribute('data-l'):'');
+  if(l)return l==='ZPL';
+ }
+ if(m.options){
+  for(let i=0;i<m.options.length;i++){
+   const opt=m.options[i],val=opt.value!==undefined?opt.value:(opt.textContent||opt.text||'');
+   if(val===m.value){
+    const l=opt.dataset?opt.dataset.l:(opt.getAttribute?opt.getAttribute('data-l'):'');
+    if(l)return l==='ZPL';
+   }
+  }
+ }
+ return MODELS.ZPL.indexOf(String(m.value||''))>=0;
+}
+function config(){return zpl()?zplConfig():tsplConfig()}
+
+/* Bluetooth connection */
+function loadDevices(){
+ const dev=$('dev');if(!dev)return;
+ const list=JSON.parse(android().devices()||'[]');
+ dev.innerHTML=list.map(d=>`<option value="${d.mac}">${String(d.name).replace(/</g,'')}</option>`).join('');
+}
+function connect(){
+ if(isBrowser()){notifyNeedsApp();return}
+ if(!v('dev'))return loadDevices();
+ show('Connecting...');
+ android().connect(v('dev'));
+}
+
+/* Printer status */
+function tsplStatus(){android().status()}
+function getStatus(){
+ if(isBrowser()){notifyNeedsApp();return}
+ return zpl()?sayAlert('Live status is not available for ZPL printers yet'):tsplStatus();
+}
+function onStatus(c){
+ if(c<0)return show('No status reply','var(--bad)');
+ const e=[[1,'Head open'],[2,'Paper jam'],[4,'Out of paper'],[8,'Out of ribbon'],[16,'Paused'],[32,'Printing'],[128,'Error']].filter(([b])=>c&b).map(x=>x[1]);
+ show(e.join(', ')||'Ready',e.length?'var(--gold)':'var(--ok)');
+}
+
+/* Printer functions */
+function tsplCalibrate(){
+ const s=v('sensor');
+ if(s==='CONTINUOUS')return sayAlert('Continuous media needs no calibration');
+ send(tsplConfig()+'\r\n'+(s==='GAP'?'GAPDETECT':'BLINEDETECT'));
+}
+function calibrate(){
+ if(isBrowser()){notifyNeedsApp();return}
+ return zpl()?send(zplConfig()+'\r\n~JC'):tsplCalibrate();
+}
+function tsplFeed(){send(tsplConfig()+'\r\nFORMFEED')}
+function feed(){return zpl()?send('~PH'):tsplFeed()}
+function baseRun(){
+ if(/INITIALPRINTER|KILL|~!F/i.test(v('cmd')))return sayAlert('This command is blocked to protect printer settings');
+ if(v('cmd'))send(v('cmd').replace(/\r?\n/g,'\r\n'));
+}
+function run(){
+ if(/\^JUF|\^JUN/i.test(v('cmd')))return sayAlert('This command is blocked');
+ return baseRun();
+}
+function testPage(){send(zpl()?'~WC':'SELFTEST')}
+function restart(){send(zpl()?'~JR':'\x1b!R')}
+
+/* Save profile */
+function save(){
+ const s=ls();
+ if(s)s.setItem('cfg3',JSON.stringify(Object.fromEntries(F.map(([i])=>[i,v(i)]))));
+ sayAlert('Profile saved');
+}
+
+/* Share and import settings */
+function shareCfg(){
+ const d={model:v('model')};
+ F.forEach(([i])=>d[i]=v(i));
+ const a=android();
+ if(a&&a.share)a.share(JSON.stringify(d));
+}
+function importCfg(){
  try{
-  if(typeof LabelPrint!=='undefined'&&LabelPrint&&typeof LabelPrint.testLabel==='function')t=LabelPrint.testLabel(T.w,T.h,T);
- }catch(e){}
- return LabelPrint.testPrint(t);
+  const d=JSON.parse(v('code'));
+  ['model',...F.map(f=>f[0])].forEach(i=>{
+   const x=String(d[i]??'');
+   if(i in d&&/^[\w .()+-]*$/.test(x)){
+    const e=$(i),old=e.value;
+    e.value=x;
+    if(e.tagName==='SELECT'&&e.value!==x)e.value=old;
+   }
+  });
+  const m=$('model');
+  if(m&&typeof m.onchange==='function')m.onchange();
+  caption();
+  sayAlert('Settings imported. Now tap Apply to printer.');
+ }catch(e){sayAlert('This code is not valid')}
 }
 
-V.labeldiag=()=>{
- const st=labelDiagState(),printer=labelDiagPrinter(),cur=labelDiagFind(st.sel)||LD_DIAG_BUILTIN;
- const saved=labelDiagSaved(),count=saved.length,back=typeof setBackBtn==='function'?setBackBtn():'';
- const p=st.draft,val=k=>(p[k]===undefined?'':p[k]);
- const sizeValue=labelDiagSizeValue(p);
- const sizeOptions=labelDiagSizes().map(x=>{
-  const v=x[0]+'x'+x[1];
-  return `<option value="${v}" ${v===sizeValue?'selected':''}>${x[0]} × ${x[1]} mm</option>`;
- }).join('')+`<option value="custom" ${sizeValue==='custom'?'selected':''}>Custom size</option>`;
- const langOptions=labelDiagLangs().map(x=>`<option value="${labelDiagEsc(x[0])}" ${String(p.lpLang)===x[0]?'selected':''}>${labelDiagEsc(x[1])}</option>`).join('');
- const sensorOptions=labelDiagSensors().map(x=>`<option value="${labelDiagEsc(x[0])}" ${String(p.lpSensor)===x[0]?'selected':''}>${labelDiagEsc(x[1])}</option>`).join('');
- const presetOptions=labelDiagPresets().map(x=>`<option value="${labelDiagEsc(x.id)}" ${x.id===st.sel?'selected':''}>${labelDiagEsc(x.name)}${x.builtin?' (built-in)':''}</option>`).join('');
- const builtin=!!cur.builtin;
- return `<div class="set-page labeldiag-page">
- <div class="pagehead set-head">${back}<div class="set-headtext"><h1>Label Diagnostic</h1><p>Printer presets, calibration and label tools</p></div></div>
- <div class="set-card labeldiag-status"><div class="set-row set-status"><span class="set-dot ${printer.k}"></span><div class="set-main"><b>${labelDiagEsc(printer.t)}</b><small>${labelDiagEsc(printer.d)}</small></div><button type="button" class="btn b sm" onclick="printerConnect()">${labelDiagIcon('bt',16)} ${printer.ok?'Reconnect':'Connect'}</button></div></div>
- <div class="labeldiag-preset"><label class="labeldiag-sr" for="ldi_preset">Preset</label><select id="ldi_preset" data-mx-theme="1" aria-label="Preset" onchange="labelDiagSelect(this.value)">${presetOptions}</select><span class="labeldiag-count" aria-label="Saved presets ${count} of ${LD_DIAG_MAX}">${count}/${LD_DIAG_MAX} saved</span></div>
- <div class="labeldiag-tools">
-  <button type="button" class="btn o" onclick="labelDiagWizard()">${labelDiagIcon('sliders',20)}<span>Alignment wizard</span></button>
-  <button type="button" class="btn o" onclick="labelDiagAutoCalibrate()">${labelDiagIcon('zap',20)}<span>Auto-calibrate</span></button>
-  <button type="button" class="btn o" onclick="labelDiagRuler()">${labelDiagIcon('printer',20)}<span>Ruler label</span></button>
- </div>
- <details class="set-adv labeldiag-settings" ${st.open?'open':''} ontoggle="labelDiagOpen(this.open)">
-  <summary>Label settings</summary>
-  <div class="set-card labeldiag-form">
-   <div class="fg">
-    <div><label class="lb" for="ldi_size">Label size</label><select id="ldi_size" onchange="labelDiagPickSize(this.value)">${sizeOptions}</select></div>
-    <div><label class="lb" for="ldi_lang">Printer language</label><select id="ldi_lang" onchange="labelDiagEdit('lpLang',this.value)">${langOptions}</select></div>
-    <div><label class="lb" for="ldi_w">Width (mm)</label><input id="ldi_w" type="number" inputmode="decimal" min="10" max="300" step="0.5" value="${labelDiagEsc(val('lpCalW'))}" oninput="labelDiagEdit('lpCalW',this.value)"></div>
-    <div><label class="lb" for="ldi_h">Height (mm)</label><input id="ldi_h" type="number" inputmode="decimal" min="5" max="300" step="0.5" value="${labelDiagEsc(val('lpCalH'))}" oninput="labelDiagEdit('lpCalH',this.value)"></div>
-    <div><label class="lb" for="ldi_gap">Gap (mm)</label><input id="ldi_gap" type="number" inputmode="decimal" min="0" max="20" step="0.5" value="${labelDiagEsc(val('lpGap'))}" oninput="labelDiagEdit('lpGap',this.value)"></div>
-    <div><label class="lb" for="ldi_dpi">DPI</label><select id="ldi_dpi" onchange="labelDiagEdit('lpDpi',this.value)"><option value="203" ${+p.lpDpi===203?'selected':''}>203 DPI</option><option value="300" ${+p.lpDpi===300?'selected':''}>300 DPI</option></select></div>
-    <div><label class="lb" for="ldi_mode">Print mode</label><select id="ldi_mode" onchange="labelDiagEdit('lpPrintMode',this.value)"><option value="dt" ${p.lpPrintMode==='dt'?'selected':''}>Direct thermal</option><option value="tt" ${p.lpPrintMode==='tt'?'selected':''}>Thermal transfer (ribbon)</option></select></div>
-    <div><label class="lb" for="ldi_sensor">Media sensor</label><select id="ldi_sensor" onchange="labelDiagEdit('lpSensor',this.value)">${sensorOptions}</select></div>
-    <div><label class="lb" for="ldi_speed">Speed</label><input id="ldi_speed" type="number" inputmode="numeric" min="1" max="12" step="1" value="${labelDiagEsc(val('lpSpeed'))}" oninput="labelDiagEdit('lpSpeed',this.value)"></div>
-    <div><label class="lb" for="ldi_density">Darkness</label><input id="ldi_density" type="number" inputmode="numeric" min="0" max="30" step="1" value="${labelDiagEsc(val('lpDensity'))}" oninput="labelDiagEdit('lpDensity',this.value)"></div>
-    <div><label class="lb" for="ldi_x">X offset (mm)</label><input id="ldi_x" type="number" inputmode="decimal" step="0.1" value="${labelDiagEsc(val('lpX'))}" oninput="labelDiagEdit('lpX',this.value)"></div>
-    <div><label class="lb" for="ldi_y">Y offset (mm)</label><input id="ldi_y" type="number" inputmode="decimal" step="0.1" value="${labelDiagEsc(val('lpY'))}" oninput="labelDiagEdit('lpY',this.value)"></div>
-    <div><label class="lb" for="ldi_delay">Delay (ms)</label><input id="ldi_delay" type="number" inputmode="numeric" min="0" max="10000" step="50" value="${labelDiagEsc(val('lpDelay'))}" oninput="labelDiagEdit('lpDelay',this.value)"></div>
-   </div>
-   <div class="labeldiag-save"><button type="button" class="btn b" onclick="labelDiagSave()">${labelDiagIcon('check',18)} Save</button></div>
-  </div>
- </details>
- <div class="labeldiag-actions">
-  <button type="button" class="btn o" onclick="labelDiagSaveNew()" ${count>=LD_DIAG_MAX?'disabled':''}>${labelDiagIcon('plus',17)} Save as new</button>
-  <button type="button" class="btn o" onclick="labelDiagRename()" ${builtin?'disabled':''}>${labelDiagIcon('tag',17)} Rename</button>
-  <button type="button" class="btn o" onclick="labelDiagDelete()" ${builtin?'disabled':''}>${labelDiagIcon('trash',17)} Delete</button>
-  <button type="button" class="btn o" onclick="labelDiagShare()">${labelDiagIcon('file',17)} Share JSON</button>
-  <button type="button" class="btn o" onclick="labelDiagImportPick()">${labelDiagIcon('down',17)} Import JSON</button>
- </div>
- <input type="file" id="ldi_import_file" accept=".json,application/json" hidden onchange="labelDiagImportFile(this)">
- </div>`;
-};
+/* Saved print profiles from the previous Label Diagnostic screen (read-only compatibility) */
+function readOldProfiles(){
+ try{
+  const s=ls(),raw=s?s.getItem('mx_studio_v1'):null,o=raw?JSON.parse(raw):null;
+  if(!o||!Array.isArray(o.printProfiles))return [];
+  return o.printProfiles.filter(p=>p&&typeof p==='object');
+ }catch(e){return[]}
+}
+function oldNumber(x){
+ if(x===null||x===undefined||x==='')return null;
+ const n=Number(x);return Number.isFinite(n)?n:null;
+}
+function setField(id,val){const e=$(id);if(e)e.value=String(val)}
+function loadOldProfileIntoForm(p){
+ if(!p)return false;
+ let x;
+ x=oldNumber(p.lpCalW);if(x!==null)setField('width',x);
+ x=oldNumber(p.lpCalH);if(x!==null)setField('height',x);
+ x=oldNumber(p.lpGap);if(x!==null)setField('gap',x);
+ x=oldNumber(p.lpSpeed);if(x!==null)setField('speed',x);
+ x=oldNumber(p.lpDensity);if(x!==null)setField('density',Math.max(0,Math.min(15,x)));
+ x=oldNumber(p.lpX);if(x!==null)setField('offset',x);
+ x=oldNumber(p.lpY);if(x!==null)setField('shift',x);
+ const sensor=String(p.lpSensor||'').toLowerCase();
+ const sm={gap:'GAP',black:'BLINE',bline:'BLINE',cont:'CONTINUOUS',continuous:'CONTINUOUS'};
+ if(sm[sensor])setField('sensor',sm[sensor]);
+ const mode=String(p.lpPrintMode||'').toLowerCase();
+ if(mode==='tt'||mode==='thermal'||mode==='thermal_transfer')setField('ribbon','ON');
+ else if(mode==='dt'||mode==='direct'||mode==='direct_thermal')setField('ribbon','OFF');
+ const dir=Number(p.lpPrintDir);
+ if(dir===180||dir===1)setField('dir','1');else if(dir===0)setField('dir','0');
+ caption();
+ return true;
+}
+function loadSavedProfile(){
+ const sel=$('ldg_saved'),list=readOldProfiles();
+ let p=null;
+ if(sel&&sel.value!==undefined&&sel.value!==null&&sel.value!==''){
+  const idx=Number(sel.value);
+  if(Number.isInteger(idx)&&idx>=0&&idx<list.length)p=list[idx];
+ }
+ if(!p)p=list[0];
+ if(!p)return false;
+ loadOldProfileIntoForm(p);
+ try{if(typeof toast==='function')toast('Profile loaded')}catch(e){}
+ return true;
+}
+function savedProfilesHtml(){
+ const list=readOldProfiles();
+ if(!list.length)return '';
+ const opts=list.map((p,i)=>`<option value="${i}">${escHtml(p.name||('Profile '+(i+1)))}</option>`).join('');
+ return `<section data-tab="set" class="ldg-saved" hidden><h2>Saved profiles</h2><select id="ldg_saved" data-native>${opts}</select>
+<button onclick="loadSavedProfile()">Load profile</button></section>`;
+}
+
+function fieldHtml(vals){
+ return F.map(([i,n,d])=>{
+  if(Array.isArray(d)){
+   const opts=d.map(o=>`<option${String(o)===String(vals[i])?' selected':''}>${o}</option>`).join('');
+   return `<label>${n}<select id="${i}" data-native>${opts}</select></label>`;
+  }
+  return `<label>${n}<input id="${i}" type="number" step="0.1" value="${escHtml(vals[i])}"></label>`;
+ }).join('');
+}
+function modelHtml(){
+ let saved=null;try{const s=ls();saved=s?s.getItem('model'):null}catch(e){}
+ const wanted=saved||MODELS.TSPL[0];
+ return Object.entries(MODELS).map(([l,a])=>`<optgroup label="${l}">${a.map(m=>`<option data-l="${l}"${m===wanted?' selected':''}>${m}</option>`).join('')}</optgroup>`).join('');
+}
+function render(){
+ const vals=initialValues();
+ const web=isBrowser()?'<div id="web">Needs the Android app</div>':'<div id="web" hidden>Needs the Android app</div>';
+ return `<div class="ldg" id="ldg">
+<div class="ldg-head"><h1>Label Diagnostic</h1><div id="state"><span id="dot"></span><span id="msg">Not connected</span></div></div>
+<div class="ldg-main">${web}
+<div id="stage" data-tab="home"><svg viewBox="0 0 300 44" role="img" aria-label="Label preview"><path id="tag" class="ldg-tag" d="M8 2H190Q196 2 196 8V17H288a5 5 0 010 10H196V36Q196 42 190 42H8Q2 42 2 36V8Q2 2 8 2Z"/><path class="ldg-perf" d="M76 5V39" stroke-dasharray="3 3"/><path class="ldg-bars" d="M94 12v14m4-14v14m6-14v14m3-14v14m7-14v14m4-14v14m6-14v14m5-14v14m3-14v14m7-14v14m4-14v14" stroke-width="2"/><text class="ldg-brand" x="16" y="28" font-size="16" font-weight="700">MEXIGO</text><text class="ldg-code" x="94" y="37" font-size="10">12345678</text></svg><span id="size">${escHtml(captionText(vals))}</span></div>
+<section data-tab="home"><h2>Printer model</h2><select id="model" data-native>${modelHtml()}</select></section>
+<section data-tab="home"><h2>Connection</h2><select id="dev" data-native></select>
+<div class="g" style="margin-top:10px"><button onclick="connect()">Connect</button><button class="s" onclick="getStatus()">Get status</button></div></section>
+<section data-tab="home"><h2>Printer functions</h2><div class="g">
+<button onclick="calibrate()">Calibrate sensor</button><button onclick="testPage()">Print test page</button>
+<button class="s" onclick="feed()">Feed one label</button><button class="s" onclick="restart()">Restart printer</button>
+</div></section>
+<section data-tab="set" hidden><h2>Configuration</h2><div class="g" id="form">${fieldHtml(vals)}</div>
+<div class="g" style="margin-top:12px"><button onclick="send(config())">Apply to printer</button><button class="s" onclick="save()">Save profile</button></div></section>
+<section data-tab="set" hidden><h2>Remote support</h2><button onclick="shareCfg()">Share my settings</button><textarea id="code" rows="3" placeholder="Paste settings code here"></textarea><button onclick="importCfg()">Import settings</button></section>
+${savedProfilesHtml()}
+<section data-tab="con" hidden><h2>Command tool</h2><textarea id="cmd" rows="3" placeholder="SELFTEST"></textarea>
+<button onclick="run()">Send command</button></section>
+</div>
+<nav class="ldg-tabs" aria-label="Label Diagnostic"><button data-t="home">Printer</button><button data-t="set">Settings</button><button data-t="con">Console</button></nav>
+</div>`;
+}
+
+function init(){
+ const web=$('web');if(web)web.hidden=!isBrowser();
+ const saved=readSavedCfg();
+ F.forEach(([i])=>{if(Object.prototype.hasOwnProperty.call(saved,i)){const e=$(i);if(e)e.value=saved[i]==null?'':saved[i]}});
+ const form=$('form');
+ if(form&&!form.__ldgBound){
+  form.__ldgBound=true;
+  if(typeof form.addEventListener==='function'){
+   form.addEventListener('focusin',e=>{
+    if(e&&e.target&&e.target.tagName==='INPUT'){
+     const run=()=>{try{if(typeof e.target.select==='function')e.target.select()}catch(_){}};
+     if(typeof setTimeout==='function')setTimeout(run,50);else run();
+    }
+   });
+   form.addEventListener('input',caption);
+  }
+ }
+ const model=$('model');
+ if(model){
+  try{model.value=(function(){const s=ls();return s?s.getItem('model'):null})()||MODELS.TSPL[0]}catch(e){}
+  model.onchange=()=>{try{const s=ls();if(s)s.setItem('model',model.value)}catch(e){}};
+ }
+ const root=$('ldg')||doc();
+ if(root&&typeof root.querySelectorAll==='function'){
+  root.querySelectorAll('.ldg-tabs button').forEach(b=>{
+   b.onclick=()=>tab(b.dataset?b.dataset.t:(b.getAttribute?b.getAttribute('data-t'):''));
+  });
+ }
+ loadDevices();
+ caption();
+ tab('home');
+}
+
+const api={tab,show,send,config,zplConfig,save,loadDevices,connect,getStatus,onStatus,calibrate,feed,run,testPage,restart,shareCfg,importCfg,caption,loadSavedProfile};
+Object.keys(api).forEach(k=>{
+ G[k]=api[k];
+ if(typeof globalThis!=='undefined'&&globalThis!==G)globalThis[k]=api[k];
+});
+
+if(typeof V!=='undefined')V.labeldiag=render;
+if(typeof AFTER!=='undefined')AFTER.labeldiag=init;
+})(typeof window!=='undefined'?window:(typeof globalThis!=='undefined'?globalThis:this));
