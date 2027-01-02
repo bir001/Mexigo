@@ -2,7 +2,8 @@ DB.load();try{mxEnhanceStart()}catch(e){console.warn('select enhancer',e)}try{mx
 $('#hset').innerHTML=I('user',22);$('#hmenu').innerHTML=I('dots',22);$('#hbt').innerHTML=I('bt',20)+'<i class="dot none"></i>';
 const opens=+(localStorage.getItem('mx_open')||0);localStorage.setItem('mx_open',opens+1);if(opens<6)$('#hmenu').classList.add('pulse');
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-const vv=window.visualViewport,setVh=()=>document.documentElement.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');
+const keepTextFocus=()=>{if(!document.body.classList.contains('kb'))return;const a=document.activeElement;if(!a||!a.closest||!a.closest('.ldtextform'))return;setTimeout(()=>{const t=document.activeElement;if(t&&t.closest&&t.closest('.ldtextform')&&t.scrollIntoView){try{t.scrollIntoView({block:'center',behavior:'smooth'})}catch(e){}}},60)};
+const vv=window.visualViewport,setVh=()=>{document.documentElement.style.setProperty('--vh',(vv?vv.height:innerHeight)+'px');keepTextFocus()};
 setVh();vv&&vv.addEventListener('resize',setVh);addEventListener('resize',setVh);
 const isF=t=>t&&/INPUT|TEXTAREA|SELECT/.test(t.tagName);
 document.addEventListener('focusin',e=>{if(isF(e.target)){document.body.classList.add('kb');const t=e.target;setTimeout(()=>t.scrollIntoView({block:'center',behavior:'smooth'}),320)}});

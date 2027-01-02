@@ -385,6 +385,12 @@ details.ds{border:1.5px solid var(--ln);border-radius:16px;padding:12px 14px;mar
 .ldhint{font-size:11.5px;line-height:1.45;margin:2px 0 12px}
 .ldnewacts{position:sticky;bottom:0;z-index:3;background:var(--bg);padding:8px 0 calc(4px + env(safe-area-inset-bottom,0px));margin-top:2px}
 .ldnewacts .btn{width:100%;height:48px;min-height:48px;margin:0}
+/* Text form: fields scroll while Apply stays fixed at the bottom, clear of the safe area. */
+#sheet-body:has(.ldtextform){scroll-padding-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+.ldtextform{min-width:0}
+.ldtextform input,.ldtextform textarea,.ldtextform select{scroll-margin-bottom:calc(80px + env(safe-area-inset-bottom,0px))}
+.ldtextform .ldtextacts{position:sticky;bottom:0;z-index:3;display:flex;flex-wrap:nowrap;gap:8px;margin:12px 0 0;padding:10px 0 calc(10px + env(safe-area-inset-bottom,0px));background:var(--bg);border-top:1px solid var(--ln);box-shadow:0 -8px 18px color-mix(in srgb,var(--ink) 8%,transparent)}
+.ldtextform .ldtextacts .btn{flex:1 1 100%;width:100%;min-width:0;height:48px;min-height:48px;margin:0;padding:0 16px;white-space:nowrap}
 .lcard{display:flex;gap:14px;align-items:center}.lcard .th2{width:96px;flex:none;background:#fff;border:1px solid var(--ln);border-radius:10px;padding:6px;display:grid;place-items:center;min-height:52px}.lcard .th2 img{max-width:100%;max-height:70px}
 
 /* ---- v11: label editor rulers / zoom ---- */
