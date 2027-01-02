@@ -447,17 +447,90 @@ test('tax-inclusive and tax-exclusive lines both reconcile to the total', () => 
     items: [{ name: 'Odd paise', qty: 1, rate: 10.5, gst: 5 }]
   }, shop);
   assert.equal(odd.taxable, 10.5);
-  assert.equal(odd.cgst, 0.27);
+  assert.equal(odd.cgst, 0.26);
   assert.equal(odd.sgst, 0.26);
-  assert.equal(odd.taxTotal, 0.53);
+  assert.equal(odd.taxTotal, 0.52);
   assert.equal(odd.grand, 11);
-  assert.equal(odd.roundOff, -0.03);
+  assert.equal(odd.roundOff, -0.02);
   assert.equal(Math.round((odd.items[0].amount + odd.cgst + odd.sgst + odd.roundOff) * 100) / 100, odd.grand);
   const oddHtml = Doc.invoiceHTML({
     no: 'INV-ODD', pos: '24', items: [{ name: 'Odd paise', qty: 1, rate: 10.5, gst: 5 }]
   }, shop);
-  assert.ok(oddHtml.includes('-0.03'));
+  assert.ok(oddHtml.includes('-0.02'));
   assert.ok(oddHtml.includes('11.00'));
+});
+
+test('intrastate 945 at 5% keeps CGST and SGST equal in tax rows, HSN, words and saved totals', () => {
+  const ctx = loadDoc();
+  const Doc = vm.runInContext('Doc', ctx);
+  const inv = {
+    no: 'INV-945', date: '2027-01-02', party: 'Buyer', pos: '24',
+    items: [{ name: 'Goods', hsn: '1006', unit: 'PCS', qty: 1, rate: 945, gst: 5 }]
+  };
+
+  const c = Doc._calc(inv, shop);
+  assert.equal(c.taxable, 945);
+  assert.equal(c.cgst, 23.63);
+  assert.equal(c.sgst, 23.63);
+  assert.equal(c.cgst, c.sgst);
+  assert.equal(c.taxTotal, 47.26);
+  assert.equal(c.grand, 992);
+  assert.equal(c.roundOff, -0.26);
+  assert.equal(c.items[0].cgst, c.items[0].sgst);
+  assert.equal(c.groupList[0].taxable, 945);
+  assert.equal(c.groupList[0].cgst, 23.63);
+  assert.equal(c.groupList[0].sgst, 23.63);
+  assert.equal(c.groupList[0].tax, 47.26);
+  assert.equal(Math.round((c.items[0].amount + c.cgst + c.sgst + c.roundOff) * 100) / 100, c.grand);
+
+  const html = Doc.invoiceHTML(inv, shop);
+  assert.equal((html.match(/class="page inv-page"/g) || []).length, 1);
+
+  const table = /<table class="inv-items">([\s\S]*?)<\/table>/.exec(html)[1];
+  const rowClasses = [...table.matchAll(/<tr class="([^"]+)"/g)].map(m => m[1]);
+  assert.deepEqual(rowClasses, ['itemrow', 'taxrow', 'taxrow', 'taxrow', 'fillrow', 'totalrow'],
+    'tax rows sit directly under the last item, filler follows, Total stays last');
+
+  const taxRows = [...table.matchAll(/<tr class="taxrow">([\s\S]*?)<\/tr>/g)].map(m =>
+    [...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1].replace(/<[^>]+>/g, '').trim()));
+  assert.equal(taxRows.length, 3);
+  assert.match(taxRows[0][0], /^CGST @ 2\.5%$/);
+  assert.equal(taxRows[0][1], '23.63');
+  assert.match(taxRows[1][0], /^SGST\/UTGST @ 2\.5%$/);
+  assert.equal(taxRows[1][1], '23.63');
+  assert.equal(taxRows[0][1], taxRows[1][1], 'CGST and SGST rows show the same amount');
+  assert.equal(taxRows[2][0], 'Round Off');
+  assert.equal(taxRows[2][1], '-0.26');
+  assert.match(table, /<tr class="totalrow">[\s\S]*992\.00<\/td><\/tr>/);
+
+  const hsnBody = /<table class="hsntable">[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/.exec(html)[1];
+  const hsnRow = [...hsnBody.matchAll(/<tr>([\s\S]*?)<\/tr>/g)][0][1];
+  const hsnCells = [...hsnRow.matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1]);
+  assert.deepEqual(hsnCells, ['1006', '945.00', '2.5%', '23.63', '2.5%', '23.63', '47.26']);
+  assert.equal(hsnCells[3], hsnCells[5], 'HSN CGST and SGST are equal');
+  assert.ok(html.includes('Tax Amount (in words)</span><b>INR Forty Seven and Twenty Six Paise Only</b>'));
+
+  const saveCtx = loadDoc({
+    render() {},
+    uid() { return 'new-inv-945'; },
+    DB: {
+      d: { set: Object.assign({}, shop), custs: [], prods: [], bills: [], quotes: [] },
+      save() {}
+    }
+  });
+  vm.runInContext('DS.inv=' + JSON.stringify(inv), saveCtx);
+  const saved = vm.runInContext("dsSave('inv')", saveCtx);
+  assert.equal(saved.total, 992);
+  assert.equal(saved.taxable, 945);
+  assert.equal(saved.cgst, 23.63);
+  assert.equal(saved.sgst, 23.63);
+  assert.equal(saved.cgst, saved.sgst);
+  assert.equal(saved.taxTotal, 47.26);
+  assert.equal(saved.roundOff, -0.26);
+  const stored = vm.runInContext("StudioStore.get('new-inv-945')", saveCtx);
+  assert.equal(stored.total, 992);
+  assert.equal(stored.cgst, stored.sgst);
+  assert.equal(stored.roundOff, -0.26);
 });
 
 test('invoice CSS keeps tax words, HSN summary and meta grid inside one shared border', () => {

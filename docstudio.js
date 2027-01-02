@@ -350,20 +350,19 @@ const INV_CSS=`
    const gst=+((i.gst!==undefined&&i.gst!==null)?i.gst:((+i.cgst||0)+(+i.sgst||0)+(+i.igst||0)));
    const grossIn=qty*rateIn,discIn=grossIn*discPct/100,base=Math.max(0,grossIn-discIn);
    const incl=isIncl(i)&&gst>0;
-   let taxable,rate,tax;
+   let taxable,rate;
    if(incl){
     taxable=base/(1+gst/100);
     rate=qty?taxable/qty:0;
-    taxable=r2(taxable);rate=r2(rate);tax=Math.max(0,r2(base-taxable));
+    taxable=r2(taxable);rate=r2(rate);
    }else{
-    taxable=r2(base);rate=rateIn;tax=r2(taxable*gst/100);
+    taxable=r2(base);rate=rateIn;
    }
    let cgst=0,sgst=0,igst=0;
    if(gst>0){
-    tax=Math.max(0,tax);
-    if(inter)igst=tax;
-    else{cgst=r2(tax/2);sgst=r2(tax-cgst)}
-   }else tax=0;
+    if(inter)igst=r2(taxable*gst/100);
+    else{cgst=r2(taxable*(gst/2)/100);sgst=cgst}
+   }
    const taxLine=r2(cgst+sgst+igst);
    const it={name:String(i.name||'').trim(),hsn:String(i.hsn||'').trim(),unit:String(i.unit||'').trim(),qty,rate,discPct,gst,
     disc:r2(discIn),taxable,tax:taxLine,amount:taxable,total:r2(taxable+taxLine),inclusive:incl,
@@ -448,8 +447,8 @@ const INV_CSS=`
    else{const gs=c.groupList.filter(g=>+g.gst>0),one=gs.every(g=>+g.gst===+gs[0].gst),rl=gs.length&&one?' @ '+pct(gs[0].gst/2)+'%':'';taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">CGST${rl}</td><td class="r">${N(c.cgst)}</td></tr>`);taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">SGST/UTGST${rl}</td><td class="r">${N(c.sgst)}</td></tr>`)}
   }
   taxRows.push(`<tr class="taxrow"><td colspan="6" class="r">Round Off</td><td class="r">${N(c.roundOff)}</td></tr>`);
-  taxRows.push(`<tr class="totalrow"><td colspan="3" class="r">Total</td><td class="r">${numRows(c.qty)}</td><td colspan="2"></td><td class="r">${N(c.grand)}</td></tr>`);
   const taxRowsHtml=taxRows.join('');
+  const totalRowHtml=`<tr class="totalrow"><td colspan="3" class="r">Total</td><td class="r">${numRows(c.qty)}</td><td colspan="2"></td><td class="r">${N(c.grand)}</td></tr>`;
   const hsnHead=c.inter
    ?`<tr><th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">IGST Rate</th><th class="r">IGST Amount</th><th class="r">Total Tax Amount</th></tr>`
    :`<tr><th>HSN/SAC</th><th class="r">Taxable Value</th><th class="r">CGST Rate</th><th class="r">CGST Amount</th><th class="r">SGST/UTGST Rate</th><th class="r">SGST/UTGST Amount</th><th class="r">Total Tax Amount</th></tr>`;
@@ -513,7 +512,7 @@ const INV_CSS=`
   const rightBottomH=2.4+Math.max(upiH,signH);
   const bottomH=Math.max(leftBottomH,rightBottomH)+0.3;
   const belowH=1+(juris?hdLines(juris,95)*2.6:0)+2.6+0.4;
-  const endH=taxRows.length*4.75+wordsH+hsnH+taxWordsH+bottomH+belowH+2.5;
+  const endH=(taxRows.length+1)*4.75+wordsH+hsnH+taxWordsH+bottomH+belowH+2.5;
   const margin=(typeof docMarginMm==='function')?docMarginMm('A4'):12;
   const usable=297-2*Math.max(0,Math.min(40,+margin||0));
   const firstAvail=Math.max(25,usable-titleH-topH-thH-2);
@@ -541,7 +540,7 @@ const INV_CSS=`
    const rowsH=ch.rows.reduce((a,r)=>a+r.h,0),topUsed=ch.first?topH:compactH,endUsed=ch.last?endH:0;
    const fillH=Math.max(0,usable-titleH-topUsed-thH-rowsH-endUsed-1);
    const filler=fillH>1?`<tr class="fillrow">${Array.from({length:7},()=>`<td style="height:${fillH.toFixed(1)}mm"></td>`).join('')}</tr>`:'';
-   const table=`<table class="inv-items">${colgroup}${itemsHead}<tbody>${ch.rows.map(r=>r.html).join('')}${filler}${ch.last?taxRowsHtml:''}</tbody></table>`;
+   const table=`<table class="inv-items">${colgroup}${itemsHead}<tbody>${ch.rows.map(r=>r.html).join('')}${ch.last?taxRowsHtml:''}${filler}${ch.last?totalRowHtml:''}</tbody></table>`;
    return `<div class="page inv-page">${title}<div class="inv-box">${ch.first?fullTop:compactTop}${table}${ch.last?`${wordsHtml}${hsnHtml}${bottomHtml}`:''}</div>${ch.last?belowHtml:''}</div>`;
   }).join('');
   return `<!doctype html><html lang="en" data-tpl="${esc(tplId)}"><head><meta charset="utf-8"><title>${esc(invNo?'Tax Invoice '+invNo:'Tax Invoice')}</title><style>${A4_CSS}${INV_CSS}${css}</style></head><body>${pages}</body></html>`;
@@ -918,7 +917,7 @@ function dsInvDup(id){const d=StudioStore.get(id);if(!d)return toast('Invoice no
 function dsRememberBank(d){const s=DB.d.set;s.bankName=d.bankName||'';s.bankAcc=d.bankAcc||'';s.bankIfsc=d.bankIfsc||'';s.bankBranch=d.bankBranch||'';if(d.upiId)s.upiId=d.upiId;if(d.upiName)s.upiName=d.upiName}
 function dsSave(kind){const d=dsState(kind);if(!d)return;
  if(kind==='inv'){if(!String(d.party).trim())return toast('Enter the party name');if(!(d.items||[]).some(i=>String(i.name).trim()&&+i.qty>0))return toast('Add at least one item');
-  const doc=JSON.parse(JSON.stringify(d));doc.t=dsDateT(doc.date);doc.total=dsInvTotals(doc).grand;doc.paid=!!d.paid;
+  const doc=JSON.parse(JSON.stringify(d)),tot=dsInvTotals(doc);doc.t=dsDateT(doc.date);doc.total=tot.grand;doc.taxable=tot.taxable;doc.cgst=tot.cgst;doc.sgst=tot.sgst;doc.igst=tot.igst;doc.taxTotal=tot.taxTotal;doc.roundOff=tot.roundOff;doc.paid=!!d.paid;
   if(!doc.id){doc.id=uid();const n=StudioStore.next();if(!String(doc.no).trim())doc.no='INV-'+dsPad(n)}
   doc.updated=Date.now();StudioStore.upsert(doc);DS.inv=doc;dsRememberBank(doc);DB.save();toast('Invoice '+doc.no+' saved');render();return doc}
  if(kind==='quo'){if(!String(d.party).trim())return toast('Enter the party name');if(!(d.items||[]).some(i=>String(i.name).trim()&&+i.qty>0))return toast('Add at least one item');
