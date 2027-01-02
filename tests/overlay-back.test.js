@@ -600,7 +600,7 @@ test('Settings sub-page Back still navigates back and never saves unsaved drafts
   assert.deepEqual(calls.go, ['settings'], 'fallback goes to settings when no history');
 });
 
-test('Overlay source contracts: all overlay surfaces use the unified manager and cache is v231', () => {
+test('Overlay source contracts: all overlay surfaces use the unified manager and cache is v232', () => {
   const index = read('index.html'), adminHtml = read('admin.html');
   assert.match(index, /id="ov" onclick="mxOvCloseTop\(\)"/);
   assert.match(adminHtml, /id="ov" onclick="mxOvCloseTop\(\)"/);
@@ -643,15 +643,15 @@ test('Overlay source contracts: all overlay surfaces use the unified manager and
   assert.match(admin, /function mxAdminConfirm\(msg,okText\)/);
   assert.match(admin, /onclick="mxOvCloseTop\(\)"/);
 
-  // Cache v231 across SW and every HTML asset query.
+  // Cache v232 across SW and every HTML asset query.
   const sw = read('sw.js');
   const m = /const V='(\d+)'/.exec(sw);
   assert.ok(m, 'sw.js exposes V');
-  assert.equal(m[1], '231');
+  assert.equal(m[1], '232');
   for (const f of ['index.html', 'admin.html', 'datamatrix-scan-test.html', 'label-samples.html']) {
     const html = read(f);
     const vs = [...html.matchAll(/\?v=(\d+)/g)].map(x => x[1]);
     assert.ok(vs.length > 0, f + ' has versioned assets');
-    assert.ok(vs.every(v => v === '231'), f + ' uses only v=231');
+    assert.ok(vs.every(v => v === '232'), f + ' uses only v=232');
   }
 });
