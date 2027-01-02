@@ -243,77 +243,81 @@ const A4_QUOTE_CSS=`
 .qnote{margin-top:4px}`;
 
 const INV_CSS=`
-.inv-title{text-align:center;margin:0 0 2.2mm}
-.inv-title h1{margin:0;font:700 15px Arial,Helvetica,sans-serif;letter-spacing:.02em;text-align:center;text-transform:none}
+.inv-title{text-align:center;margin:0 0 1.2mm}
+.inv-title h1{margin:0;font:700 14.5px Arial,Helvetica,sans-serif;line-height:1.15;letter-spacing:.02em;text-align:center;text-transform:none}
 .inv-box{border:1px solid #000;width:100%;box-sizing:border-box}
 .inv-box .top{display:flex;align-items:stretch;border-bottom:1px solid #000}
 .inv-box .top-left{width:53%;flex:none;border-right:1px solid #000}
-.inv-box .top-right{width:47%;flex:1;min-width:0;padding:2mm 2.2mm;vertical-align:top}
-.inv-box .sub{padding:1.6mm 2mm;border-bottom:1px solid #000;font-size:9px;line-height:1.32;overflow-wrap:anywhere;word-wrap:break-word}
+.inv-box .top-right{width:47%;flex:1;min-width:0;padding:0;display:flex;flex-direction:column}
+.inv-box .sub{padding:1mm 2mm;border-bottom:1px solid #000;font-size:8.3px;line-height:1.2;overflow-wrap:anywhere;word-wrap:break-word}
 .inv-box .top-left .sub:last-child{border-bottom:0}
-.inv-box .cap{font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.7mm}
-.inv-box .shopname{font-size:12px;font-weight:700;line-height:1.2;margin-bottom:.6mm}
-.inv-box .pname{font-size:10px;font-weight:700;margin-bottom:.4mm}
+.inv-box .cap{font-size:6.8px;line-height:1.08;font-weight:700;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.35mm}
+.inv-box .shopname{font-size:10.8px;font-weight:700;line-height:1.15;margin-bottom:.35mm}
+.inv-box .pname{font-size:8.8px;font-weight:700;line-height:1.18;margin-bottom:.25mm}
 .inv-box .addr{white-space:normal;overflow-wrap:anywhere;word-wrap:break-word}
-.inv-box .top.compact{display:flex;justify-content:space-between;align-items:flex-start;padding:1.6mm 2mm;font-size:9px;line-height:1.32}
+.seller-body{display:flex;gap:2mm;align-items:flex-start}
+.seller-main{min-width:0;flex:1}
+.seller-logo{display:block;flex:none;width:auto;height:auto;max-width:22mm;max-height:12mm;object-fit:contain}
+.inv-box .top.compact{display:flex;justify-content:space-between;align-items:flex-start;padding:1.2mm 2mm;font-size:8.3px;line-height:1.2}
 .inv-box .compact-left,.inv-box .compact-right{min-width:0;overflow-wrap:anywhere;word-wrap:break-word}
 .inv-box .compact-right{text-align:right}
 .meta-grid{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
-.meta-grid td{border:1px solid #000;padding:1.3mm 1.6mm;vertical-align:top;font-size:8.6px;line-height:1.25;overflow-wrap:anywhere;word-wrap:break-word}
+.meta-grid td{border:1px solid #000;padding:1mm 1.4mm;vertical-align:top;font-size:8px;line-height:1.2;overflow-wrap:anywhere;word-wrap:break-word}
 .meta-grid td:first-child{border-left:0}
 .meta-grid td:last-child{border-right:0}
 .meta-grid tr:first-child td{border-top:0}
 .meta-grid tr:last-child td{border-bottom:0}
-.meta-grid .mk{display:block;font-size:7.5px;font-weight:700;text-transform:uppercase;letter-spacing:.03em}
-.meta-grid .mv{display:block;font-weight:700;overflow-wrap:anywhere;word-wrap:break-word}
-.termsdel{padding:1.6mm 0 0;margin-top:1.2mm;border-top:1px solid #000;font-size:9px;line-height:1.32;overflow-wrap:anywhere;word-wrap:break-word}
+.meta-grid .mk{display:block;font-size:6.8px;line-height:1.12;font-weight:700;text-transform:uppercase;letter-spacing:.03em;margin-bottom:.2mm}
+.meta-grid .mv{display:block;font-weight:700;line-height:1.2;overflow-wrap:anywhere;word-wrap:break-word}
+.termsdel{padding:1.2mm 2mm;border-top:1px solid #000;font-size:8.3px;line-height:1.2;overflow-wrap:anywhere;word-wrap:break-word}
 .inv-items{width:100%;border-collapse:collapse;table-layout:fixed;margin:0}
-.inv-items th,.inv-items td{border:1px solid #000;padding:1.5mm 1.3mm;vertical-align:top;font-size:8.8px;line-height:1.32;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
-.inv-items th{border-top:0;font-size:8px;font-weight:700;text-transform:uppercase;letter-spacing:.02em;text-align:left}
+.inv-items th,.inv-items td{border:1px solid #000;padding:.9mm 1.2mm;vertical-align:top;font-size:8.3px;line-height:1.22;overflow-wrap:anywhere;word-wrap:break-word;word-break:break-word}
+.inv-items th{border-top:0;font-size:7px;line-height:1.2;font-weight:700;text-transform:uppercase;letter-spacing:.02em;text-align:left}
 .inv-items th:first-child,.inv-items td:first-child{border-left:0}
 .inv-items th:last-child,.inv-items td:last-child{border-right:0}
 .inv-items .c{text-align:center}
 .inv-items .r{text-align:right}
 .inv-items .desc{font-weight:500}
-.inv-items tr.taxrow td,.inv-items tr.totalrow td{font-size:8.6px;padding-top:1.2mm;padding-bottom:1.2mm}
+.inv-items tr.taxrow td,.inv-items tr.totalrow td{font-size:8.3px;padding-top:.9mm;padding-bottom:.9mm}
 .inv-items tr.totalrow td{font-weight:700}
 .inv-items tr.fillrow td{padding:0;border-top:0}
-.words{display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;border-top:1px solid #000;padding:1.8mm 2mm;font-size:9px;line-height:1.32}
-.words .eoe{font-weight:700;white-space:nowrap;font-size:9px}
-.hsnsec{border-top:1px solid #000;padding:1.8mm 2mm 0}
-.hsntable{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:.8mm}
-.hsntable th,.hsntable td{border:1px solid #000;padding:1.2mm 1.1mm;font-size:8.3px;line-height:1.25;vertical-align:top;overflow-wrap:anywhere;word-wrap:break-word}
-.hsntable th{font-size:7.5px;font-weight:700;text-transform:uppercase;text-align:left}
+.words{display:flex;justify-content:space-between;align-items:flex-start;gap:4mm;border-top:1px solid #000;padding:1.4mm 2mm;font-size:8.3px;line-height:1.22}
+.words .eoe{font-weight:700;white-space:nowrap;font-size:8.3px}
+.hsnsec{border-top:1px solid #000;padding:1.1mm 2mm 0}
+.hsntable{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:.4mm}
+.hsntable th,.hsntable td{border:1px solid #000;padding:.75mm .9mm;font-size:7.5px;line-height:1.18;vertical-align:top;overflow-wrap:anywhere;word-wrap:break-word}
+.hsntable th{font-size:6.8px;line-height:1.2;font-weight:700;text-transform:uppercase;text-align:left}
 .hsntable .r{text-align:right}
 .hsntable .c{text-align:center}
 .hsntable tr.totalrow td{font-weight:700}
-.taxwords{border-top:1px solid #000;margin:.8mm -2mm 0;padding:1.6mm 2mm;font-size:9px;line-height:1.32}
-.taxwords b{display:block;margin-top:.4mm}
-.bottom{display:flex;align-items:stretch;border-top:1px solid #000;font-size:9px;line-height:1.34}
-.bottom .bot-left{width:54%;flex:none;border-right:1px solid #000;padding:1.8mm 2mm}
-.bottom .bot-right{width:46%;flex:1;min-width:0;padding:1.8mm 2mm}
-.panline{margin-bottom:1.2mm;font-size:9px}
-.declaration .cap{margin-bottom:.5mm}
-.bank{margin-bottom:1.4mm}
-.bank div{line-height:1.38}
-.upiwrap{margin:1.2mm 0 1mm}
-.qrsvg{width:26mm;height:26mm;padding:1mm;border:1px solid #000;background:#fff;box-sizing:border-box}
+.taxwords{border-top:1px solid #000;margin:0;padding:1.1mm 2mm;box-sizing:border-box;width:100%;font-size:8.3px;line-height:1.2;overflow-wrap:anywhere;word-wrap:break-word}
+.taxwords b{display:block;margin-top:.2mm}
+.bottom{display:flex;align-items:stretch;border-top:1px solid #000;font-size:8.3px;line-height:1.25}
+.bottom .bot-left{width:54%;flex:none;border-right:1px solid #000;padding:1.2mm 2mm;box-sizing:border-box}
+.bottom .bot-right{width:46%;flex:1;min-width:0;padding:1.2mm 2mm;box-sizing:border-box}
+.panline{margin-bottom:.8mm;font-size:8.3px}
+.declaration{margin-bottom:.9mm}
+.declaration .cap{margin-bottom:.3mm}
+.bank{margin-bottom:.7mm}
+.bank div{line-height:1.25;overflow-wrap:anywhere;word-wrap:break-word}
+.payrow{display:flex;align-items:flex-start;justify-content:space-between;gap:2mm}
+.upiwrap{margin:0;flex:none;min-width:0}
+.qrsvg{width:22mm;height:22mm;padding:.8mm;border:1px solid #000;background:#fff;box-sizing:border-box}
 .qrsvg svg{display:block;width:100%;height:100%}
-.upiqr-img{width:26mm;height:26mm;object-fit:contain;border:1px solid #000;background:#fff;display:block}
-.upiid{font-size:8.2px;margin-top:.5mm;overflow-wrap:anywhere}
-.sign{margin-top:.8mm}
-.sign .for{text-align:right;font-weight:700;font-size:9.4px}
-.sign .signspace{height:22mm}
-.sign .sig{text-align:right;font-size:9px}
-.inv-below{padding:1.6mm 2mm 0;font-size:8.4px;line-height:1.35;text-align:center}
-.inv-below .juris{text-align:left}
+.upiqr-img{width:22mm;height:22mm;object-fit:contain;border:1px solid #000;background:#fff;display:block}
+.upiid{font-size:7.4px;line-height:1.2;margin-top:.4mm;max-width:34mm;overflow-wrap:anywhere;word-wrap:break-word}
+.sign{margin-top:0;flex:1;min-width:0;text-align:right}
+.sign .for{text-align:right;font-weight:700;font-size:8.6px;line-height:1.2}
+.sign .signspace{height:14mm}
+.sign .sig{text-align:right;font-size:8.2px;line-height:1.2}
+.inv-below{padding:1mm 2mm 0;font-size:7.8px;line-height:1.25;text-align:center}
+.inv-below .juris{text-align:left;overflow-wrap:anywhere;word-wrap:break-word}
 @media print{
  .page{page-break-after:always;break-after:page}
  .page:last-child{page-break-after:auto;break-after:auto}
  .inv-items tr{page-break-inside:avoid;break-inside:avoid}
 }
-`;
-const Doc={
+`;const Doc={
  /* Template registry — future admin templates plug in here. */
  templates:{tally:{name:'Tally Standard'}},
  rupeesInWords,
@@ -338,24 +342,42 @@ const Doc={
   const posCode=this._stateCode(inv.pos||inv.placeOfSupply)||shopCode;
   const inter=!!(posCode&&shopCode&&posCode!==shopCode);
   const items=[],groups={},r2=x=>Math.round((+x||0)*100)/100;
+  const isIncl=i=>[i.taxInclusive,i.taxIncl,i.incl,i.inclusive,i.priceIncl,i.priceInclusive,i.gstInclusive,i.gstIncluded,i.taxIncluded,i.inclusivePrice,i.inclusiveTax,i.priceIncludesTax,i.rateIncludesTax,i.gstIncl].some(v=>v===true||v===1||v==='true'||v==='1'||v==='yes')||/incl/i.test(String(i.taxType||i.priceMode||i.taxMode||i.gstMode||''));
   (inv.items||[]).forEach(i=>{
-   const qty=+i.qty||0,rate=+i.rate||0;
-   if(!String(i.name||'').trim()&&!rate)return;
+   const qty=+i.qty||0,rawRate=(i.rate!==undefined&&i.rate!==null)?i.rate:i.price,rateIn=+rawRate||0;
+   if(!String(i.name||'').trim()&&!rateIn)return;
    const discPct=Math.max(0,+((i.discPct!==undefined&&i.discPct!==null)?i.discPct:(i.disc||0)));
    const gst=+((i.gst!==undefined&&i.gst!==null)?i.gst:((+i.cgst||0)+(+i.sgst||0)+(+i.igst||0)));
-   const gross=qty*rate,disc=gross*discPct/100,taxable=Math.max(0,gross-disc),tax=taxable*gst/100;
-   const it={name:String(i.name||'').trim(),hsn:String(i.hsn||'').trim(),unit:String(i.unit||'').trim(),qty,rate,discPct,gst,disc,taxable,tax,amount:r2(taxable+tax),
-    cgst:inter?0:r2(tax/2),sgst:inter?0:r2(tax/2),igst:inter?r2(tax):0};
+   const grossIn=qty*rateIn,discIn=grossIn*discPct/100,base=Math.max(0,grossIn-discIn);
+   const incl=isIncl(i)&&gst>0;
+   let taxable,rate,tax;
+   if(incl){
+    taxable=base/(1+gst/100);
+    rate=qty?taxable/qty:0;
+    taxable=r2(taxable);rate=r2(rate);tax=Math.max(0,r2(base-taxable));
+   }else{
+    taxable=r2(base);rate=rateIn;tax=r2(taxable*gst/100);
+   }
+   let cgst=0,sgst=0,igst=0;
+   if(gst>0){
+    tax=Math.max(0,tax);
+    if(inter)igst=tax;
+    else{cgst=r2(tax/2);sgst=r2(tax-cgst)}
+   }else tax=0;
+   const taxLine=r2(cgst+sgst+igst);
+   const it={name:String(i.name||'').trim(),hsn:String(i.hsn||'').trim(),unit:String(i.unit||'').trim(),qty,rate,discPct,gst,
+    disc:r2(discIn),taxable,tax:taxLine,amount:taxable,total:r2(taxable+taxLine),inclusive:incl,
+    cgst:inter?0:cgst,sgst:inter?0:sgst,igst:inter?igst:0};
    items.push(it);
    const key=(it.hsn||'')+'|'+gst,g=groups[key]||(groups[key]={hsn:it.hsn||'',gst,taxable:0,tax:0,cgst:0,sgst:0,igst:0});
-   g.taxable+=taxable;g.tax+=tax;g.cgst+=it.cgst;g.sgst+=it.sgst;g.igst+=it.igst;
+   g.taxable+=it.taxable;g.tax+=it.tax;g.cgst+=it.cgst;g.sgst+=it.sgst;g.igst+=it.igst;
   });
-  const groupList=Object.values(groups),raw=r2(items.reduce((a,i)=>a+i.amount,0)),grand=Math.round(raw);
-  return{inter,shopCode,posCode,items,groupList,raw,grand,roundOff:r2(grand-raw),
+  const groupList=Object.values(groups).map(g=>Object.assign({},g,{taxable:r2(g.taxable),tax:r2(g.tax),cgst:r2(g.cgst),sgst:r2(g.sgst),igst:r2(g.igst)}));
+  const taxable=r2(items.reduce((a,i)=>a+i.taxable,0)),cgst=r2(items.reduce((a,i)=>a+i.cgst,0)),sgst=r2(items.reduce((a,i)=>a+i.sgst,0)),igst=r2(items.reduce((a,i)=>a+i.igst,0));
+  const taxTotal=r2(cgst+sgst+igst),raw=r2(taxable+taxTotal),grand=Math.round(raw),roundOff=r2(grand-raw);
+  return{inter,shopCode,posCode,items,groupList,raw,grand,roundOff,
    gross:r2(items.reduce((a,i)=>a+i.qty*i.rate,0)),discount:r2(items.reduce((a,i)=>a+i.disc,0)),
-   qty:r2(items.reduce((a,i)=>a+i.qty,0)),taxable:r2(items.reduce((a,i)=>a+i.taxable,0)),
-   cgst:r2(items.reduce((a,i)=>a+i.cgst,0)),sgst:r2(items.reduce((a,i)=>a+i.sgst,0)),igst:r2(items.reduce((a,i)=>a+i.igst,0)),
-   taxTotal:r2(items.reduce((a,i)=>a+i.tax,0))}
+   qty:r2(items.reduce((a,i)=>a+i.qty,0)),taxable,cgst,sgst,igst,taxTotal}
  },
  invoiceHTML(inv,shop,qr,tplId='tally'){
   inv=inv||{};shop=shop||{};tplId=tplId||'tally';const c=this._calc(inv,shop),s=shop;
@@ -380,7 +402,9 @@ const Doc={
   const shipCode=sameC?buyerCode:(this._stateCode(inv.shipState)||this._gstState(inv.consigneeGstin));
   const shipState=stInfo(shipCode,inv.shipState);
   const sellerName=clean(s.name),sellerAddr=clean(s.addr),sellerPhone=clean(s.phone),sellerGstin=clean(s.gstin),sellerEmail=clean(s.email);
-  const sellerHtml=`<div class="sub seller"><div class="cap">Seller</div>${sellerName?`<div class="shopname">${esc(sellerName)}</div>`:''}${sellerAddr?`<div class="addr">${this._nl(sellerAddr)}</div>`:''}${sellerPhone?`<div><b>Phone:</b> ${esc(sellerPhone)}</div>`:''}${sellerGstin?`<div><b>GSTIN/UIN:</b> ${esc(sellerGstin)}</div>`:''}${shopState?`<div>${esc(shopState)}</div>`:''}${sellerEmail?`<div><b>E-Mail:</b> ${esc(sellerEmail)}</div>`:''}</div>`;
+  const shopLogo=clean(s.logo);
+  const sellerDetails=`${sellerName?`<div class="shopname">${esc(sellerName)}</div>`:''}${sellerAddr?`<div class="addr">${this._nl(sellerAddr)}</div>`:''}${sellerPhone?`<div><b>Phone:</b> ${esc(sellerPhone)}</div>`:''}${sellerGstin?`<div><b>GSTIN/UIN:</b> ${esc(sellerGstin)}</div>`:''}${shopState?`<div>${esc(shopState)}</div>`:''}${sellerEmail?`<div><b>E-Mail:</b> ${esc(sellerEmail)}</div>`:''}`;
+  const sellerHtml=`<div class="sub seller"><div class="cap">Seller</div><div class="seller-body">${shopLogo?`<img class="seller-logo" src="${esc(shopLogo)}" alt="">`:''}<div class="seller-main">${sellerDetails}</div></div></div>`;
   const partyBlock=(cap,name,addr,gstin,state,phone)=>`<div class="sub"><div class="cap">${cap}</div>${name?`<div class="pname">${esc(name)}</div>`:''}${addr?`<div class="addr">${this._nl(addr)}</div>`:''}${gstin?`<div><b>GSTIN/UIN:</b> ${esc(gstin)}</div>`:''}${state?`<div>${esc(state)}</div>`:''}${phone?`<div><b>Phone:</b> ${esc(phone)}</div>`:''}</div>`;
   const shipName=sameC?clean(inv.party):clean(inv.consignee),shipAddr=sameC?clean(inv.addr):clean(inv.shipAddr),shipGstin=sameC?clean(inv.gstin):clean(inv.consigneeGstin);
   const consigneeHtml=partyBlock('Consignee (Ship to)',shipName,shipAddr,shipGstin,shipState,'');
@@ -415,8 +439,8 @@ const Doc={
   const itemRows=c.items.map((i,k)=>{
    const qs=numRows(i.qty),rs=numRows(i.rate),as=numRows(i.amount);
    const html=`<tr class="itemrow"><td class="c">${k+1}</td><td class="desc">${esc(i.name)}</td><td class="c">${esc(i.hsn)}</td><td class="r">${qs}</td><td class="r">${rs}</td><td class="c">${esc(i.unit)}</td><td class="r">${as}</td></tr>`;
-   const lines=Math.max(hdLines(i.name,38),hdLines(i.hsn,9),hdLines(qs,7),hdLines(rs,10),hdLines(i.unit,5),hdLines(as,12),1);
-   return{html,h:3.6+lines*3.2};
+   const lines=Math.max(hdLines(i.name,44),hdLines(i.hsn,9),hdLines(qs,7),hdLines(rs,10),hdLines(i.unit,5),hdLines(as,12),1);
+   return{html,h:2.05+lines*2.72};
   });
   const taxRows=[];
   if(c.taxTotal>0){
@@ -444,7 +468,8 @@ const Doc={
   const pan=clean(s.pan||inv.pan)||panOf(s.gstin);
   const panHtml=pan?`<div class="panline"><b>Company's PAN:</b> ${esc(pan)}</div>`:'';
   const decl=clean(s.declaration||inv.declaration)||'We declare that this invoice shows the actual price of the goods described and that all particulars are true and correct.';
-  const bottomHtml=`<div class="bottom"><div class="bot-left">${panHtml}<div class="declaration"><div class="cap">Declaration</div><div>${this._nl(decl)}</div></div></div><div class="bot-right">${bankHtml}${upiHtml}<div class="sign"><div class="for">${sellerName?'for '+esc(sellerName):''}</div><div class="signspace"></div><div class="sig">Authorised Signatory</div></div></div></div>`;
+  const signHtml=`<div class="sign"><div class="for">${sellerName?'for '+esc(sellerName):''}</div><div class="signspace"></div><div class="sig">Authorised Signatory</div></div>`;
+  const bottomHtml=`<div class="bottom"><div class="bot-left">${panHtml}<div class="declaration"><div class="cap">Declaration</div><div>${this._nl(decl)}</div></div>${bankHtml}</div><div class="bot-right"><div class="payrow">${upiHtml}${signHtml}</div></div></div>`;
   let juris='';const jraw=clean(inv.jurisdiction||s.jurisdiction);
   if(jraw)juris=/jurisdiction/i.test(jraw)?jraw:('Subject to '+jraw+' Jurisdiction');
   else if(savedTerms&&/jurisdiction/i.test(savedTerms))juris=savedTerms;
@@ -452,30 +477,43 @@ const Doc={
   const belowHtml=`<div class="inv-below">${juris?`<div class="juris">${this._nl(juris)}</div>`:''}<div class="cgen">This is a Computer Generated Invoice</div></div>`;
   /* Estimate A4 heights in millimetres so printing and on-screen preview use the same page breaks. */
   function hdLines(text,cols){return String(text||'').split(/\r?\n/).reduce((n,l)=>n+Math.max(1,Math.ceil(String(l).length/cols)),0)}
-  const lineH=3.45,capH=4.4,padH=3.2,blockH=n=>capH+n*lineH+padH;
-  const sellerLines=(sellerName?hdLines(sellerName,24)*1.25:0)+(sellerAddr?hdLines(sellerAddr,46):0)+(sellerPhone?hdLines('Phone: '+sellerPhone,46):0)+(sellerGstin?hdLines('GSTIN/UIN: '+sellerGstin,46):0)+(shopState?hdLines(shopState,46):0)+(sellerEmail?hdLines('E-Mail: '+sellerEmail,46):0);
-  const consLines=(shipName?hdLines(shipName,24)*1.1:0)+(shipAddr?hdLines(shipAddr,46):0)+(shipGstin?hdLines('GSTIN/UIN: '+shipGstin,46):0)+(shipState?hdLines(shipState,46):0);
-  const buyerLines=(clean(inv.party)?hdLines(clean(inv.party),24)*1.1:0)+(clean(inv.addr)?hdLines(clean(inv.addr),46):0)+(clean(inv.gstin)?hdLines('GSTIN/UIN: '+clean(inv.gstin),46):0)+(buyerState?hdLines(buyerState,46):0)+(clean(inv.phone)?hdLines('Phone: '+clean(inv.phone),46):0);
-  const leftH=blockH(sellerLines)+blockH(consLines)+blockH(buyerLines);
+  const PX=0.264583,subLine=8.3*1.2*PX,subCap=6.8*1.08*PX+0.35,subPad=2+0.13,pnameH=8.8*1.18*PX+0.25,shopNameH=10.8*1.15*PX+0.35;
+  const sellerOtherLines=(sellerAddr?hdLines(sellerAddr,44):0)+(sellerPhone?hdLines('Phone: '+sellerPhone,44):0)+(sellerGstin?hdLines('GSTIN/UIN: '+sellerGstin,44):0)+(shopState?hdLines(shopState,44):0)+(sellerEmail?hdLines('E-Mail: '+sellerEmail,44):0);
+  const sellerBodyH=Math.max(shopLogo?12:0,(sellerName?shopNameH:0)+sellerOtherLines*subLine);
+  const sellerH=subCap+sellerBodyH+subPad;
+  const partyH=(name,addr,gstin,state,phone)=>{
+   const rest=(addr?hdLines(addr,44):0)+(gstin?hdLines('GSTIN/UIN: '+gstin,44):0)+(state?hdLines(state,44):0)+(phone?hdLines('Phone: '+phone,44):0);
+   return subCap+(name?pnameH:0)+rest*subLine+subPad;
+  };
+  const leftH=sellerH+partyH(shipName,shipAddr,shipGstin,shipState,'')+partyH(clean(inv.party),clean(inv.addr),clean(inv.gstin),buyerState,clean(inv.phone));
+  const metaCellPad=2.05,mkH=6.8*1.12*PX+0.2,mvLine=8*1.2*PX;
+  const metaRowH=v=>metaCellPad+mkH+Math.max(1,hdLines(v,32))*mvLine;
   const metaRowsH=metaPairs.reduce((sum,pair)=>{
    const cells=pair.map(([l,v])=>({l,v:clean(v)}));
    if(!cells.some(x=>x.v))return sum;
-   return sum+Math.max(...cells.map(x=>x.v?(2.6+2.48+Math.max(1,hdLines(x.v,50))*2.84+0.3):2.6));
+   return sum+Math.max(...cells.map(x=>x.v?metaRowH(x.v):metaCellPad));
   },0);
-  const termsLines=deliveryTerms?hdLines(deliveryTerms,38):0;
-  const rightH=metaRowsH+(termsLines?capH+termsLines*lineH+3:0)+4;
-  const topH=Math.max(leftH,rightH,24)+3,titleH=9.5,thH=7.5,compactH=15;
-  const wordsH=capH+Math.max(1,hdLines(rupeesInWords(c.grand),120))*lineH+padH;
-  const hsnH=capH+8.5+(c.groupList.length+1)*5.4+padH;
-  const taxWordsH=capH+lineH+padH;
-  const declLines=hdLines(decl,45);
-  const botLeftH=(pan?5:0)+capH+declLines*lineH+padH;
-  const botBankH=bankFields.length?(capH+bankFields.length*lineH+2):0;
-  const botUpiH=(upiId||qr||clean(s.upiQr))?(capH+30+2.5):0;
-  const botRightH=botBankH+botUpiH+capH+22+4+2;
-  const bottomH=Math.max(botLeftH,botRightH)+padH;
-  const belowH=(juris?hdLines(juris,110)*lineH:0)+5+4;
-  const endH=taxRows.length*6+wordsH+hsnH+taxWordsH+bottomH+belowH+8;
+  const termsH=deliveryTerms?(subCap+hdLines(deliveryTerms,55)*subLine+2.4+0.3):0;
+  const rightH=metaRowsH+termsH;
+  const topH=Math.max(leftH,rightH,8)+0.3;
+  const compactLeft=(sellerName?hdLines(sellerName,35):0)+(sellerGstin?hdLines('GSTIN/UIN: '+sellerGstin,35):0);
+  const compactRight=(invNo?hdLines('Invoice No.: '+invNo,35):0)+(dated?hdLines('Dated: '+dated,35):0);
+  const compactH=Math.max(1,compactLeft,compactRight)*subLine+2.4+0.3;
+  const titleH=14.5*1.15*PX+1.2+0.2,thH=4.15;
+  const wordsH=2.8+subCap+Math.max(1,hdLines(rupeesInWords(c.grand),100))*8.3*1.22*PX;
+  const hsnHeadH=1.5+6.8*1.2*PX+0.1,hsnRowH=1.5+7.5*1.18*PX+0.12;
+  const hsnH=1.1+subCap+0.4+hsnHeadH+(Math.max(1,c.groupList.length)+1)*hsnRowH;
+  const taxWordsH=2.2+subCap+8.3*1.2*PX;
+  const declLines=hdLines(decl,62);
+  const botLine=8.3*1.25*PX;
+  const leftBottomH=2.4+(pan?botLine+0.8:0)+(subCap+0.3+declLines*botLine+0.9)+(bankFields.length?subCap+bankFields.length*botLine:0);
+  const qrPresent=!!qr||!!clean(s.upiQr),hasUpi=!!(upiId||qrPresent);
+  const upiH=hasUpi?(subCap+(qrPresent?22:0)+(upiId?2.75:0)):0;
+  const signH=(sellerName?hdLines('for '+sellerName,28):0)*8.6*1.2*PX+14+8.2*1.2*PX;
+  const rightBottomH=2.4+Math.max(upiH,signH);
+  const bottomH=Math.max(leftBottomH,rightBottomH)+0.3;
+  const belowH=1+(juris?hdLines(juris,95)*2.6:0)+2.6+0.4;
+  const endH=taxRows.length*4.75+wordsH+hsnH+taxWordsH+bottomH+belowH+2.5;
   const margin=(typeof docMarginMm==='function')?docMarginMm('A4'):12;
   const usable=297-2*Math.max(0,Math.min(40,+margin||0));
   const firstAvail=Math.max(25,usable-titleH-topH-thH-2);

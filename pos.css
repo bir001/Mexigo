@@ -556,6 +556,11 @@ body.calcmode{padding-bottom:0}
 .upi-setup-qr img{max-width:100%;max-height:100%;object-fit:contain}
 .upi-setup-act{display:flex;flex-direction:column;gap:8px;flex:1;min-width:160px}
 .upi-setup-act .btn{width:100%;margin:0}
+.logo-setup{display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin:6px 0 4px}
+.logo-setup-prev{width:120px;height:120px;border-radius:16px;border:1px dashed var(--ln);background:var(--sf2);display:grid;place-items:center;overflow:hidden;flex:none;color:var(--mut);font-size:12px}
+.logo-setup-prev img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.logo-setup-act{display:flex;flex-direction:column;gap:8px;flex:1;min-width:160px}
+.logo-setup-act .btn{width:100%;margin:0}
 .upi-prev{margin-top:10px}
 .upi-prev-qr{width:180px;height:180px;padding:8px;border-radius:14px;background:#fff;border:1px solid var(--ln);margin:0 auto 6px}
 .upi-prev-qr svg{width:100%;height:100%;display:block}

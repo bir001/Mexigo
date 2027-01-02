@@ -322,3 +322,223 @@ test('_calc trims item text, preserves unit and filters blank lines', () => {
   assert.equal(c.items[0].unit, 'KG');
   assert.equal(c.grand, 210);
 });
+
+function itemRowCells(html) {
+  const rows = [];
+  const trRe = /<tr class="itemrow">([\s\S]*?)<\/tr>/g;
+  let m;
+  while ((m = trRe.exec(html))) {
+    rows.push([...m[1].matchAll(/<td[^>]*>([\s\S]*?)<\/td>/g)].map(x => x[1]));
+  }
+  return rows;
+}
+
+test('short invoices up to 12 items fit one A4 page with every required section', () => {
+  const ctx = loadDoc();
+  const Doc = vm.runInContext('Doc', ctx);
+  const makeItems = n => Array.from({ length: n }, (_, k) => ({
+    name: `Item ${k + 1}`,
+    hsn: String(1000 + (k % 10)),
+    unit: 'PCS',
+    qty: 1,
+    rate: 100 + k,
+    gst: 18
+  }));
+  for (const count of [3, 12]) {
+    const html = Doc.invoiceHTML({
+      no: 'INV-' + count, date: '2027-01-02', party: 'Shah & Sons',
+      addr: '9 Station Road\nSurat', phone: '98765 43210',
+      gstin: '24AAAPS1234C1Z7', pos: '24', pay: 'Credit',
+      note: 'Deliver before 10 Jan', deliveryNote: 'DN-7',
+      referenceNo: 'REF-9', referenceDate: '2027-01-01',
+      orderNo: 'PO-11', orderDate: '2026-12-30',
+      dispatchDocNo: 'DD-5', deliveryNoteDate: '2027-01-01',
+      dispatchedThrough: 'Blue Dart', destination: 'Surat',
+      items: makeItems(count)
+    }, shop, '<svg data-test="qr"></svg>');
+    const pages = (html.match(/class="page inv-page"/g) || []).length;
+    assert.equal(pages, 1, count + ' item bill should fit one A4 page');
+    assert.equal((html.match(/<tr class="itemrow">/g) || []).length, count);
+    assert.equal((html.match(/class="top compact"/g) || []).length, 0);
+    for (const section of [
+      'Seller', 'Buyer (Bill to)', 'HSN / SAC Tax Summary',
+      'Amount Chargeable (in words)', 'Tax Amount (in words)',
+      "Company's Bank Details", 'UPI QR', 'Authorised Signatory',
+      'This is a Computer Generated Invoice', 'Round Off', '>Total<'
+    ]) assert.ok(html.includes(section), 'missing section: ' + section);
+  }
+});
+
+test('Rate and Amount are taxable values and item amounts + taxes + round off equal Total', () => {
+  const ctx = loadDoc();
+  const Doc = vm.runInContext('Doc', ctx);
+  const html = Doc.invoiceHTML(invoice, shop, '<svg></svg>');
+  const rows = itemRowCells(html);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0][4], '1,500.00', 'Rate is taxable rate');
+  assert.equal(rows[0][6], '3,000.00', 'Amount is taxable amount before GST');
+  assert.equal(rows[1][4], '180.00');
+  assert.equal(rows[1][6], '2,160.00');
+
+  const c = Doc._calc(invoice, shop);
+  assert.equal(c.taxable, 5160);
+  assert.equal(c.cgst, 204.6);
+  assert.equal(c.sgst, 204.6);
+  assert.equal(c.igst, 0);
+  assert.equal(c.taxTotal, 409.2);
+  assert.deepEqual(Array.from(c.items, i => i.amount), [3000, 2160]);
+  assert.equal(c.grand, 5569);
+  assert.equal(c.roundOff, -0.2);
+  assert.equal(Math.round((c.items.reduce((s, i) => s + i.amount, 0) + c.cgst + c.sgst + c.igst + c.roundOff) * 100) / 100, c.grand);
+
+  const inter = Doc._calc(Object.assign({}, invoice, { pos: '27' }), shop);
+  assert.equal(inter.cgst, 0);
+  assert.equal(inter.sgst, 0);
+  assert.equal(inter.igst, 409.2);
+  assert.equal(inter.grand, 5569);
+  assert.equal(Math.round((inter.items.reduce((s, i) => s + i.amount, 0) + inter.igst + inter.roundOff) * 100) / 100, inter.grand);
+});
+
+test('tax-inclusive and tax-exclusive lines both reconcile to the total', () => {
+  const ctx = loadDoc();
+  const Doc = vm.runInContext('Doc', ctx);
+  const mixed = {
+    no: 'INV-MIX', date: '2027-01-02', party: 'Buyer', pos: '24',
+    items: [
+      { name: 'Inclusive line', hsn: '1006', unit: 'PCS', qty: 2, rate: 118, gst: 18, taxInclusive: true },
+      { name: 'Exclusive line', hsn: '1006', unit: 'PCS', qty: 1, rate: 100, gst: 18 }
+    ]
+  };
+  const c = Doc._calc(mixed, shop);
+  assert.equal(c.items[0].inclusive, true);
+  assert.equal(c.items[0].rate, 100, 'inclusive Rate is back-calculated before GST');
+  assert.equal(c.items[0].amount, 200);
+  assert.equal(c.items[0].tax, 36);
+  assert.equal(c.items[0].total, 236);
+  assert.equal(c.items[1].inclusive, false);
+  assert.equal(c.items[1].rate, 100);
+  assert.equal(c.items[1].amount, 100);
+  assert.equal(c.items[1].tax, 18);
+  assert.equal(c.taxable, 300);
+  assert.equal(c.cgst, 27);
+  assert.equal(c.sgst, 27);
+  assert.equal(c.taxTotal, 54);
+  assert.equal(c.grand, 354);
+  assert.equal(c.roundOff, 0);
+  assert.equal(Math.round((c.items.reduce((s, i) => s + i.amount, 0) + c.cgst + c.sgst + c.roundOff) * 100) / 100, c.grand);
+
+  const html = Doc.invoiceHTML(mixed, shop, '<svg></svg>');
+  const rows = itemRowCells(html);
+  assert.equal(rows[0][4], '100.00');
+  assert.equal(rows[0][6], '200.00');
+  assert.equal(rows[1][4], '100.00');
+  assert.equal(rows[1][6], '100.00');
+  assert.ok(html.includes('354.00'));
+  assert.ok(html.includes('300.00'));
+
+  const inter = Doc._calc(Object.assign({}, mixed, { pos: '27' }), Object.assign({}, shop, { taxMode: 'inclusive' }));
+  assert.equal(inter.cgst, 0);
+  assert.equal(inter.sgst, 0);
+  assert.equal(inter.igst, 54);
+  assert.equal(inter.grand, 354);
+
+  const odd = Doc._calc({
+    no: 'INV-ODD', pos: '24',
+    items: [{ name: 'Odd paise', qty: 1, rate: 10.5, gst: 5 }]
+  }, shop);
+  assert.equal(odd.taxable, 10.5);
+  assert.equal(odd.cgst, 0.27);
+  assert.equal(odd.sgst, 0.26);
+  assert.equal(odd.taxTotal, 0.53);
+  assert.equal(odd.grand, 11);
+  assert.equal(odd.roundOff, -0.03);
+  assert.equal(Math.round((odd.items[0].amount + odd.cgst + odd.sgst + odd.roundOff) * 100) / 100, odd.grand);
+  const oddHtml = Doc.invoiceHTML({
+    no: 'INV-ODD', pos: '24', items: [{ name: 'Odd paise', qty: 1, rate: 10.5, gst: 5 }]
+  }, shop);
+  assert.ok(oddHtml.includes('-0.03'));
+  assert.ok(oddHtml.includes('11.00'));
+});
+
+test('invoice CSS keeps tax words, HSN summary and meta grid inside one shared border', () => {
+  const ctx = loadDoc();
+  const css = vm.runInContext('INV_CSS', ctx);
+  const rule = sel => {
+    const i = css.indexOf(sel + '{');
+    assert.ok(i >= 0, 'missing rule ' + sel);
+    const j = css.indexOf('}', i);
+    return css.slice(i + sel.length + 1, j);
+  };
+  const taxwords = rule('.taxwords');
+  assert.match(taxwords, /margin:0(?:;|$)/);
+  assert.match(taxwords, /width:100%/);
+  assert.match(taxwords, /box-sizing:border-box/);
+  assert.doesNotMatch(taxwords, /-\d/);
+  const topRight = rule('.inv-box .top-right');
+  assert.match(topRight, /padding:0(?:;|$)/);
+  const metaGrid = rule('.meta-grid');
+  assert.match(metaGrid, /width:100%/);
+  const metaCell = rule('.meta-grid td');
+  assert.match(metaCell, /border:1px solid #000/);
+  const terms = rule('.termsdel');
+  assert.match(terms, /border-top:1px solid #000/);
+  assert.match(terms, /padding:1\.2mm 2mm/);
+  const hsn = rule('.hsntable');
+  assert.match(hsn, /width:100%/);
+  const invBox = rule('.inv-box');
+  assert.match(invBox, /width:100%/);
+  assert.match(invBox, /box-sizing:border-box/);
+
+  const Doc = vm.runInContext('Doc', ctx);
+  const html = Doc.invoiceHTML(invoice, shop, '<svg></svg>');
+  assert.ok(html.includes('<div class="inv-box">'));
+  assert.ok(html.includes('<div class="taxwords">'));
+  const taxIdx = html.indexOf('<div class="taxwords">');
+  assert.ok(taxIdx > html.indexOf('class="hsnsec"'));
+  assert.ok(taxIdx < html.indexOf('class="bottom"'));
+});
+
+test('seller block prints the uploaded shop logo with aspect ratio and hides it when empty', () => {
+  const ctx = loadDoc();
+  const Doc = vm.runInContext('Doc', ctx);
+  const logo = 'data:image/png;base64,iVBORw0KGgo=';
+  const withLogo = Doc.invoiceHTML(invoice, Object.assign({}, shop, { logo }), '<svg></svg>');
+  assert.match(withLogo, /<div class="sub seller">[\s\S]*?<img class="seller-logo" src="data:image\/png;base64,iVBORw0KGgo=" alt="">/);
+  assert.ok(withLogo.indexOf('seller-logo') < withLogo.indexOf('class="shopname"'));
+  const css = vm.runInContext('INV_CSS', ctx);
+  const i = css.indexOf('.seller-logo{');
+  const style = css.slice(i, css.indexOf('}', i));
+  assert.match(style, /object-fit:contain/);
+  assert.match(style, /max-width:\d/);
+  assert.match(style, /max-height:\d/);
+  assert.match(style, /width:auto/);
+  assert.match(style, /height:auto/);
+  assert.match(css, /\.seller-body\{[^}]*display:flex/);
+
+  const withoutLogo = Doc.invoiceHTML(invoice, shop, '<svg></svg>');
+  assert.ok(!withoutLogo.includes('<img class="seller-logo"'));
+  assert.doesNotMatch(withoutLogo, /class="sub seller">[\s\S]*?<img/);
+});
+
+test('preview, print and PDF paths use the same invoice HTML and page geometry', async () => {
+  const ctx = loadDoc({
+    Barcode: { async qrSvg() { return '<svg data-generated="1"></svg>'; } }
+  });
+  ctx.DB.d.set = Object.assign({}, shop);
+  const Doc = vm.runInContext('Doc', ctx);
+  const dsInvHtmlFull = vm.runInContext('dsInvHtmlFull', ctx);
+  const dsShop = vm.runInContext('dsShop', ctx);
+  const dsPreviewPad = vm.runInContext('dsPreviewPad', ctx);
+  const base = await dsInvHtmlFull(Object.assign({}, invoice), dsShop());
+  const preview = dsPreviewPad(base);
+  const bodyOf = h => /<body>([\s\S]*)<\/body>/.exec(h)[1];
+  assert.equal(bodyOf(preview), bodyOf(base), 'preview adds only page geometry, not different content');
+  assert.ok(preview.includes('<style id="dsPreviewPad">'));
+  assert.match(preview, /@media screen\{[\s\S]*?\.page\{width:210mm;margin:0 auto;padding:12mm;box-sizing:border-box\}/);
+  assert.match(base, /@media print\{@page\{size:A4;margin:12mm\}/);
+
+  vm.runInContext('DS.inv=' + JSON.stringify(invoice) + ';__printed=null;dsPrintHtml=function(h){__printed=h};', ctx);
+  await vm.runInContext("dsPrint('inv',null,true)", ctx);
+  const printed = vm.runInContext('__printed', ctx);
+  assert.equal(printed, base, 'print and PDF receive the exact same rendered invoice');
+});

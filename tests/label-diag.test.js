@@ -170,8 +170,8 @@ test('Route, cache version, preview, three-tab order and real themed buttons are
   const { sb } = env;
   assert.equal(typeof sb.V.labeldiag, 'function');
   assert.equal(typeof sb.AFTER.labeldiag, 'function');
-  assert.match(read('index.html'), /<script src="labeldiag\.js\?v=238"><\/script>/);
-  assert.match(read('sw.js'), /const V='238'/);
+  assert.match(read('index.html'), /<script src="labeldiag\.js\?v=239"><\/script>/);
+  assert.match(read('sw.js'), /const V='239'/);
   assert.match(read('sw.js'), /'labeldiag\.js'/);
   assert.match(read('reports.js'), /\$\{homeTile\('sliders','Label Diagnostic',"go\('labeldiag'\)"\)\}/);
   const html = sb.V.labeldiag();
@@ -654,10 +654,10 @@ test('CSS uses Mexigo buttons, segmented tabs, themed selects, theme vars and bo
 
 test('All versioned HTML assets and service worker use the bumped cache version', () => {
   const sw = read('sw.js');
-  assert.match(sw, /const V='238'/);
+  assert.match(sw, /const V='239'/);
   for (const f of ['index.html', 'admin.html', 'datamatrix-scan-test.html', 'label-samples.html']) {
     const vs = [...read(f).matchAll(/\?v=(\d+)/g)].map(x => x[1]);
     assert.ok(vs.length > 0, f + ' has versioned assets');
-    assert.ok(vs.every(v => v === '238'), f + ' uses only v=238');
+    assert.ok(vs.every(v => v === '239'), f + ' uses only v=239');
   }
 });
