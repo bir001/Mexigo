@@ -2589,6 +2589,9 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .set-page .upi-prev{margin-top:16px}
 .set-page .upi-prev-qr{width:176px;height:176px;border-radius:16px;margin:0 auto 8px}
 .set-page .pill,.acct-page .pill{display:inline-flex;align-items:center;justify-content:center;padding:8px;border-radius:999px;font:var(--mx-font-caption);line-height:1.2;white-space:nowrap}
+/* Label Diagnostic: same Settings components, exact bottom-nav clearance at 360px. */
+.set-page.labeldiag-page{padding-bottom:calc(var(--nav-h) + var(--mx-s3) + env(safe-area-inset-bottom,0px))}
+.set-page.labeldiag-page .set-actions .btn{width:100%}
 
 /* ---- Account ---- */
 .acct-page .pagehead{margin:16px 0;gap:16px;align-items:center}
