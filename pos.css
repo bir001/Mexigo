@@ -2589,7 +2589,7 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .set-page .upi-prev{margin-top:16px}
 .set-page .upi-prev-qr{width:176px;height:176px;border-radius:16px;margin:0 auto 8px}
 .set-page .pill,.acct-page .pill{display:inline-flex;align-items:center;justify-content:center;padding:8px;border-radius:999px;font:var(--mx-font-caption);line-height:1.2;white-space:nowrap}
-/* Label Diagnostic: original tool layout with theme tokens and bottom-nav-safe tabs. */
+/* Label Diagnostic: original tool layout using Mexigo buttons, segmented tabs and themed selects. */
 main:has(>.ldg){padding-bottom:0}
 .ldg{max-width:520px;margin:0 auto;color:var(--ink);font:16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;padding:0 0 calc(var(--nav-h) + 84px + env(safe-area-inset-bottom,0px));-webkit-tap-highlight-color:transparent}
 .ldg *{box-sizing:border-box}
@@ -2599,7 +2599,6 @@ main:has(>.ldg){padding-bottom:0}
 .ldg #state{display:flex;align-items:center;gap:8px;font:500 13px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--mut);text-align:right}
 .ldg #dot{width:8px;height:8px;border-radius:50%;background:var(--mut);flex:none}
 .ldg-main{padding:0}
-.ldg #web{font:600 13px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--mut);margin:0 0 12px}
 .ldg #stage{background:var(--sf2);border-radius:20px;padding:30px 18px 16px;text-align:center}
 .ldg #stage svg{width:100%;display:block}
 .ldg #stage svg .ldg-tag{fill:var(--sf);stroke:var(--ln)}
@@ -2607,24 +2606,32 @@ main:has(>.ldg){padding-bottom:0}
 .ldg #stage svg .ldg-bars{stroke:var(--ink)}
 .ldg #stage svg text{fill:var(--ink)}
 .ldg #size{display:block;margin-top:18px;font:500 13px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--mut);font-variant-numeric:tabular-nums}
+.ldg .ldg-note{margin:10px 0 0;font:500 12.5px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--mut)}
 .ldg section{margin-top:28px}
-.ldg h2{font:600 13px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--mut);margin:0 0 4px;letter-spacing:0}
+.ldg h2{font:600 13px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;color:var(--mut);margin:0 0 8px;letter-spacing:0}
 .ldg .g{display:block}
-.ldg label{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:54px;border:0;border-bottom:1px solid var(--ln);border-radius:0;background:none;color:var(--ink);font:400 16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;text-align:left;padding:0;margin:0}
-.ldg .g>button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:54px;border:0;border-bottom:1px solid var(--ln);border-radius:0;background:none;color:var(--ink);font:400 16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;text-align:left;padding:0;margin:0}
-.ldg .g>button:active{background:var(--sf2)}
-.ldg label input,.ldg label select{width:42%;height:42px;border:1px solid var(--ln);border-radius:10px;background:var(--sf2);color:var(--b);font:500 16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;text-align:left;text-align-last:left;padding:0 12px;margin:0}
-.ldg label input:focus,.ldg label select:focus{outline:2px solid var(--b);border-color:transparent;box-shadow:none}
+.ldg .ldg-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;border-bottom:1px solid var(--ln);padding:0}
+.ldg .ldg-row>label{flex:1;min-width:0;margin:0;padding:0;border:0;background:none;color:var(--ink);font:400 16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;text-align:left}
+.ldg .ldg-row>input{flex:0 0 42%;width:42%;height:42px;border:1.5px solid var(--ln);border-radius:12px;background:var(--sf2);color:var(--b);font:500 16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;padding:0 12px;margin:0;text-align:left;outline:0}
+.ldg .ldg-row>input:focus{border-color:var(--b);box-shadow:none}
+.ldg .mx-select-wrap{display:block;width:100%;min-width:0}
+.ldg .ldg-row>.mx-select-wrap{flex:0 0 46%;width:46%}
+.ldg section>.mx-select-wrap>.mx-select-btn{width:100%;min-height:48px;margin:0;padding:0 14px;border:1.5px solid var(--ln);border-radius:14px;background:var(--sf);color:var(--ink);font:500 15px/1.4 'Plus Jakarta Sans',system-ui,sans-serif}
+.ldg .ldg-row>.mx-select-wrap>.mx-select-btn{width:100%;min-height:42px;height:42px;margin:0;padding:0 12px;border:1.5px solid var(--ln);border-radius:12px;background:var(--sf2);color:var(--b);font:500 16px/1.4 'Plus Jakarta Sans',system-ui,sans-serif}
+.ldg .mx-select-btn:focus{border-color:var(--b);box-shadow:0 0 0 4px color-mix(in srgb,var(--b) 15%,transparent)}
+.ldg .mx-select-chev{color:var(--mut)}
 .ldg option{color:var(--ink);background:var(--sf)}
-.ldg #model,.ldg #dev,.ldg textarea{width:100%;background:var(--sf2);color:var(--ink);border:0;border-radius:12px;padding:14px;margin:0;font:15px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;outline:none}
-.ldg textarea{resize:vertical}
-.ldg #model:focus,.ldg #dev:focus,.ldg textarea:focus{outline:2px solid var(--b);outline-offset:-2px;box-shadow:none}
-.ldg section>button,.ldg #dev~.g>button,.ldg #form~.g>button{display:block;width:100%;height:52px;margin-top:10px;border:0;border-radius:12px;background:var(--b);color:var(--sf);font:600 16px/1.2 'Plus Jakarta Sans',system-ui,sans-serif;text-align:center}
-.ldg #dev~.g>button.s,.ldg #form~.g>button.s{background:var(--sf2);color:var(--ink)}
-.ldg .g>button[onclick="factory()"]{color:var(--bad)}
-.ldg .ldg-tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 14px + env(safe-area-inset-bottom,0px));width:min(calc(100% - 32px),520px);display:flex;justify-content:space-between;align-items:center;gap:4px;margin:0;padding:6px;background:var(--sf);border:1px solid var(--ln);border-radius:22px;box-shadow:var(--sh);backdrop-filter:none;-webkit-backdrop-filter:none;z-index:41}
-.ldg .ldg-tabs button{flex:1;height:44px;border:0;border-radius:16px;background:none;color:var(--mut);font:600 14px/1 'Plus Jakarta Sans',system-ui,sans-serif;margin:0;padding:0}
-.ldg .ldg-tabs button.on{background:var(--sf2);color:var(--ink)}
+.ldg textarea{display:block;width:100%;min-height:84px;resize:vertical;background:var(--sf);color:var(--ink);border:1.5px solid var(--ln);border-radius:14px;padding:12px 14px;margin:0;font:500 15px/1.4 'Plus Jakarta Sans',system-ui,sans-serif;outline:none}
+.ldg textarea:focus{border-color:var(--b);box-shadow:0 0 0 4px color-mix(in srgb,var(--b) 15%,transparent)}
+.ldg .ldg-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 0}
+.ldg .ldg-actions .btn{width:100%;min-width:0;min-height:48px;padding:10px 10px;line-height:1.2;white-space:normal}
+.ldg .ldg-stack{display:grid;gap:10px;margin:10px 0 0}
+.ldg .ldg-stack .btn{width:100%;margin:0}
+.ldg .ldg-stack textarea{min-height:96px}
+.ldg .ldg-single{display:grid;grid-template-columns:1fr;gap:8px;margin:10px 0 0}
+.ldg .ldg-single .btn{width:100%;margin:0}
+.ldg .ldg-tabs{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + 14px + env(safe-area-inset-bottom,0px));width:min(calc(100% - 32px),520px);display:flex;flex-wrap:nowrap;align-items:center;gap:8px;margin:0;padding:4px;background:var(--glass);border:1px solid var(--ln);border-radius:999px;box-shadow:var(--sh);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);z-index:41}
+.ldg .ldg-tabs button{flex:1 1 0;min-width:0;min-height:42px;padding:10px 8px;text-align:center;white-space:nowrap}
 @media(max-width:380px){
  .ldg-head{gap:8px}
  .ldg #state{font-size:12px}

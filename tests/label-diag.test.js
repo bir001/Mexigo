@@ -52,13 +52,39 @@ function makeEl(id, opts = {}) {
     el.value = value;
   }
   if (opts.classList) el.classList = opts.classList;
-  if (opts.options) el.options = opts.options;
-  if (opts.selectedOptions) el.selectedOptions = opts.selectedOptions;
   return el;
 }
 
+function liveThermal(mode, sent, name) {
+  const t = {
+    last: {}, dev: null, ch: null, usb: null, ep: null,
+    send(bytes) { sent.push(Array.from(bytes)); return true; }
+  };
+  if (mode === 'bt') {
+    t.dev = { name: name || 'Shop BLE printer', gatt: { connected: true } };
+    t.ch = { writeValue() {} };
+  } else if (mode === 'usb') {
+    t.usb = { opened: true, productName: name || 'Shop USB printer' };
+    t.ep = 1;
+  }
+  return t;
+}
+
+function liveNative(sent, name) {
+  return {
+    on: true, pst: { ok: true },
+    printer() { return { name: name || 'Android printer', type: 'bt' }; },
+    send(bytes) { sent.push(Array.from(bytes)); return Promise.resolve(); }
+  };
+}
+
+function byteText(bytes) { return Buffer.from(bytes || []).toString('latin1'); }
+
 function loadDiag(opts = {}) {
-  const calls = { sent: [], alerts: [], shared: [], connect: [], status: 0, devices: 0, writes: [], modelChanges: 0 };
+  const calls = {
+    sent: [], toasts: [], alerts: [], shared: [], writes: [],
+    enhanced: 0, synced: 0, hub: 0, status: 0, modelChanges: 0
+  };
   const storage = new Map(Object.entries(opts.storage || {}));
   const localStorage = {
     getItem(k) { return storage.has(k) ? storage.get(k) : null; },
@@ -80,7 +106,7 @@ function loadDiag(opts = {}) {
   elements.cmd = makeEl('cmd', { tagName: 'TEXTAREA', value: '' });
   elements.msg = makeEl('msg', { tagName: 'SPAN', textContent: 'Not connected' });
   elements.dot = makeEl('dot', { tagName: 'SPAN' });
-  elements.web = makeEl('web', { tagName: 'DIV', hidden: true });
+  elements.statusNote = makeEl('statusNote', { tagName: 'DIV', hidden: true, textContent: 'Status needs the Android app' });
   elements.size = makeEl('size', { tagName: 'SPAN' });
   elements.form = makeEl('form', { tagName: 'DIV' });
 
@@ -99,38 +125,37 @@ function loadDiag(opts = {}) {
     };
     return b;
   });
+  const selectEls = [elements.model, elements.dev, elements.ldg_saved,
+    ...F_FIELDS.filter(([id]) => Object.prototype.hasOwnProperty.call(SELECT_OPTIONS, id)).map(([id]) => elements[id])];
+  selectEls.forEach(el => { el.__mxBtn = {}; });
   elements.ldg = makeEl('ldg', { tagName: 'DIV' });
-  elements.ldg.querySelectorAll = sel => sel === '[data-tab]' ? tabEls : sel === '.ldg-tabs button' ? navButtons : [];
+  elements.ldg.querySelectorAll = sel => sel === '[data-tab]' ? tabEls : sel === '.ldg-tabs button' ? navButtons : sel === 'select' ? selectEls : [];
 
   const document = {
     getElementById(id) { return Object.prototype.hasOwnProperty.call(elements, id) ? elements[id] : null; },
     querySelectorAll() { return []; }
   };
-  const callsForAndroid = {
-    devices: () => { calls.devices++; return JSON.stringify(opts.devices || []); },
-    connect: mac => { calls.connect.push(mac); },
-    send: b64 => { calls.sent.push(b64); },
-    status: () => { calls.status++; },
-    share: text => { calls.shared.push(text); }
-  };
-  const android = opts.noAndroid ? undefined : (opts.android || callsForAndroid);
   const sb = {
-    console, Date, Math, JSON, Promise, Number, String, Object, Array, Buffer,
-    btoa: s => Buffer.from(String(s), 'latin1').toString('base64'),
+    console, Date, Math, JSON, Promise, Number, String, Object, Array, Buffer, Uint8Array,
     localStorage, document, V: {}, AFTER: {},
     setTimeout: fn => { fn(); return 0; }, clearTimeout() {},
-    alert: m => { calls.alerts.push(String(m)); }
+    alert: m => { calls.alerts.push(String(m)); },
+    toast: m => { calls.toasts.push(String(m)); },
+    mxEnhanceSelects: () => { calls.enhanced++; return 0; },
+    mxSelSync: () => { calls.synced++; },
+    printerHub: () => { calls.hub++; }
   };
-  if (android) sb.Android = android;
+  if (opts.android) sb.Android = opts.android;
+  if (opts.thermal) sb.Thermal = opts.thermal;
+  if (opts.native) sb.Native = opts.native;
+  if (opts.navigator !== null) sb.navigator = opts.navigator || { share(info) { calls.shared.push(info.text); return Promise.resolve(); } };
   sb.window = sb;
   sb.globalThis = sb;
   const ctx = vm.createContext(sb);
   vm.runInContext(read('labeldiag.js'), ctx, { filename: 'labeldiag.js' });
   return {
     sb, calls, storage, els: elements, tabEls, navButtons,
-    set(id, val) { elements[id].value = String(val); },
-    decoded(index = -1) { const b = calls.sent.at(index); return b === undefined ? '' : Buffer.from(b, 'base64').toString('latin1'); },
-    rawDecoded(index = -1) { const b = calls.sent.at(index); return b === undefined ? null : Buffer.from(b, 'base64'); }
+    set(id, val) { elements[id].value = String(val); }
   };
 }
 
@@ -140,29 +165,41 @@ const TSPL_DEFAULT = [
   'REFERENCE 0,0', 'OFFSET 0 mm', 'SHIFT 0,0'
 ].join('\r\n');
 
-test('Route, cache version, preview and original three-tab order are present', () => {
-  const { sb } = loadDiag({ noAndroid: true });
+test('Route, cache version, preview, three-tab order and real themed buttons are present', () => {
+  const env = loadDiag();
+  const { sb } = env;
   assert.equal(typeof sb.V.labeldiag, 'function');
   assert.equal(typeof sb.AFTER.labeldiag, 'function');
-  assert.match(read('index.html'), /<script src="labeldiag\.js\?v=236"><\/script>/);
-  assert.match(read('sw.js'), /const V='236'/);
+  assert.match(read('index.html'), /<script src="labeldiag\.js\?v=237"><\/script>/);
+  assert.match(read('sw.js'), /const V='237'/);
   assert.match(read('sw.js'), /'labeldiag\.js'/);
   assert.match(read('reports.js'), /\$\{homeTile\('sliders','Label Diagnostic',"go\('labeldiag'\)"\)\}/);
   const html = sb.V.labeldiag();
   assert.match(html, /<h1>Label Diagnostic<\/h1>/);
   assert.match(html, /<div id="state"><span id="dot"><\/span><span id="msg">Not connected<\/span><\/div>/);
-  assert.match(html, /id="web">Needs the Android app<\/div>/);
   assert.match(html, />MEXIGO<\/text>/);
   assert.doesNotMatch(html, />VS<\/text>/);
   assert.match(html, /aria-label="Label preview"/);
   assert.match(html, /<span id="size">100 × 15 mm, gap 3 mm<\/span>/);
-  const nav = /<nav class="ldg-tabs"[\s\S]*?<\/nav>/.exec(html);
-  assert.ok(nav, 'tab nav exists');
-  const tabs = [...nav[0].matchAll(/<button data-t="([^"]+)">([^<]+)<\/button>/g)].map(m => [m[1], m[2]]);
+  assert.doesNotMatch(html, /id="web"/);
+  assert.doesNotMatch(html, />Needs the Android app</);
+  assert.equal((html.match(/Status needs the Android app/g) || []).length, 1);
+  assert.match(html, /<div id="statusNote" class="ldg-note" hidden>Status needs the Android app<\/div>/);
+  assert.doesNotMatch(html, /data-native/);
+  assert.match(html, /<select id="model" aria-label="Printer model">/);
+  assert.match(html, /<select id="dev" aria-label="Connection"><option value="">No printer connected<\/option><\/select>/);
+  assert.doesNotMatch(html, /\.chk\b/);
+
+  const nav = /<nav class="ldg-tabs seg"[\s\S]*?<\/nav>/.exec(html);
+  assert.ok(nav, 'segmented bottom tab bar exists');
+  const tabs = [...nav[0].matchAll(/<button type="button" data-t="([^"]+)"(?: class="([^"]*)")?>([^<]+)<\/button>/g)].map(m => [m[1], m[3]]);
   assert.deepEqual(tabs, [['home', 'Printer'], ['set', 'Settings'], ['con', 'Console']]);
+  assert.match(nav[0], /data-t="home" class="on">Printer/);
+  assert.match(nav[0], /class="ldg-tabs seg"/);
+
   const order = [
     'id="stage"', 'Printer model', 'id="model"', 'Connection', 'id="dev"',
-    'onclick="connect()"', 'onclick="getStatus()"', 'Printer functions',
+    'onclick="connect()"', 'onclick="getStatus()"', 'id="statusNote"', 'Printer functions',
     'onclick="calibrate()"', 'onclick="testPage()"', 'onclick="feed()"', 'onclick="restart()"',
     '>Configuration<', 'id="form"', 'onclick="send(config())"', 'onclick="save()"',
     'Remote support', 'onclick="shareCfg()"', 'id="code"', 'onclick="importCfg()"',
@@ -173,13 +210,22 @@ test('Route, cache version, preview and original three-tab order are present', (
   ['Printer', 'Settings', 'Console', 'Connect', 'Get status', 'Calibrate sensor', 'Print test page',
     'Feed one label', 'Restart printer', 'Apply to printer', 'Save profile', 'Share my settings',
     'Import settings', 'Send command'].forEach(label => assert.ok(html.includes(label), label));
+
+  for (const [fn, label] of [
+    ['connect()', 'Connect'], ['getStatus()', 'Get status'], ['calibrate()', 'Calibrate sensor'],
+    ['testPage()', 'Print test page'], ['feed()', 'Feed one label'], ['restart()', 'Restart printer'],
+    ['send(config())', 'Apply to printer'], ['save()', 'Save profile'], ['shareCfg()', 'Share my settings'],
+    ['importCfg()', 'Import settings'], ['run()', 'Send command']
+  ]) {
+    const re = new RegExp(`<button type="button" class="btn [^"]*" onclick="${fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}">${label}<\\/button>`);
+    assert.match(html, re, label + ' is a themed .btn button');
+  }
   assert.doesNotMatch(html, /rawbt/i);
-  assert.doesNotMatch(html, /\.chk\b/);
   assert.doesNotMatch(html, /Install the APK/i);
 });
 
-test('Every original model and Settings field/default is rendered in the original order', () => {
-  const { sb } = loadDiag({ storage: { cfg3: JSON.stringify({ speed: '6', width: '80', sensor: 'BLINE', maxlen: '50' }) } });
+test('Every original model and Settings field/default is rendered in order with themed selects', () => {
+  const { sb, calls, els } = loadDiag({ storage: { cfg3: JSON.stringify({ speed: '6', width: '80', sensor: 'BLINE', maxlen: '50' }) } });
   const html = sb.V.labeldiag();
   const models = [
     'Gobbler XP-T451B', '4BARCODE 4B-2054TH', 'Xprinter XP-T451B', 'Xprinter XP-420B', 'Xprinter XP-460B',
@@ -193,41 +239,45 @@ test('Every original model and Settings field/default is rendered in the origina
 
   let fpos = -1;
   F_FIELDS.forEach(([id, label]) => {
-    const labelAt = html.indexOf('>' + label);
+    const labelAt = html.indexOf(`<label for="${id}">${label}</label>`);
     assert.ok(labelAt > fpos, 'field order: ' + label);
     fpos = labelAt;
-    assert.match(html, new RegExp('id="' + id + '"'));
+    assert.match(html, new RegExp(`id="${id}"`));
   });
-  assert.match(html, /<select id="sensor" data-native>/);
-  assert.match(html, /<select id="model" data-native>/);
+  assert.doesNotMatch(html, /data-native/);
+  assert.match(html, /<div class="ldg-row"><label for="sensor">Media sensor<\/label><select id="sensor" aria-label="Media sensor">/);
   assert.match(html, /id="speed"[^>]*value="6"/);
   assert.match(html, /id="width"[^>]*value="80"/);
   assert.match(html, /id="maxlen"[^>]*value="50"/);
-  assert.match(html, /<select id="sensor" data-native><option>GAP<\/option><option selected>BLINE<\/option><option>CONTINUOUS<\/option><\/select>/);
+  assert.match(html, /<select id="sensor" aria-label="Media sensor"><option>GAP<\/option><option selected>BLINE<\/option><option>CONTINUOUS<\/option><\/select>/);
   assert.match(html, /<span id="size">80 × 15 mm, gap 3 mm<\/span>/);
   assert.match(html, /<option data-l="TSPL" selected>Gobbler XP-T451B<\/option>/);
-  assert.ok(html.includes('<select id="post" data-native><option selected>TEAR</option><option>PEEL</option><option>CUTTER</option><option>NONE</option></select>'));
+  assert.ok(html.includes('<select id="post" aria-label="Post-print action"><option selected>TEAR</option><option>PEEL</option><option>CUTTER</option><option>NONE</option></select>'));
   const savedModel = loadDiag({ storage: { model: 'Zebra ZD230' } });
   assert.match(savedModel.sb.V.labeldiag(), /<option data-l="ZPL" selected>Zebra ZD230<\/option>/);
   assert.match(read('labeldiag.js'), /F=\[\['speed','Speed',3\],\['density','Density \(0-15\)',8\]/);
+  assert.match(read('labeldiag.js'), /mxEnhanceSelects/);
+  assert.equal(calls.enhanced, 0, 'enhancement happens in init');
+  assert.ok(els);
 });
 
-test('Init applies saved values, loads devices, selects Printer and keeps tabs south of bottom nav', () => {
-  const { sb, els, tabEls, navButtons, storage } = loadDiag({
-    devices: [{ name: 'Zebra <BT>', mac: 'AA:BB' }],
+test('Init applies saved values, never shows an empty connection, enhances selects and activates Printer', () => {
+  const env = loadDiag({
     storage: { cfg3: JSON.stringify({ width: '60', gap: '2' }) },
     savedProfileValue: '0'
   });
+  const { sb, els, tabEls, navButtons, calls, storage } = env;
   sb.AFTER.labeldiag();
   assert.equal(els.width.value, '60');
   assert.equal(els.gap.value, '2');
   assert.equal(els.size.textContent, '60 × 15 mm, gap 2 mm');
-  assert.equal(els.dev.innerHTML, '<option value="AA:BB">Zebra BT></option>');
-  assert.equal(els.web.hidden, true);
+  assert.match(els.dev.innerHTML, /No printer connected/);
+  assert.equal(els.statusNote.hidden, true);
   assert.equal(tabEls[0].hidden, false);
   assert.equal(tabEls[2].hidden, true);
   assert.equal(navButtons[0].classList.contains('on'), true);
   assert.equal(navButtons[1].classList.contains('on'), false);
+  assert.ok(calls.enhanced >= 1, 'Mexigo select enhancer is called');
   sb.tab('set');
   assert.equal(tabEls[2].hidden, false);
   assert.equal(tabEls[0].hidden, true);
@@ -236,6 +286,13 @@ test('Init applies saved values, loads devices, selects Printer and keeps tabs s
   els.model.value = 'Zebra GC420t';
   els.model.onchange();
   assert.equal(storage.get('model'), 'Zebra GC420t');
+
+  const liveSent = [];
+  const liveEnv = loadDiag({ thermal: liveThermal('bt', liveSent, 'Counter Printer') });
+  liveEnv.sb.AFTER.labeldiag();
+  assert.match(liveEnv.els.dev.innerHTML, /Connected: Counter Printer/);
+  assert.equal(liveEnv.els.msg.textContent, 'Connected');
+  assert.equal(liveEnv.els.dot.style.background, 'var(--ok)');
 });
 
 test('TSPL configuration matches the original command lines and optional fields', () => {
@@ -265,8 +322,9 @@ test('TSPL configuration matches the original command lines and optional fields'
   assert.doesNotMatch(env.sb.config(), /CODEPAGE|COUNTRY/);
 });
 
-test('ZPL configuration and TSPL/ZPL printer commands match the original branches', () => {
-  const env = loadDiag({ model: 'Zebra GK420t' });
+test('ZPL configuration and TSPL/ZPL commands send original bytes over live BLE', () => {
+  const sent = [];
+  const env = loadDiag({ model: 'Zebra GK420t', thermal: liveThermal('bt', sent) });
   assert.equal(env.sb.zplConfig(), '^XA^PW800^LL120^MNY^PR3^JUS^XZ\r\n~SD16');
   env.set('width', '50.5'); env.set('height', '25.4'); env.set('sensor', 'BLINE'); env.set('ribbon', 'ON');
   env.set('speed', '5'); env.set('density', '20');
@@ -278,103 +336,166 @@ test('ZPL configuration and TSPL/ZPL printer commands match the original branche
 
   env.set('density', '8'); env.set('speed', '3'); env.set('sensor', 'GAP');
   env.sb.calibrate();
-  assert.equal(env.decoded(), '^XA^PW404^LL203^MNY^PR3^JUS^XZ\r\n~SD16\r\n~JC\r\n');
-  env.calls.sent.length = 0;
+  assert.equal(byteText(sent.at(-1)), '^XA^PW404^LL203^MNY^PR3^JUS^XZ\r\n~SD16\r\n~JC\r\n');
   env.sb.feed();
-  assert.equal(env.decoded(), '~PH\r\n');
-  env.calls.sent.length = 0;
+  assert.equal(byteText(sent.at(-1)), '~PH\r\n');
   env.sb.testPage();
-  assert.equal(env.decoded(), '~WC\r\n');
-  env.calls.sent.length = 0;
+  assert.equal(byteText(sent.at(-1)), '~WC\r\n');
   env.sb.restart();
-  assert.equal(env.decoded(), '~JR\r\n');
-  env.calls.alerts.length = 0;
-  env.sb.getStatus();
-  assert.deepEqual(env.calls.alerts, ['Live status is not available for ZPL printers yet']);
+  assert.equal(byteText(sent.at(-1)), '~JR\r\n');
   assert.equal(env.calls.status, 0);
 
-  const tspl = loadDiag();
-  tspl.sb.getStatus();
-  assert.equal(tspl.calls.status, 1);
-  tspl.calls.sent.length = 0;
+  const tsplSent = [];
+  const tspl = loadDiag({ thermal: liveThermal('bt', tsplSent) });
   tspl.sb.testPage();
-  assert.equal(tspl.decoded(), 'SELFTEST\r\n');
-  tspl.calls.sent.length = 0;
+  assert.equal(byteText(tsplSent.at(-1)), 'SELFTEST\r\n');
   tspl.sb.restart();
-  assert.deepEqual(Array.from(tspl.rawDecoded()), [0x1b, 0x21, 0x52, 0x0d, 0x0a]);
-  tspl.calls.sent.length = 0;
+  assert.deepEqual(tsplSent.at(-1), [0x1b, 0x21, 0x52, 0x0d, 0x0a]);
   tspl.sb.feed();
-  assert.equal(tspl.decoded(), TSPL_DEFAULT + '\r\nFORMFEED\r\n');
-  tspl.calls.sent.length = 0;
+  assert.equal(byteText(tsplSent.at(-1)), TSPL_DEFAULT + '\r\nFORMFEED\r\n');
   tspl.sb.calibrate();
-  assert.equal(tspl.decoded(), TSPL_DEFAULT + '\r\nGAPDETECT\r\n');
-  tspl.set('sensor', 'BLINE'); tspl.calls.sent.length = 0;
+  assert.equal(byteText(tsplSent.at(-1)), TSPL_DEFAULT + '\r\nGAPDETECT\r\n');
+  tspl.set('sensor', 'BLINE');
   tspl.sb.calibrate();
-  assert.match(tspl.decoded(), /\r\nBLINEDETECT\r\n$/);
-  tspl.set('sensor', 'CONTINUOUS'); tspl.calls.sent.length = 0; tspl.calls.alerts.length = 0;
+  assert.match(byteText(tsplSent.at(-1)), /\r\nBLINEDETECT\r\n$/);
+  tspl.set('sensor', 'CONTINUOUS');
+  const n = tsplSent.length;
+  tspl.calls.alerts.length = 0;
   tspl.sb.calibrate();
-  assert.equal(tspl.calls.sent.length, 0);
+  assert.equal(tsplSent.length, n);
   assert.deepEqual(tspl.calls.alerts, ['Continuous media needs no calibration']);
 });
 
-test('Send base64-encodes CRLF-terminated Latin-1 text and console blocklists are enforced', () => {
+test('USB and Native live links use the existing transport; Connect opens Mexigo pairing flow', () => {
+  const usbSent = [];
+  const usb = loadDiag({ thermal: liveThermal('usb', usbSent, 'OTG Printer') });
+  usb.sb.send('USB TEST');
+  assert.equal(byteText(usbSent.at(-1)), 'USB TEST\r\n');
+
+  const nativeSent = [];
+  const native = loadDiag({ native: liveNative(nativeSent, 'Phone Printer') });
+  native.sb.send('NATIVE TEST');
+  assert.equal(byteText(nativeSent.at(-1)), 'NATIVE TEST\r\n');
+  assert.match(native.sb.V.labeldiag(), /Connected: Phone Printer/);
+
   const env = loadDiag();
-  env.sb.send('A🙂B');
-  assert.equal(env.decoded(), 'AB\r\n');
-  assert.equal(env.calls.sent[0], Buffer.from('AB\r\n', 'latin1').toString('base64'));
+  assert.equal(env.sb.connect(), true);
+  assert.equal(env.calls.hub, 1, 'Connect opens printerHub pairing flow');
+  assert.deepEqual(env.calls.alerts, []);
+  assert.deepEqual(env.calls.toasts, []);
+});
 
-  env.set('cmd', 'SELFTEST\nLINE2');
-  env.sb.run();
-  assert.equal(env.decoded(), 'SELFTEST\r\nLINE2\r\n');
-
-  for (const bad of ['INITIALPRINTER', 'kill', '~!f', 'xINITIALPRINTERy']) {
-    const n = env.calls.sent.length;
+test('Not connected shows one themed toast for every printer action and never fakes success', () => {
+  const env = loadDiag();
+  env.sb.AFTER.labeldiag();
+  env.set('cmd', 'SELFTEST');
+  const actions = [
+    () => env.sb.calibrate(),
+    () => env.sb.testPage(),
+    () => env.sb.feed(),
+    () => env.sb.restart(),
+    () => env.sb.send(env.sb.config()),
+    () => env.sb.run()
+  ];
+  for (const action of actions) {
+    env.calls.toasts.length = 0;
     env.calls.alerts.length = 0;
-    env.set('cmd', bad);
-    env.sb.run();
-    assert.equal(env.calls.sent.length, n, bad + ' must not send');
-    assert.deepEqual(env.calls.alerts, ['This command is blocked to protect printer settings']);
+    env.calls.sent.length = 0;
+    action();
+    assert.deepEqual(env.calls.toasts, ['Connect a printer first']);
+    assert.deepEqual(env.calls.alerts, []);
+    assert.deepEqual(env.calls.sent, []);
+    assert.equal(env.els.msg.textContent, 'Not connected');
   }
-  for (const zbad of ['^JUF', 'X^JUNY', '^juf']) {
-    const n = env.calls.sent.length;
-    env.calls.alerts.length = 0;
-    env.set('cmd', zbad);
-    env.sb.run();
-    assert.equal(env.calls.sent.length, n, zbad + ' must not send');
-    assert.deepEqual(env.calls.alerts, ['This command is blocked']);
-  }
-  const n = env.calls.sent.length;
-  env.set('cmd', 'JUF');
-  env.sb.run();
-  assert.equal(env.calls.sent.length, n + 1, 'plain JUF is not the ZPL blocklist');
-  env.set('cmd', '   ');
-  const m = env.calls.sent.length;
+  env.set('sensor', 'CONTINUOUS');
+  env.calls.toasts.length = 0;
   env.calls.alerts.length = 0;
-  env.sb.run();
-  assert.equal(env.calls.sent.length, m);
+  env.sb.calibrate();
+  assert.deepEqual(env.calls.toasts, ['Connect a printer first'], 'connection check happens before media no-op');
   assert.deepEqual(env.calls.alerts, []);
 });
 
-test('Status bits, show colors and global native callbacks use original bit mapping', () => {
+test('Get status shows one inline note in browser, never a fake status or alert', () => {
   const env = loadDiag();
-  assert.equal(typeof env.sb.show, 'function');
-  assert.equal(typeof env.sb.onStatus, 'function');
-  env.sb.onStatus(-1);
-  assert.equal(env.els.msg.textContent, 'No status reply');
-  assert.equal(env.els.dot.style.background, 'var(--bad)');
-  env.sb.onStatus(0);
-  assert.equal(env.els.msg.textContent, 'Ready');
-  assert.equal(env.els.dot.style.background, 'var(--ok)');
-  env.sb.onStatus(1);
-  assert.equal(env.els.msg.textContent, 'Head open');
-  assert.equal(env.els.dot.style.background, 'var(--gold)');
-  env.sb.onStatus(255);
-  assert.equal(env.els.msg.textContent, 'Head open, Paper jam, Out of paper, Out of ribbon, Paused, Printing, Error');
-  env.sb.onStatus(32 | 128);
-  assert.equal(env.els.msg.textContent, 'Printing, Error');
-  env.sb.show('Connected');
-  assert.equal(env.els.msg.textContent, 'Connected');
-  assert.equal(env.els.dot.style.background, 'var(--mut)');
+  const html = env.sb.V.labeldiag();
+  assert.equal((html.match(/Status needs the Android app/g) || []).length, 1);
+  assert.equal(env.els.statusNote.hidden, true);
+  env.sb.getStatus();
+  assert.equal(env.els.statusNote.hidden, false);
+  assert.equal(env.els.statusNote.textContent, 'Status needs the Android app');
+  assert.equal(env.els.msg.textContent, 'Not connected');
+  assert.equal(env.els.dot.style.background, undefined);
+  assert.deepEqual(env.calls.alerts, []);
+  assert.deepEqual(env.calls.toasts, []);
+  env.sb.getStatus();
+  assert.equal((env.sb.V.labeldiag().match(/Status needs the Android app/g) || []).length, 1);
+
+  const zpl = loadDiag({ model: 'Zebra GK420t' });
+  zpl.sb.getStatus();
+  assert.equal(zpl.els.statusNote.hidden, false);
+  assert.deepEqual(zpl.calls.alerts, []);
+
+  const android = loadDiag({ android: { status() { android.calls.status++; } } });
+  android.sb.getStatus();
+  assert.equal(android.calls.status, 1);
+  assert.equal(android.els.statusNote.hidden, true);
+
+  const status = loadDiag();
+  status.sb.onStatus(-1);
+  assert.equal(status.els.msg.textContent, 'No status reply');
+  assert.equal(status.els.dot.style.background, 'var(--bad)');
+  status.sb.onStatus(0);
+  assert.equal(status.els.msg.textContent, 'Ready');
+  assert.equal(status.els.dot.style.background, 'var(--ok)');
+  status.sb.onStatus(1);
+  assert.equal(status.els.msg.textContent, 'Head open');
+  assert.equal(status.els.dot.style.background, 'var(--gold)');
+  status.sb.onStatus(255);
+  assert.equal(status.els.msg.textContent, 'Head open, Paper jam, Out of paper, Out of ribbon, Paused, Printing, Error');
+  status.sb.onStatus(32 | 128);
+  assert.equal(status.els.msg.textContent, 'Printing, Error');
+  status.sb.show('Connected');
+  assert.equal(status.els.msg.textContent, 'Connected');
+  assert.equal(status.els.dot.style.background, 'var(--mut)');
+});
+
+test('Send encodes CRLF-terminated Latin-1 bytes over live transport and console blocklists are enforced', () => {
+  const sent = [];
+  const env = loadDiag({ thermal: liveThermal('bt', sent) });
+  env.sb.send('A🙂B');
+  assert.equal(byteText(sent.at(-1)), 'AB\r\n');
+  assert.deepEqual(sent.at(-1), [65, 66, 13, 10]);
+
+  env.set('cmd', 'SELFTEST\nLINE2');
+  env.sb.run();
+  assert.equal(byteText(sent.at(-1)), 'SELFTEST\r\nLINE2\r\n');
+
+  for (const bad of ['INITIALPRINTER', 'kill', '~!f', 'xINITIALPRINTERy']) {
+    const n = sent.length;
+    env.calls.alerts.length = 0;
+    env.set('cmd', bad);
+    env.sb.run();
+    assert.equal(sent.length, n, bad + ' must not send');
+    assert.deepEqual(env.calls.alerts, ['This command is blocked to protect printer settings']);
+  }
+  for (const zbad of ['^JUF', 'X^JUNY', '^juf']) {
+    const n = sent.length;
+    env.calls.alerts.length = 0;
+    env.set('cmd', zbad);
+    env.sb.run();
+    assert.equal(sent.length, n, zbad + ' must not send');
+    assert.deepEqual(env.calls.alerts, ['This command is blocked']);
+  }
+  const n = sent.length;
+  env.set('cmd', 'JUF');
+  env.sb.run();
+  assert.equal(sent.length, n + 1, 'plain JUF is not the ZPL blocklist');
+  env.set('cmd', '   ');
+  const m = sent.length;
+  env.calls.alerts.length = 0;
+  env.sb.run();
+  assert.equal(sent.length, m);
+  assert.deepEqual(env.calls.alerts, []);
 });
 
 test('Save profile writes only cfg3 with all original fields', () => {
@@ -393,7 +514,7 @@ test('Save profile writes only cfg3 with all original fields', () => {
   assert.deepEqual(env.calls.writes.map(w => w[0]), ['cfg3']);
 });
 
-test('Share exports model plus every field; import validates, restores selects, updates caption and model', () => {
+test('Share exports model plus every field; import validates, restores selects and updates caption/model', () => {
   const env = loadDiag({ model: 'Zebra ZD230', values: { speed: ' 4 ', page: 'UTF-8' } });
   env.sb.shareCfg();
   assert.equal(env.calls.shared.length, 1);
@@ -402,6 +523,8 @@ test('Share exports model plus every field; import validates, restores selects, 
   assert.equal(shared.model, 'Zebra ZD230');
   assert.equal(shared.speed, '4');
   assert.equal(shared.page, 'UTF-8');
+  assert.deepEqual(env.calls.alerts, []);
+  assert.deepEqual(env.calls.toasts, []);
 
   const before = new Map(env.storage);
   env.set('code', JSON.stringify({
@@ -424,6 +547,7 @@ test('Share exports model plus every field; import validates, restores selects, 
   assert.equal(env.els.size.textContent, '80 × 25 mm, gap 2.5 mm');
   assert.deepEqual(env.calls.alerts, ['Settings imported. Now tap Apply to printer.']);
   assert.deepEqual(env.storage, before, 'import does not write storage');
+  assert.ok(env.calls.synced > 0, 'synced enhanced selects after import');
 
   env.set('code', '{not json');
   env.calls.alerts.length = 0;
@@ -437,55 +561,6 @@ test('Share exports model plus every field; import validates, restores selects, 
   assert.deepEqual(env.calls.alerts, ['Settings imported. Now tap Apply to printer.']);
 });
 
-test('Browser mode always says Needs the Android app instead of faking status or doing nothing', () => {
-  const env = loadDiag({ noAndroid: true });
-  assert.equal(typeof env.sb.Android, 'object');
-  assert.equal(env.sb.Android.devices(), '[]');
-  assert.match(env.sb.V.labeldiag(), /id="web">Needs the Android app<\/div>/);
-  assert.doesNotMatch(env.sb.V.labeldiag(), /<b>Connected<\/b>|>Ready</);
-
-  for (const action of [
-    () => env.sb.connect(),
-    () => env.sb.getStatus(),
-    () => { env.set('sensor', 'CONTINUOUS'); env.sb.calibrate(); },
-    () => env.sb.testPage(),
-    () => env.sb.feed(),
-    () => env.sb.restart(),
-    () => env.sb.shareCfg(),
-    () => { env.set('cmd', 'SELFTEST'); env.sb.run(); }
-  ]) {
-    env.calls.alerts.length = 0;
-    action();
-    assert.ok(env.calls.alerts.includes('Needs the Android app'), 'browser action says Needs the Android app');
-    assert.equal(env.els.msg.textContent, 'Needs the Android app');
-  }
-  env.calls.alerts.length = 0;
-  env.set('code', JSON.stringify({ speed: '4' }));
-  env.els.msg.textContent = 'Not connected';
-  env.sb.importCfg();
-  assert.equal(env.els.speed.value, '4', 'browser can still import settings');
-  assert.equal(env.els.msg.textContent, 'Not connected', 'local import does not fake connection');
-  assert.doesNotMatch(read('labeldiag.js'), /Install the APK|rawbt/i);
-});
-
-test('Native bridge contract is used when window.Android exists', () => {
-  const env = loadDiag({ devices: [{ name: 'Printer', mac: '11:22:33' }] });
-  assert.match(env.sb.V.labeldiag(), /<div id="web" hidden>Needs the Android app<\/div>/);
-  env.sb.loadDevices();
-  env.els.dev.value = '11:22:33';
-  env.sb.connect();
-  assert.deepEqual(env.calls.connect, ['11:22:33']);
-  assert.equal(env.els.msg.textContent, 'Connecting...');
-  env.sb.send('X');
-  assert.equal(env.decoded(), 'X\r\n');
-  env.sb.getStatus();
-  assert.equal(env.calls.status, 1);
-  env.sb.shareCfg();
-  assert.equal(env.calls.shared.length, 1);
-  env.sb.AFTER.labeldiag();
-  assert.equal(env.els.web.hidden, true);
-});
-
 test('Saved profiles from the current screen appear in Settings and load read-only mapping', () => {
   const oldStore = JSON.stringify({
     cats: { keep: true }, printProfileId: 'p1',
@@ -496,9 +571,9 @@ test('Saved profiles from the current screen appear in Settings and load read-on
   });
   const env = loadDiag({ storage: { mx_studio_v1: oldStore, cfg3: JSON.stringify({ speed: '3' }) }, savedProfileValue: '0' });
   const html = env.sb.V.labeldiag();
-  assert.match(html, /<section data-tab="set" class="ldg-saved" hidden><h2>Saved profiles<\/h2>/);
+  assert.match(html, /<section data-tab="set" class="ldg-saved" hidden><h2>Saved profiles<\/h2><select id="ldg_saved" aria-label="Saved profile">/);
   assert.match(html, /<option value="0">Shop TSC<\/option><option value="1">Counter Zebra<\/option>/);
-  assert.match(html, /onclick="loadSavedProfile\(\)">Load profile<\/button>/);
+  assert.match(html, /<button type="button" class="btn b" onclick="loadSavedProfile\(\)">Load profile<\/button>/);
 
   const writesBefore = env.calls.writes.length;
   assert.equal(env.sb.loadSavedProfile(), true);
@@ -529,7 +604,7 @@ test('Saved profiles from the current screen appear in Settings and load read-on
   assert.doesNotMatch(noOld.sb.V.labeldiag(), /Saved profiles/);
 });
 
-test('CSS uses theme variables/fonts, keeps tool tabs clear of the bottom nav, and stays original-scoped', () => {
+test('CSS uses Mexigo buttons, segmented tabs, themed selects, theme vars and bottom-nav clearance', () => {
   const css = read('pos.css');
   const start = css.indexOf('/* Label Diagnostic:');
   const end = css.indexOf('/* ---- Account ---- */', start);
@@ -538,6 +613,11 @@ test('CSS uses theme variables/fonts, keeps tool tabs clear of the bottom nav, a
   assert.match(block, /\.ldg\{/);
   assert.match(block, /\.ldg \.ldg-tabs\{[^}]*bottom:calc\(var\(--nav-h\) \+ 14px \+ env\(safe-area-inset-bottom,0px\)\)/);
   assert.match(block, /\.ldg\{[^}]*padding:0 0 calc\(var\(--nav-h\) \+ 84px \+ env\(safe-area-inset-bottom,0px\)\)/);
+  assert.match(block, /\.ldg \.mx-select-btn/);
+  assert.match(block, /\.ldg \.ldg-actions \.btn/);
+  assert.match(block, /\.ldg \.ldg-tabs button/);
+  assert.doesNotMatch(block, /\.ldg \.g>button/);
+  assert.doesNotMatch(block, /\.ldg section>button/);
   assert.match(block, /'Plus Jakarta Sans'/);
   assert.match(block, /Sora/);
   assert.match(block, /var\(--b\)/);
@@ -549,22 +629,35 @@ test('CSS uses theme variables/fonts, keeps tool tabs clear of the bottom nav, a
   const src = read('labeldiag.js');
   assert.match(src, /<text class="ldg-brand"[^>]*>MEXIGO<\/text>/);
   assert.doesNotMatch(src, />VS</);
+  assert.match(src, /class="ldg-tabs seg"/);
+  assert.match(src, /class="btn b"/);
+  assert.match(src, /class="btn o"/);
+  assert.match(src, /mxEnhanceSelects/);
+  assert.doesNotMatch(src, /data-native/);
+  assert.match(src, /Status needs the Android app/);
+  assert.match(src, /n\.textContent='Status needs the Android app'/);
+  assert.doesNotMatch(src, /notifyNeedsApp|Needs the Android app'\)|sayAlert\('Needs/);
   assert.doesNotMatch(src, /rawbt/i);
   assert.doesNotMatch(src, /\.chk\b/);
   assert.doesNotMatch(src, /Install the APK/i);
-  assert.doesNotMatch(src, /LabelPrint|autoCalibrate|testPrint|printerConnect|Thermal|Native\b/);
-  assert.doesNotMatch(src, /mx_label_cal_v1|mx_pos_v2|mx_label_forms_v1|DB\.d/);
+  assert.doesNotMatch(src, /LabelPrint|autoCalibrate|testPrint/);
+  assert.doesNotMatch(src, /DB\.save\(/);
+  assert.doesNotMatch(src, /mx_label_cal_v1|mx_label_forms_v1/);
   assert.match(src, /\/INITIALPRINTER\|KILL\|~!F\/i/);
-  assert.match(src, /\/\\\^JUF\|\\\^JUN\/i/);
+  assert.ok(src.includes('/\\^JUF|\\^JUN/i'));
   assert.match(src, /MODELS=\{TSPL:\['Gobbler XP-T451B','4BARCODE 4B-2054TH'/);
+  assert.match(src, /Thermal\.send\(/);
+  assert.match(src, /Native\.send\(/);
+  assert.match(src, /printerHub\(\)/);
+  assert.match(src, /'Connect a printer first'/);
 });
 
 test('All versioned HTML assets and service worker use the bumped cache version', () => {
   const sw = read('sw.js');
-  assert.match(sw, /const V='236'/);
+  assert.match(sw, /const V='237'/);
   for (const f of ['index.html', 'admin.html', 'datamatrix-scan-test.html', 'label-samples.html']) {
     const vs = [...read(f).matchAll(/\?v=(\d+)/g)].map(x => x[1]);
     assert.ok(vs.length > 0, f + ' has versioned assets');
-    assert.ok(vs.every(v => v === '236'), f + ' uses only v=236');
+    assert.ok(vs.every(v => v === '237'), f + ' uses only v=237');
   }
 });

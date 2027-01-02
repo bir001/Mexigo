@@ -21,6 +21,11 @@ function sayAlert(t){
  if(typeof G.alert==='function'){G.alert(t);return}
  if(typeof alert==='function')alert(t);
 }
+function themedToast(t){
+ try{if(typeof G.toast==='function'){G.toast(t);return true}}catch(e){}
+ try{if(typeof toast==='function'){toast(t);return true}}catch(e){}
+ return false;
+}
 function readSavedCfg(){
  try{
   const s=ls(),raw=s?s.getItem('cfg3'):null,o=raw?JSON.parse(raw):{};
@@ -41,6 +46,20 @@ function captionText(vals){
 }
 function caption(){const el=$('size');if(el)el.textContent=`${v('width')} × ${v('height')} mm, gap ${v('gap')} mm`}
 
+/* Mexigo themed selects */
+function syncSelect(id){
+ const e=$(id);if(!e)return;
+ try{if(e.__mxBtn&&typeof mxSelSync==='function')mxSelSync(e)}catch(err){}
+}
+function enhanceSelects(root){
+ const scope=root||doc();if(!scope)return;
+ try{if(typeof mxEnhanceSelects==='function')mxEnhanceSelects(scope)}catch(err){}
+ try{
+  const sels=scope.querySelectorAll?scope.querySelectorAll('select'):[];
+  if(sels&&sels.forEach)sels.forEach(s=>{if(s&&s.__mxBtn&&typeof mxSelSync==='function'){try{mxSelSync(s)}catch(err){}}});
+ }catch(err){}
+}
+
 /* Tabs */
 function tab(t){
  const root=$('ldg')||doc();
@@ -58,46 +77,118 @@ function tab(t){
  if(typeof scrollTo==='function'){try{scrollTo(0,0)}catch(e){}}
 }
 
-/* Common */
-let fallbackAndroid=null;
-const initialAndroid=G.Android||(typeof globalThis!=='undefined'&&globalThis!==G?globalThis.Android:null)||null;
+/* Status line */
 function show(t,c){
  const m=$('msg');if(m)m.textContent=t;
  const d=$('dot');if(d&&d.style)d.style.background=c||'var(--mut)';
 }
-function notifyNeedsApp(){
- show('Needs the Android app','var(--gold)');
- sayAlert('Needs the Android app');
-}
-if(!initialAndroid){
- fallbackAndroid={_ldgStub:true,devices:()=>'[]',connect(){notifyNeedsApp()},send(){notifyNeedsApp()},status(){notifyNeedsApp()},share(){notifyNeedsApp()}};
- G.Android=fallbackAndroid;
- if(typeof globalThis!=='undefined'&&globalThis!==G)globalThis.Android=fallbackAndroid;
-}else if(G.Android!==initialAndroid){
- G.Android=initialAndroid;
-}
-function android(){return G.Android||fallbackAndroid}
-function isBrowser(){const a=G.Android;return !a||a._ldgStub===true}
 
-function base64Fallback(raw){
- const chars='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
- let out='';
- for(let i=0;i<raw.length;i+=3){
-  const a=raw.charCodeAt(i)&255;
-  const hasB=i+1<raw.length,hasC=i+2<raw.length;
-  const b=hasB?raw.charCodeAt(i+1)&255:0;
-  const c=hasC?raw.charCodeAt(i+2)&255:0;
-  out+=chars[a>>2]+chars[((a&3)<<4)|(b>>4)]+(hasB?chars[((b&15)<<2)|(c>>6)]:'=')+(hasC?chars[c&63]:'=');
+/* Existing Mexigo Bluetooth / USB transport */
+function dbSet(){try{return (typeof DB!=='undefined'&&DB&&DB.d&&DB.d.set)||{}}catch(e){return {}}}
+function nativeLive(){
+ try{
+  if(typeof Native==='undefined'||!Native||!Native.on)return false;
+  let st=null;
+  try{if(typeof btState==='function')st=btState()}catch(e){}
+  if(st)return st.k==='ok';
+  return !!(Native.pst&&Native.pst.ok);
+ }catch(e){return false}
+}
+function thermalLink(){
+ try{
+  if(typeof Thermal==='undefined'||!Thermal)return '';
+  if(Thermal.usb&&Thermal.usb.opened&&Thermal.ep!==null&&Thermal.ep!==undefined)return 'usb';
+  if(Thermal.dev&&Thermal.ch&&Thermal.dev.gatt&&Thermal.dev.gatt.connected)return 'bt';
+ }catch(e){}
+ return '';
+}
+function liveLink(){return nativeLive()||!!thermalLink()}
+function liveName(){
+ if(nativeLive()){
+  try{const p=typeof Native.printer==='function'?Native.printer():null;if(p&&p.name)return String(p.name)}catch(e){}
+  const n=dbSet().pname;if(n)return String(n);
+  return '';
  }
- return out;
+ const mode=thermalLink();
+ if(mode==='usb'){
+  let n='';try{n=(Thermal.usb&&(Thermal.usb.productName||Thermal.usb.serialNumber))||''}catch(e){}
+  return String(n||dbSet().pname||'USB printer');
+ }
+ if(mode==='bt'){
+  let n='';try{n=(Thermal.dev&&Thermal.dev.name)||''}catch(e){}
+  return String(n||dbSet().pname||'Bluetooth printer');
+ }
+ return '';
 }
-function encodeCommand(t){
- const raw=(t+'\r\n').replace(/[^\x00-\xFF]/g,'');
- if(typeof btoa==='function')return btoa(raw);
- if(typeof G.btoa==='function')return G.btoa(raw);
- return base64Fallback(raw);
+function connectionLabel(){
+ const name=liveName();
+ if(!name)return 'No printer connected';
+ return /^Connected:/.test(name)?name:'Connected: '+name;
 }
-function send(t){const a=android();if(a&&a.send)a.send(encodeCommand(t))}
+function refreshConnection(){
+ const dev=$('dev');
+ if(dev){
+  const label=connectionLabel();
+  if(dev.__ldgConn!==label){
+   dev.__ldgConn=label;
+   dev.innerHTML=`<option value="">${escHtml(label)}</option>`;
+   try{dev.value=''}catch(e){}
+   syncSelect('dev');
+  }
+ }
+ const live=!!liveLink(),m=$('msg');
+ if(m){
+  if(live&&m.textContent==='Not connected')show('Connected','var(--ok)');
+  else if(!live&&m.textContent==='Connected')show('Not connected','var(--mut)');
+ }
+}
+function loadDevices(){refreshConnection()}
+let ldgTimer=null;
+function startConnectionWatch(){
+ try{if(ldgTimer!==null&&typeof clearInterval==='function')clearInterval(ldgTimer)}catch(e){}
+ ldgTimer=null;
+ if(typeof setInterval!=='function')return;
+ ldgTimer=setInterval(()=>{
+  if(!$('ldg')){
+   try{if(ldgTimer!==null&&typeof clearInterval==='function')clearInterval(ldgTimer)}catch(e){}
+   ldgTimer=null;return;
+  }
+  refreshConnection();
+ },600);
+}
+
+function connect(){
+ try{
+  if(typeof printerHub==='function'){printerHub();return true}
+  if(typeof printerConnect==='function'){printerConnect();return true}
+  if(typeof printerPick==='function'){printerPick(false);return true}
+  if(typeof Thermal!=='undefined'&&Thermal&&typeof Thermal.pairBT==='function'){
+   const p=Thermal.pairBT(false);
+   if(p&&typeof p.catch==='function')p.catch(e=>themedToast(String((e&&e.message)||e||'Pairing cancelled')));
+   return true;
+  }
+ }catch(e){themedToast(String((e&&e.message)||e||'Pairing cancelled'))}
+ return false;
+}
+
+/* Printer status */
+function showStatusNote(){
+ const n=$('statusNote');
+ if(n){n.hidden=false;n.textContent='Status needs the Android app'}
+}
+function getStatus(){
+ const a=G.Android,z=zpl();
+ if(a&&!a._ldgStub&&typeof a.status==='function'){
+  if(z)return sayAlert('Live status is not available for ZPL printers yet');
+  return a.status();
+ }
+ showStatusNote();
+}
+function onStatus(c){
+ if(c<0)return show('No status reply','var(--bad)');
+ const e=[[1,'Head open'],[2,'Paper jam'],[4,'Out of paper'],[8,'Out of ribbon'],[16,'Paused'],[32,'Printing'],[128,'Error']].filter(([b])=>c&b).map(x=>x[1]);
+ show(e.join(', ')||'Ready',e.length?'var(--gold)':'var(--ok)');
+}
 
 /* Configuration commands */
 function tsplConfig(){
@@ -135,53 +226,58 @@ function zpl(){
 }
 function config(){return zpl()?zplConfig():tsplConfig()}
 
-/* Bluetooth connection */
-function loadDevices(){
- const dev=$('dev');if(!dev)return;
- const list=JSON.parse(android().devices()||'[]');
- dev.innerHTML=list.map(d=>`<option value="${d.mac}">${String(d.name).replace(/</g,'')}</option>`).join('');
+/* Command transport over the live Mexigo Bluetooth/BLE/USB link */
+function commandBytes(t){
+ const raw=(t+'\r\n').replace(/[^\x00-\xFF]/g,'');
+ const out=new Uint8Array(raw.length);
+ for(let i=0;i<raw.length;i++)out[i]=raw.charCodeAt(i);
+ return out;
 }
-function connect(){
- if(isBrowser()){notifyNeedsApp();return}
- if(!v('dev'))return loadDevices();
- show('Connecting...');
- android().connect(v('dev'));
+function ensureLink(){
+ if(!liveLink()){themedToast('Connect a printer first');return false}
+ return true;
 }
-
-/* Printer status */
-function tsplStatus(){android().status()}
-function getStatus(){
- if(isBrowser()){notifyNeedsApp();return}
- return zpl()?sayAlert('Live status is not available for ZPL printers yet'):tsplStatus();
+function transmit(t){
+ const bytes=commandBytes(t);
+ const fail=e=>{themedToast(String((e&&e.message)||e||'Printer error'))};
+ try{
+  if(nativeLive()){
+   if(typeof Native==='undefined'||typeof Native.send!=='function'){themedToast('Connect a printer first');return false}
+   const r=Native.send(bytes);
+   if(r&&typeof r.catch==='function')r.catch(fail);
+   return r===undefined?true:r;
+  }
+  if(thermalLink()){
+   if(typeof Thermal==='undefined'||typeof Thermal.send!=='function'){themedToast('Connect a printer first');return false}
+   const r=Thermal.send(bytes);
+   if(r&&typeof r.catch==='function')r.catch(fail);
+   return r===undefined?true:r;
+  }
+ }catch(e){fail(e);return false}
+ themedToast('Connect a printer first');return false;
 }
-function onStatus(c){
- if(c<0)return show('No status reply','var(--bad)');
- const e=[[1,'Head open'],[2,'Paper jam'],[4,'Out of paper'],[8,'Out of ribbon'],[16,'Paused'],[32,'Printing'],[128,'Error']].filter(([b])=>c&b).map(x=>x[1]);
- show(e.join(', ')||'Ready',e.length?'var(--gold)':'var(--ok)');
-}
+function send(t){if(!ensureLink())return false;return transmit(t)}
 
 /* Printer functions */
-function tsplCalibrate(){
- const s=v('sensor');
- if(s==='CONTINUOUS')return sayAlert('Continuous media needs no calibration');
- send(tsplConfig()+'\r\n'+(s==='GAP'?'GAPDETECT':'BLINEDETECT'));
-}
 function calibrate(){
- if(isBrowser()){notifyNeedsApp();return}
- return zpl()?send(zplConfig()+'\r\n~JC'):tsplCalibrate();
+ if(!ensureLink())return false;
+ const z=zpl(),s=v('sensor');
+ if(!z&&s==='CONTINUOUS')return sayAlert('Continuous media needs no calibration');
+ return send(z?zplConfig()+'\r\n~JC':tsplConfig()+'\r\n'+(s==='GAP'?'GAPDETECT':'BLINEDETECT'));
 }
-function tsplFeed(){send(tsplConfig()+'\r\nFORMFEED')}
-function feed(){return zpl()?send('~PH'):tsplFeed()}
+function feed(){return send(zpl()?'~PH':tsplConfig()+'\r\nFORMFEED')}
 function baseRun(){
  if(/INITIALPRINTER|KILL|~!F/i.test(v('cmd')))return sayAlert('This command is blocked to protect printer settings');
- if(v('cmd'))send(v('cmd').replace(/\r?\n/g,'\r\n'));
+ if(!ensureLink())return false;
+ if(v('cmd'))return send(v('cmd').replace(/\r?\n/g,'\r\n'));
+ return true;
 }
 function run(){
  if(/\^JUF|\^JUN/i.test(v('cmd')))return sayAlert('This command is blocked');
  return baseRun();
 }
-function testPage(){send(zpl()?'~WC':'SELFTEST')}
-function restart(){send(zpl()?'~JR':'\x1b!R')}
+function testPage(){return send(zpl()?'~WC':'SELFTEST')}
+function restart(){return send(zpl()?'~JR':'\x1b!R')}
 
 /* Save profile */
 function save(){
@@ -194,8 +290,25 @@ function save(){
 function shareCfg(){
  const d={model:v('model')};
  F.forEach(([i])=>d[i]=v(i));
- const a=android();
- if(a&&a.share)a.share(JSON.stringify(d));
+ const text=JSON.stringify(d),a=G.Android;
+ if(a&&!a._ldgStub&&typeof a.share==='function'){try{a.share(text);return}catch(e){}}
+ let nav=null;try{nav=typeof navigator!=='undefined'?navigator:(G.navigator||null)}catch(e){}
+ try{
+  if(nav&&typeof nav.share==='function'){
+   const p=nav.share({title:'Label Diagnostic settings',text});
+   if(p&&typeof p.catch==='function')p.catch(()=>{});
+   return;
+  }
+  if(nav&&nav.clipboard&&typeof nav.clipboard.writeText==='function'){
+   const p=nav.clipboard.writeText(text);
+   if(p&&typeof p.then==='function')p.then(()=>themedToast('Settings copied')).catch(()=>{});
+   else themedToast('Settings copied');
+   return;
+  }
+ }catch(e){}
+ const ta=$('code');
+ if(ta){ta.value=text;try{ta.focus&&ta.focus();ta.select&&ta.select()}catch(e){}}
+ themedToast('Settings ready to copy');
 }
 function importCfg(){
  try{
@@ -206,6 +319,7 @@ function importCfg(){
     const e=$(i),old=e.value;
     e.value=x;
     if(e.tagName==='SELECT'&&e.value!==x)e.value=old;
+    syncSelect(i);
    }
   });
   const m=$('model');
@@ -246,6 +360,7 @@ function loadOldProfileIntoForm(p){
  else if(mode==='dt'||mode==='direct'||mode==='direct_thermal')setField('ribbon','OFF');
  const dir=Number(p.lpPrintDir);
  if(dir===180||dir===1)setField('dir','1');else if(dir===0)setField('dir','0');
+ ['sensor','ribbon','dir'].forEach(syncSelect);
  caption();
  return true;
 }
@@ -259,24 +374,23 @@ function loadSavedProfile(){
  if(!p)p=list[0];
  if(!p)return false;
  loadOldProfileIntoForm(p);
- try{if(typeof toast==='function')toast('Profile loaded')}catch(e){}
+ themedToast('Profile loaded');
  return true;
 }
 function savedProfilesHtml(){
  const list=readOldProfiles();
  if(!list.length)return '';
  const opts=list.map((p,i)=>`<option value="${i}">${escHtml(p.name||('Profile '+(i+1)))}</option>`).join('');
- return `<section data-tab="set" class="ldg-saved" hidden><h2>Saved profiles</h2><select id="ldg_saved" data-native>${opts}</select>
-<button onclick="loadSavedProfile()">Load profile</button></section>`;
+ return `<section data-tab="set" class="ldg-saved" hidden><h2>Saved profiles</h2><select id="ldg_saved" aria-label="Saved profile">${opts}</select><div class="ldg-single"><button type="button" class="btn b" onclick="loadSavedProfile()">Load profile</button></div></section>`;
 }
 
 function fieldHtml(vals){
  return F.map(([i,n,d])=>{
   if(Array.isArray(d)){
    const opts=d.map(o=>`<option${String(o)===String(vals[i])?' selected':''}>${o}</option>`).join('');
-   return `<label>${n}<select id="${i}" data-native>${opts}</select></label>`;
+   return `<div class="ldg-row"><label for="${i}">${n}</label><select id="${i}" aria-label="${escHtml(n)}">${opts}</select></div>`;
   }
-  return `<label>${n}<input id="${i}" type="number" step="0.1" value="${escHtml(vals[i])}"></label>`;
+  return `<div class="ldg-row"><label for="${i}">${n}</label><input id="${i}" type="number" step="0.1" value="${escHtml(vals[i])}"></div>`;
  }).join('');
 }
 function modelHtml(){
@@ -286,31 +400,31 @@ function modelHtml(){
 }
 function render(){
  const vals=initialValues();
- const web=isBrowser()?'<div id="web">Needs the Android app</div>':'<div id="web" hidden>Needs the Android app</div>';
  return `<div class="ldg" id="ldg">
 <div class="ldg-head"><h1>Label Diagnostic</h1><div id="state"><span id="dot"></span><span id="msg">Not connected</span></div></div>
-<div class="ldg-main">${web}
+<div class="ldg-main">
 <div id="stage" data-tab="home"><svg viewBox="0 0 300 44" role="img" aria-label="Label preview"><path id="tag" class="ldg-tag" d="M8 2H190Q196 2 196 8V17H288a5 5 0 010 10H196V36Q196 42 190 42H8Q2 42 2 36V8Q2 2 8 2Z"/><path class="ldg-perf" d="M76 5V39" stroke-dasharray="3 3"/><path class="ldg-bars" d="M94 12v14m4-14v14m6-14v14m3-14v14m7-14v14m4-14v14m6-14v14m5-14v14m3-14v14m7-14v14m4-14v14" stroke-width="2"/><text class="ldg-brand" x="16" y="28" font-size="16" font-weight="700">MEXIGO</text><text class="ldg-code" x="94" y="37" font-size="10">12345678</text></svg><span id="size">${escHtml(captionText(vals))}</span></div>
-<section data-tab="home"><h2>Printer model</h2><select id="model" data-native>${modelHtml()}</select></section>
-<section data-tab="home"><h2>Connection</h2><select id="dev" data-native></select>
-<div class="g" style="margin-top:10px"><button onclick="connect()">Connect</button><button class="s" onclick="getStatus()">Get status</button></div></section>
-<section data-tab="home"><h2>Printer functions</h2><div class="g">
-<button onclick="calibrate()">Calibrate sensor</button><button onclick="testPage()">Print test page</button>
-<button class="s" onclick="feed()">Feed one label</button><button class="s" onclick="restart()">Restart printer</button>
+<section data-tab="home"><h2>Printer model</h2><select id="model" aria-label="Printer model">${modelHtml()}</select></section>
+<section data-tab="home"><h2>Connection</h2><select id="dev" aria-label="Connection"><option value="">${escHtml(connectionLabel())}</option></select>
+<div class="g ldg-actions"><button type="button" class="btn b" onclick="connect()">Connect</button><button type="button" class="btn o" onclick="getStatus()">Get status</button></div>
+<div id="statusNote" class="ldg-note" hidden>Status needs the Android app</div></section>
+<section data-tab="home"><h2>Printer functions</h2><div class="g ldg-actions">
+<button type="button" class="btn b" onclick="calibrate()">Calibrate sensor</button><button type="button" class="btn b" onclick="testPage()">Print test page</button>
+<button type="button" class="btn o" onclick="feed()">Feed one label</button><button type="button" class="btn o" onclick="restart()">Restart printer</button>
 </div></section>
 <section data-tab="set" hidden><h2>Configuration</h2><div class="g" id="form">${fieldHtml(vals)}</div>
-<div class="g" style="margin-top:12px"><button onclick="send(config())">Apply to printer</button><button class="s" onclick="save()">Save profile</button></div></section>
-<section data-tab="set" hidden><h2>Remote support</h2><button onclick="shareCfg()">Share my settings</button><textarea id="code" rows="3" placeholder="Paste settings code here"></textarea><button onclick="importCfg()">Import settings</button></section>
+<div class="g ldg-actions"><button type="button" class="btn b" onclick="send(config())">Apply to printer</button><button type="button" class="btn o" onclick="save()">Save profile</button></div></section>
+<section data-tab="set" hidden><h2>Remote support</h2><div class="ldg-stack"><button type="button" class="btn b" onclick="shareCfg()">Share my settings</button><textarea id="code" rows="3" placeholder="Paste settings code here"></textarea><button type="button" class="btn o" onclick="importCfg()">Import settings</button></div></section>
 ${savedProfilesHtml()}
-<section data-tab="con" hidden><h2>Command tool</h2><textarea id="cmd" rows="3" placeholder="SELFTEST"></textarea>
-<button onclick="run()">Send command</button></section>
+<section data-tab="con" hidden><h2>Command tool</h2><div class="ldg-stack"><textarea id="cmd" rows="3" placeholder="SELFTEST"></textarea><button type="button" class="btn b" onclick="run()">Send command</button></div></section>
 </div>
-<nav class="ldg-tabs" aria-label="Label Diagnostic"><button data-t="home">Printer</button><button data-t="set">Settings</button><button data-t="con">Console</button></nav>
+<nav class="ldg-tabs seg" aria-label="Label Diagnostic"><button type="button" data-t="home" class="on">Printer</button><button type="button" data-t="set">Settings</button><button type="button" data-t="con">Console</button></nav>
 </div>`;
 }
 
 function init(){
- const web=$('web');if(web)web.hidden=!isBrowser();
+ const root=$('ldg')||doc();
+ const note=$('statusNote');if(note)note.hidden=true;
  const saved=readSavedCfg();
  F.forEach(([i])=>{if(Object.prototype.hasOwnProperty.call(saved,i)){const e=$(i);if(e)e.value=saved[i]==null?'':saved[i]}});
  const form=$('form');
@@ -319,8 +433,8 @@ function init(){
   if(typeof form.addEventListener==='function'){
    form.addEventListener('focusin',e=>{
     if(e&&e.target&&e.target.tagName==='INPUT'){
-     const run=()=>{try{if(typeof e.target.select==='function')e.target.select()}catch(_){}};
-     if(typeof setTimeout==='function')setTimeout(run,50);else run();
+     const runSel=()=>{try{if(typeof e.target.select==='function')e.target.select()}catch(_){}};
+     if(typeof setTimeout==='function')setTimeout(runSel,50);else runSel();
     }
    });
    form.addEventListener('input',caption);
@@ -331,7 +445,6 @@ function init(){
   try{model.value=(function(){const s=ls();return s?s.getItem('model'):null})()||MODELS.TSPL[0]}catch(e){}
   model.onchange=()=>{try{const s=ls();if(s)s.setItem('model',model.value)}catch(e){}};
  }
- const root=$('ldg')||doc();
  if(root&&typeof root.querySelectorAll==='function'){
   root.querySelectorAll('.ldg-tabs button').forEach(b=>{
    b.onclick=()=>tab(b.dataset?b.dataset.t:(b.getAttribute?b.getAttribute('data-t'):''));
@@ -339,7 +452,9 @@ function init(){
  }
  loadDevices();
  caption();
+ enhanceSelects(root);
  tab('home');
+ startConnectionWatch();
 }
 
 const api={tab,show,send,config,zplConfig,save,loadDevices,connect,getStatus,onStatus,calibrate,feed,run,testPage,restart,shareCfg,importCfg,caption,loadSavedProfile};
