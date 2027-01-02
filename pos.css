@@ -2589,9 +2589,37 @@ main:has(.qlpage){padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom,
 .set-page .upi-prev{margin-top:16px}
 .set-page .upi-prev-qr{width:176px;height:176px;border-radius:16px;margin:0 auto 8px}
 .set-page .pill,.acct-page .pill{display:inline-flex;align-items:center;justify-content:center;padding:8px;border-radius:999px;font:var(--mx-font-caption);line-height:1.2;white-space:nowrap}
-/* Label Diagnostic: same Settings components, exact bottom-nav clearance at 360px. */
+/* Label Diagnostic: compact tools, preset controls and exact bottom-nav clearance at 360px. */
 .set-page.labeldiag-page{padding-bottom:calc(var(--nav-h) + var(--mx-s3) + env(safe-area-inset-bottom,0px))}
 .set-page.labeldiag-page .set-actions .btn{width:100%}
+.labeldiag-page .labeldiag-status{margin-bottom:12px}
+.labeldiag-page .labeldiag-status .set-row{min-height:56px;padding:8px 10px 8px 16px;gap:10px}
+.labeldiag-page .labeldiag-status .set-main small{margin-top:2px}
+.labeldiag-page .labeldiag-status .btn{flex:none;min-height:48px;padding:0 14px;white-space:nowrap}
+.labeldiag-page .labeldiag-preset{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.labeldiag-page .labeldiag-sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.labeldiag-page .labeldiag-preset select{flex:1 1 auto;min-width:0;height:48px;min-height:48px;padding:0 16px;border-radius:16px;background:var(--sf);color:var(--ink);border:1px solid var(--ln);font:var(--mx-font-body)}
+.labeldiag-page .labeldiag-count{flex:none;font:var(--mx-font-caption);color:var(--mut);white-space:nowrap}
+.labeldiag-page .labeldiag-tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 12px}
+.labeldiag-page .labeldiag-tools .btn{flex-direction:column;gap:6px;min-width:0;min-height:68px;padding:8px 6px;border-radius:16px;font:var(--mx-font-caption);line-height:1.2;white-space:normal}
+.labeldiag-page .labeldiag-tools .btn svg{flex:none}
+.labeldiag-page .labeldiag-settings{margin:0}
+.labeldiag-page .labeldiag-settings>summary{min-height:48px;padding:8px 4px;font:var(--mx-font-caption);color:var(--mut)}
+.labeldiag-page .labeldiag-form{padding:12px}
+.labeldiag-page .labeldiag-form .fg>div{margin:0 0 12px}
+.labeldiag-page .labeldiag-form .fg input,.labeldiag-page .labeldiag-form .fg select{margin:0;background:var(--sf);color:var(--ink)}
+.labeldiag-page .labeldiag-save{display:flex;margin-top:4px}
+.labeldiag-page .labeldiag-save .btn{width:100%}
+.labeldiag-page .labeldiag-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.labeldiag-page .labeldiag-actions .btn{width:100%;min-width:0;padding:0 10px;gap:6px;font:var(--mx-font-caption);line-height:1.2;white-space:normal}
+.labeldiag-page .labeldiag-actions .btn:last-of-type{grid-column:1/-1}
+.labeldiag-page .labeldiag-actions .btn[disabled]{opacity:.45}
+@media(max-width:380px){
+ .labeldiag-page .labeldiag-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .labeldiag-page .labeldiag-tools .btn:last-child{grid-column:1/-1}
+ .labeldiag-page .labeldiag-preset{flex-wrap:wrap}
+ .labeldiag-page .labeldiag-count{width:100%;padding:0 2px}
+}
 
 /* ---- Account ---- */
 .acct-page .pagehead{margin:16px 0;gap:16px;align-items:center}

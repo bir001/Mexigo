@@ -335,9 +335,10 @@ V.quotation=()=>{const D=DB.d,qs=Array.isArray(D.quotes)?D.quotes:[],bs=D.bills.
    touched. Label JSON is rendered by LD.bitmap(), then encoded here.
    ===================================================================== */
 const LP_LANGS=[['auto','Auto — follow label mode'],['tspl','TSPL — TSC / Xprinter / GPrinter / TVS'],['zpl','ZPL — Zebra'],['cpcl','CPCL — mobile Bluetooth labels'],['epl','EPL — older Zebra / Argox'],['escpos','ESC/POS — raster fallback']];
-const MX_PRINTER_LANG=[['zebra','zpl'],['ztc','zpl'],['tsc','tspl'],['xprinter','tspl'],['xp-','tspl'],['gprinter','tspl'],['gp-','tspl'],['tvs','tspl'],['idprt','tspl'],['hprt','tspl'],['mpt','tspl'],['sp-','tspl'],['argox','epl'],['cpcl','cpcl'],['rawbt','escpos'],['phomemo','escpos'],['niimbot','escpos'],['mht','escpos'],['hm-','escpos'],['pt-','escpos'],['mp','escpos'],['bt','escpos'],['printer','escpos'],['label','escpos']];
+const MX_PRINTER_LANG=[['zebra','zpl'],['ztc','zpl'],['tsc','tspl'],['xprinter','tspl'],['xp-','tspl'],['gprinter','tspl'],['gp-','tspl'],['tvs','tspl'],['idprt','tspl'],['hprt','tspl'],['mpt','tspl'],['sp-','tspl'],['4barcode','tspl'],['4b-2054','tspl'],['4b-','tspl'],['argox','epl'],['cpcl','cpcl'],['rawbt','escpos'],['phomemo','escpos'],['niimbot','escpos'],['mht','escpos'],['hm-','escpos'],['pt-','escpos'],['mp','escpos'],['bt','escpos'],['printer','escpos'],['label','escpos']];
 const LP_SENSORS=[['auto','Auto-detect'],['gap','Gap'],['black','Black mark'],['cont','Continuous']];
 const LP_DEF={lpLang:'auto',lpDpi:203,lpSpeed:2,lpDensity:8,lpPrintMode:'dt',lpSensor:'auto',lpPrintDir:0,lpX:0,lpY:0,lpGap:0,lpDelay:250,lpCalW:50,lpCalH:25};
+const LP_PROFILE_KEYS=['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpPrintDir','lpX','lpY','lpGap','lpDelay','lpCalW','lpCalH'];
 const LP_NUM=(v,d)=>{const x=+v;return Number.isFinite(x)?x:d};
 const LP_MM=x=>Math.round((+x||0)*10)/10;
 
@@ -348,7 +349,8 @@ const LabelPrint={
  paintTiming(){try{const el=document.getElementById('lptime');if(el)el.textContent=this.timingLine()}catch(e){}},
  profiles(){try{const o=JSON.parse(localStorage.getItem('mx_studio_v1')||'{}');return Array.isArray(o.printProfiles)?o.printProfiles:[]}catch(e){return[]}},
  profile(T){const s=DB.d.set||{},p={};Object.keys(LP_DEF).forEach(k=>p[k]=s[k]===undefined?LP_DEF[k]:s[k]);
-  const pr=T&&T.profileId?this.profiles().find(x=>x.id===T.profileId):null;if(pr)['lpLang','lpDpi','lpSpeed','lpDensity','lpPrintMode','lpSensor','lpPrintDir','lpX','lpY','lpGap','lpDelay'].forEach(k=>{if(pr[k]!==undefined)p[k]=pr[k]});
+  const pr=T&&T.profileId?this.profiles().find(x=>x.id===T.profileId):null;if(pr)LP_PROFILE_KEYS.forEach(k=>{if(pr[k]!==undefined)p[k]=pr[k]});
+  if(T)LP_PROFILE_KEYS.forEach(k=>{if(T[k]!==undefined)p[k]=T[k]});
   p.lpLang=LP_LANGS.some(x=>x[0]===p.lpLang)?p.lpLang:'auto';
   p.lpDpi=+p.lpDpi===300?300:203;
   p.lpSpeed=Math.max(1,Math.min(12,Math.round(LP_NUM(p.lpSpeed,2))));
@@ -363,6 +365,7 @@ const LabelPrint={
  getCalStore(){try{const o=JSON.parse(localStorage.getItem('mx_label_cal_v1')||'{}');return o&&typeof o==='object'?o:{}}catch(e){return{}}},
  saveCalStore(o){try{localStorage.setItem('mx_label_cal_v1',JSON.stringify(o))}catch(e){toast('Calibration could not be saved locally')}},
  cal(T){const p=this.profile(T),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),c=st[this.calKey(w,h)]||{};
+  if(T&&T.lpInline)return{x:LP_NUM(p.lpX,0),y:LP_NUM(p.lpY,0),gap:LP_NUM(p.lpGap,0)};
   return{x:LP_NUM(c.x,p.lpX),y:LP_NUM(c.y,p.lpY),gap:c.gap===undefined?(p.lpGap||LP_NUM(T&&T.gap,0)):LP_NUM(c.gap,p.lpGap)}},
  setCal(T,x,y,gap){const p=this.profile(),w=(T&&T.w)||p.lpCalW,h=(T&&T.h)||p.lpCalH,st=this.getCalStore(),k=this.calKey(w,h);
   st[k]={x:LP_NUM(x,0),y:LP_NUM(y,0),gap:LP_NUM(gap,0),ts:Date.now()};this.saveCalStore(st);
@@ -394,7 +397,7 @@ const LabelPrint={
     for(let i=y0*bb.rb;i<(y0+hh)*bb.rb;i++)o.push(fl?(~bb.d[i])&255:bb.d[i])}o.push(27,100,3)}
   return Uint8Array.from(o)},
  currentT(){try{if(typeof LD!=='undefined'&&LD.T&&LD.T.els&&LD.T.els.length)return LD.T}catch(e){}const p=this.profile();return this.testLabel(p.lpCalW,p.lpCalH)},
- testLabel(w,h){const p=this.profile(),W=Math.max(10,LP_NUM(w,p.lpCalW)),H=Math.max(5,LP_NUM(h,p.lpCalH)),els=[];
+ testLabel(w,h,T){const p=this.profile(T),W=Math.max(10,LP_NUM(w,p.lpCalW)),H=Math.max(5,LP_NUM(h,p.lpCalH)),els=[];
   els.push({id:'cal_b',type:'border',x:0,y:0,w:W,h:H,sw:.3,r:0});
   els.push({id:'cal_h',type:'line',x:0,y:H/2,w:W,h:.3,sw:.25,dash:0});
   els.push({id:'cal_v',type:'line',x:W/2-H/2,y:H/2-.15,w:H,h:.3,rot:90,sw:.25,dash:0});
@@ -404,8 +407,10 @@ const LabelPrint={
   els.push({id:'cal_c1',type:'text',x:2,y:H/2+1.2,w:W-4,h:4,text:'X/Y 0,0  •  centre crosshair',fs:2.1,al:'c',fit:1});
   els.push({id:'cal_c2',type:'text',x:2,y:H-4.8,w:W-4,h:3,text:'CAL '+LP_MM(W)+' × '+LP_MM(H)+' mm  •  '+p.lpDpi+' dpi',fs:1.65,al:'c',fit:1});
   els.push({id:'cal_c3',type:'text',x:2,y:.4,w:W-4,h:2,text:'TOP',fs:1.2,al:'c',fit:1});
-  return{id:'cal_'+Date.now().toString(36),name:'Calibration ruler '+LP_MM(W)+'×'+LP_MM(H)+'mm',w:W,h:H,paper:'gap',gap:p.lpGap||3,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,flip:false,dpi:p.lpDpi,unit:'mm',snap:1,cat:'other',els}},
- calibrateBytes(T){const p=this.profile(),lang=this.lang(T||this.currentT()),t=T||this.currentT(),w=(t&&t.w)||p.lpCalW,h=(t&&t.h)||p.lpCalH;
+  const t={id:'cal_'+Date.now().toString(36),name:'Calibration ruler '+LP_MM(W)+'×'+LP_MM(H)+'mm',w:W,h:H,paper:'gap',gap:p.lpGap||3,mode:'auto',dir:0,tear:'off',shape:'rect',mirror:false,flip:false,dpi:p.lpDpi,unit:'mm',snap:1,cat:'other',els};
+  if(T&&LP_PROFILE_KEYS.some(k=>Object.prototype.hasOwnProperty.call(T,k))){LP_PROFILE_KEYS.forEach(k=>t[k]=p[k]);if(T.lpInline)t.lpInline=true}
+  return t},
+ calibrateBytes(T){const p=this.profile(T),lang=this.lang(T||this.currentT()),t=T||this.currentT(),w=(t&&t.w)||p.lpCalW,h=(t&&t.h)||p.lpCalH;
   if(lang==='tspl')return Uint8Array.from(`GAPDETECT\r\nSIZE ${LP_MM(w)} mm,${LP_MM(h)} mm\r\nGAP 0,0\r\n`,ch=>ch.charCodeAt(0));
   if(lang==='zpl')return Uint8Array.from('~JC\r\n',ch=>ch.charCodeAt(0));
   if(lang==='cpcl')return Uint8Array.from(`\r\n! 0 ${p.lpDpi} ${p.lpDpi} ${Math.round(h*p.lpDpi/25.4)} 1\r\nFORM\r\nPRINT\r\n`,ch=>ch.charCodeAt(0));
@@ -414,9 +419,9 @@ const LabelPrint={
   if(!b){toast('ESC/POS printer — use the alignment wizard');return this.wizard(t,true)}
   try{await Thermal.send(b);toast('Hardware calibration sent — printer is measuring media')}catch(e){toast('Printer not ready — opening alignment wizard')}
   setTimeout(()=>this.wizard(t,true),700)},
- async testPrint(T){const t=T||this.wizT||this.currentT(),dpi=this.profile().lpDpi;
+ async testPrint(T){const t=T||this.wizT||this.currentT(),dpi=this.profile(t).lpDpi;
   try{const cv=await LD.bitmap(t,LD.sampleVars(),dpi),b=LD.bits(LD.fitCv(cv)),bytes=this.bytes(t,b,1);await Thermal.send(bytes);toast('Calibration label sent')}catch(e){toast('Test print failed: '+(e.message||e))}},
- wizard(T,auto){const p=this.profile(),src=T||this.currentT(),t=this.testLabel((src&&src.w)||p.lpCalW,(src&&src.h)||p.lpCalH),c=this.cal(t);this.wizT=t;
+ wizard(T,auto){const p=this.profile(T),src=T||this.currentT(),t=this.testLabel((src&&src.w)||p.lpCalW,(src&&src.h)||p.lpCalH,src),c=this.cal(t);this.wizT=t;
   openSheet(`<h3>Smart alignment wizard</h3><p class="mut">Print the millimetre ruler label. If the print is shifted, enter the measured shift or tap a nudge. The offset is saved for <b>${LP_MM(t.w)} × ${LP_MM(t.h)} mm</b> and applied to every print.</p>
   <div class="calprev"><canvas id="calcv"></canvas></div>
   <div class="acts calacts"><button class="btn b" onclick="LabelPrint.testPrint()">${I('printer',16)} Print ruler label</button><button class="btn o" onclick="LabelPrint.autoCalibrate()">${I('zap',16)} Auto calibrate</button></div>
